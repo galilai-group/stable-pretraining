@@ -10,12 +10,62 @@ import torch.distributed as dist
 import torch.nn.functional as F
 from torch.nn.parallel import DistributedDataParallel
 from torch.utils.data import DataLoader
+from torchmetrics.classification import MulticlassAccuracy
 
 import stable_pretraining as spt
 from stable_pretraining.losses.bayesncl import bernoulli_kl, straight_through_gate
 from stable_pretraining.tests.distributed import _dist_harness
 
 pytestmark = pytest.mark.integration
+
+
+class _CaptureValidation(pl.Callback):
+    """Collect validation outputs for assertions."""
+
+    def __init__(self):
+        self.outputs = []
+
+    def on_validation_batch_end(
+        self, trainer, pl_module, outputs, batch, batch_idx, dataloader_idx=0
+    ):
+        self.outputs.append(outputs)
+
+
+def _model():
+    model = spt.BayesNCL(
+        encoder_name=torch.nn.Linear(3, 4),
+        embed_dim=4,
+        projector_dims=(8, 6),
+        kl_weight=0.3,
+    )
+    model.optim = {
+        "representation": {
+            "modules": "backbone|projector",
+            "optimizer": {"type": "SGD", "lr": 0.01, "momentum": 0.9},
+            "scheduler": {"type": "ExponentialLR", "gamma": 0.8},
+            "interval": "step",
+        },
+        "gates": {
+            "modules": "gating_head",
+            "optimizer": {"type": "SGD", "lr": 0.0025, "momentum": 0.9},
+            "scheduler": {"type": "ExponentialLR", "gamma": 0.8},
+            "interval": "step",
+        },
+    }
+    return model
+
+
+@pytest.fixture
+def disable_default_callbacks(monkeypatch):
+    from stable_pretraining.callbacks.factories import _DEFAULT_CALLBACK_REGISTRY
+
+    config = spt.get_config()
+    monkeypatch.setattr(
+        config,
+        "_default_callbacks",
+        {name: False for name in _DEFAULT_CALLBACK_REGISTRY},
+    )
+    monkeypatch.setattr(config, "_requeue_checkpoint", False)
 
 
 def _ddp_matches_global_reference(rank, world_size, local_batch_size, result_dir):
@@ -81,37 +131,11 @@ def test_ddp_loss_gradients_and_update_match_global_batch(tmp_path, local_batch_
         assert (tmp_path / f"rank_{rank}").read_text() == "passed"
 
 
-def test_resume_restores_both_optimizers_and_schedulers(tmp_path, monkeypatch):
-    from stable_pretraining.callbacks.factories import _DEFAULT_CALLBACK_REGISTRY
-
-    config = spt.get_config()
-    monkeypatch.setattr(
-        config,
-        "_default_callbacks",
-        {name: False for name in _DEFAULT_CALLBACK_REGISTRY},
-    )
-    monkeypatch.setattr(config, "_requeue_checkpoint", False)
+def test_resume_restores_both_optimizers_and_schedulers(
+    tmp_path, disable_default_callbacks
+):
     torch.manual_seed(3)
-    initial = spt.BayesNCL(
-        encoder_name=torch.nn.Linear(3, 4),
-        embed_dim=4,
-        projector_dims=(8, 6),
-        kl_weight=0.3,
-    )
-    initial.optim = {
-        "representation": {
-            "modules": "backbone|projector",
-            "optimizer": {"type": "SGD", "lr": 0.01, "momentum": 0.9},
-            "scheduler": {"type": "ExponentialLR", "gamma": 0.8},
-            "interval": "step",
-        },
-        "gates": {
-            "modules": "gating_head",
-            "optimizer": {"type": "SGD", "lr": 0.0025, "momentum": 0.9},
-            "scheduler": {"type": "ExponentialLR", "gamma": 0.8},
-            "interval": "step",
-        },
-    }
+    initial = _model()
     # A fixed batch isolates checkpoint restoration from data ordering.
     batch = {"views": [{"image": torch.randn(4, 3)} for _ in range(2)]}
     data = spt.data.DataModule(train=DataLoader([batch], batch_size=None))
@@ -171,3 +195,63 @@ def test_resume_restores_both_optimizers_and_schedulers(tmp_path, monkeypatch):
         torch.testing.assert_close(
             actual.scheduler.state_dict(), expected.scheduler.state_dict()
         )
+
+
+def test_cpu_training_and_validation_with_linear_probe(
+    tmp_path, disable_default_callbacks
+):
+    torch.manual_seed(3)
+    model = _model()
+    classifier = torch.nn.Linear(4, 2)
+    probe = spt.OnlineProbe(
+        model,
+        name="linear_probe",
+        input="embedding",
+        target="label",
+        probe=classifier,
+        loss=torch.nn.CrossEntropyLoss(),
+        optimizer={"type": "SGD", "lr": 0.1},
+        metrics={"accuracy": MulticlassAccuracy(num_classes=2)},
+    )
+    before = {
+        name: parameter.detach().clone() for name, parameter in model.named_parameters()
+    }
+    probe_before = classifier.weight.detach().clone()
+    labels = torch.tensor([0, 1, 0, 1])
+    batch = {"views": [{"image": torch.randn(4, 3), "label": labels} for _ in range(2)]}
+    validation_batch = {"image": torch.randn(4, 3), "label": labels}
+    data = spt.data.DataModule(
+        train=DataLoader([batch, batch], batch_size=None),
+        val=DataLoader([validation_batch], batch_size=None),
+    )
+    validation = _CaptureValidation()
+    trainer = pl.Trainer(
+        accelerator="cpu",
+        devices=1,
+        max_epochs=1,
+        logger=False,
+        enable_checkpointing=False,
+        enable_progress_bar=False,
+        enable_model_summary=False,
+        num_sanity_val_steps=0,
+        default_root_dir=tmp_path,
+        callbacks=[probe, validation],
+    )
+    spt.Manager(trainer=trainer, module=model, data=data, seed=3)()
+
+    assert trainer.global_step == 2
+    assert len(trainer.optimizers) == 3
+    for component in ("backbone", "projector", "gating_head"):
+        assert any(
+            not torch.equal(parameter, before[f"{component}.{name}"])
+            for name, parameter in getattr(model, component).named_parameters()
+        )
+    assert not torch.equal(classifier.weight, probe_before)
+    assert torch.isfinite(trainer.callback_metrics["fit/loss"])
+    assert torch.isfinite(trainer.callback_metrics["eval/linear_probe_accuracy"])
+    assert len(validation.outputs) == 1
+    output = validation.outputs[0]
+    assert output["embedding"].shape == (4, 4)
+    assert output["linear_probe_preds"].shape == (4, 2)
+    torch.testing.assert_close(output["label"], labels)
+    assert "loss" not in output
