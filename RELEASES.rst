@@ -605,6 +605,9 @@ Unreleased
   (``simclr``, ``byol``, ``directpred``, ``vicreg``, ``vibcreg``,
   ``barlow_twins``, ``swav``, ``nnclr``) failed on named-view batches under ``Manager``. Only dict entries
   are now treated as views.
+- ``EnvironmentDumpCallback``: when ``python -m pip freeze`` is unavailable
+  (e.g. ``uv venv`` without pip), fall back to ``importlib.metadata`` instead
+  of recording 0 packages.
 
 **Dependencies**
 
