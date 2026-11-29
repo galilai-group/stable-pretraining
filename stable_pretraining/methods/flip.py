@@ -12,7 +12,7 @@ Example::
     outputs = model({"image": images, "input_ids": tokens}, stage="fit")
     outputs["loss"].backward()
 
-See ``examples/flip.py`` for a complete COCO training and retrieval example.
+See ``benchmarks/coco/flip.py`` for the COCO training and retrieval benchmark.
 """
 
 import math

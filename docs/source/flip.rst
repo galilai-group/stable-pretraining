@@ -63,7 +63,7 @@ https://cocodataset.org/#download and arrange::
         annotations/captions_train2017.json
         annotations/captions_val2017.json
 
-``examples/flip.py`` trains one model per invocation on 117,287 ``train2017``
+``benchmarks/coco/flip.py`` trains one model per invocation on 117,287 ``train2017``
 images, holds out 1,000 development images, and evaluates the final model on all
 5,000 ``val2017`` images and their 25,014 captions. Each training row samples one
 caption. Caption choices and augmentations are keyed by seed, epoch, and image ID,
@@ -92,7 +92,7 @@ without padding the distributed sampler with duplicate images.
 Run the reported four-GPU protocol (global batch 1,024, 114 updates per epoch)
 with 50% masking::
 
-    python examples/flip.py --data /path/to/coco2017 \
+    python benchmarks/coco/flip.py --data /path/to/coco2017 \
         --output /path/to/runs/flip-0.5 --mask-ratio 0.5 --devices 4
 
 Use ``--mask-ratio 0`` for an unmasked CLIP baseline or ``0.75`` for 75% masking.
