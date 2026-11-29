@@ -1,5 +1,6 @@
 """Point-JEPA point-cloud primitives and latent-prediction contracts."""
 
+import pytest
 import torch
 
 from stable_pretraining.backbone.point_cloud import (
@@ -13,6 +14,9 @@ from stable_pretraining.methods.point_jepa import (
     _reference_lr_multiplier,
 )
 from stable_pretraining.data.point_cloud import PointCloudTransform
+
+
+pytestmark = pytest.mark.unit
 
 
 def test_tokenizer_and_sequencer():

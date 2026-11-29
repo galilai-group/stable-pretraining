@@ -9,6 +9,9 @@ from stable_pretraining.callbacks import TeacherStudentCallback
 from stable_pretraining.methods.point_jepa import PointJEPA
 
 
+pytestmark = pytest.mark.integration
+
+
 @pytest.mark.parametrize("epoch_schedule", [False, True])
 def test_point_jepa_two_steps_and_checkpoint(tmp_path, epoch_schedule):
     """Two accumulated optimizer steps update EMA and survive a checkpoint."""
