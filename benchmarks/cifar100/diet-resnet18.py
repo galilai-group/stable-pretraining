@@ -2,7 +2,7 @@
 
 Datum Index as Target (DIET) predicts the stable dataset index during
 single-view training. Semantic labels are used only by the online probes.
-Set ``MAX_EPOCHS`` and ``NUM_GPUS`` to override the benchmark defaults.
+Set ``MAX_EPOCHS``, ``NUM_GPUS``, and ``GLOBAL_BATCH_SIZE`` to override defaults.
 """
 
 import os
@@ -47,20 +47,31 @@ def _transform(train: bool):
     return transforms.Compose(*ops)
 
 
-def diet_forward(self, batch, stage):
-    """Run DIET's index objective and expose semantic labels to probes."""
-    output = self.model(batch, stage=stage)
-    return {
-        "loss": output["loss"],
-        "embedding": output["embedding"],
-        "label": batch.get("label"),
-    }
-
-
 def main():
-    max_epochs = int(os.environ.get("MAX_EPOCHS", 1000))
-    num_gpus = int(os.environ.get("NUM_GPUS", torch.cuda.device_count() or 1))
-    batch_size = 256 // num_gpus
+    max_epochs = int(os.environ.get("MAX_EPOCHS", 50))
+    cuda_available = torch.cuda.is_available()
+    visible_gpu_count = torch.cuda.device_count() if cuda_available else 0
+    num_gpus = int(os.environ.get("NUM_GPUS", visible_gpu_count or 1))
+    if num_gpus < 1:
+        raise ValueError("NUM_GPUS must be at least 1")
+    if num_gpus > 1 and not cuda_available:
+        raise RuntimeError(
+            f"NUM_GPUS={num_gpus} was requested, but PyTorch cannot access CUDA. "
+            "Run this benchmark on an allocated GPU node or set NUM_GPUS=1."
+        )
+    if cuda_available and num_gpus > visible_gpu_count:
+        raise RuntimeError(
+            f"NUM_GPUS={num_gpus} was requested, but only "
+            f"{visible_gpu_count} GPU(s) are visible to PyTorch."
+        )
+    global_batch_size = int(os.environ.get("GLOBAL_BATCH_SIZE", 256))
+    if global_batch_size % num_gpus != 0:
+        raise ValueError("GLOBAL_BATCH_SIZE must be divisible by NUM_GPUS")
+    batch_size = global_batch_size // num_gpus
+    print(
+        f"DIET CIFAR-100: epochs={max_epochs}, devices={num_gpus}, "
+        f"global_batch_size={global_batch_size}, per_device_batch_size={batch_size}"
+    )
     num_workers = 8
 
     data = spt.data.DataModule(
@@ -98,10 +109,6 @@ def main():
         label_smoothing=0.8,
         low_resolution=True,
         image_size=32,
-    )
-    module = spt.Module(
-        model=model,
-        forward=diet_forward,
         optim={
             "optimizer": {
                 "type": "AdamW",
@@ -124,7 +131,7 @@ def main():
         num_sanity_val_steps=0,
         callbacks=[
             spt.callbacks.OnlineProbe(
-                module,
+                model,
                 name="linear_probe",
                 input="embedding",
                 target="label",
@@ -157,11 +164,11 @@ def main():
         ],
         precision="32-true",
         devices=num_gpus,
-        accelerator="gpu" if torch.cuda.is_available() else "cpu",
+        accelerator="gpu" if cuda_available else "cpu",
         strategy="ddp_find_unused_parameters_true" if num_gpus > 1 else "auto",
         sync_batchnorm=num_gpus > 1,
     )
-    spt.Manager(trainer=trainer, module=module, data=data)()
+    spt.Manager(trainer=trainer, module=model, data=data)()
 
 
 if __name__ == "__main__":

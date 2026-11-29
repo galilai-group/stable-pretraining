@@ -49,6 +49,21 @@ Or in Python code:
 Available Forward Functions
 ---------------------------
 
+DIET
+~~~~
+
+.. autofunction:: diet
+
+**Required Module Attributes:**
+
+- ``backbone``: Feature extraction network
+- ``index_classifier``: Bias-free linear classifier with one output per training example
+- ``num_samples``: Number of training examples / index classes
+- ``label_smoothing``: Cross-entropy label-smoothing value
+
+**Input batch:** ``image`` and, during training, stable ``sample_idx``; ``label`` is
+passed through for downstream evaluation callbacks.
+
 SimCLR
 ~~~~~~
 

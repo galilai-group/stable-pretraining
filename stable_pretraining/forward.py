@@ -6,6 +6,7 @@ logic for each method and can be specified in YAML configs or Python code.
 
 Available forward functions:
     - ``supervised`` — standard supervised training
+    - ``diet`` — sample-index classification for DIET
     - ``simclr`` — SimCLR contrastive learning
     - ``byol`` — BYOL momentum self-distillation
     - ``vicreg`` — VICReg variance-invariance-covariance regularization
@@ -177,6 +178,50 @@ def supervised(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tenso
         )
 
     return out
+
+
+def diet(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tensor]:
+    """Forward function for DIET (Datum Index as Target).
+
+    During training, each image is classified by its stable dataset index.
+    Semantic labels are passed through only for downstream evaluation callbacks.
+
+    The bound module must provide ``backbone``, ``index_classifier``,
+    ``num_samples``, and ``label_smoothing`` attributes.
+    """
+    embedding = self.backbone(batch["image"])
+    logits = None
+    if self.training and stage not in {"validate", "test", "predict"}:
+        sample_idx = batch.get("sample_idx")
+        if sample_idx is None:
+            raise ValueError("DIET training requires stable sample_idx targets")
+        if sample_idx.ndim != 1 or sample_idx.shape[0] != embedding.shape[0]:
+            raise ValueError("sample_idx must have shape [batch_size]")
+        targets = sample_idx.to(device=embedding.device, dtype=torch.long)
+        if torch.any((targets < 0) | (targets >= self.num_samples)):
+            raise ValueError("sample_idx values must be in [0, num_samples)")
+        logits = self.index_classifier(embedding)
+        loss = torch.nn.functional.cross_entropy(
+            logits, targets, label_smoothing=self.label_smoothing
+        )
+        if stage == "fit" and getattr(self, "_trainer", None) is not None:
+            self.log(
+                "train/diet_loss",
+                loss.detach(),
+                on_step=True,
+                on_epoch=False,
+                prog_bar=True,
+                sync_dist=True,
+            )
+    else:
+        loss = embedding.new_zeros(())
+
+    return {
+        "loss": loss,
+        "embedding": embedding,
+        "logits": logits,
+        "label": batch.get("label"),
+    }
 
 
 def simclr(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tensor]:

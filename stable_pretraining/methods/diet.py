@@ -4,9 +4,9 @@ from typing import Union
 
 import torch
 import torch.nn as nn
-import torch.nn.functional as F
 
 from stable_pretraining.backbone import from_timm
+from stable_pretraining.forward import diet as diet_forward
 from stable_pretraining.module import Module
 
 
@@ -75,61 +75,6 @@ class DIET(Module):
             )
         return embedding.shape[-1]
 
-    def forward(self, *args, **kwargs) -> dict:
-        """Return the DIET loss during training and backbone features otherwise."""
-        stage = kwargs.pop("stage", None)
-        sample_idx = kwargs.pop("sample_idx", None)
-        keyword_images = kwargs.pop("images", None)
-        if kwargs:
-            raise TypeError(f"Unexpected forward arguments: {', '.join(kwargs)}")
-        if len(args) > 2 or (args and keyword_images is not None):
-            raise TypeError("DIET.forward accepts images and optional sample_idx")
-        images = args[0] if args else keyword_images
-        if images is None:
-            raise TypeError("DIET.forward requires images or a batch dict")
-        if len(args) == 2:
-            if sample_idx is not None:
-                raise TypeError("sample_idx was provided more than once")
-            sample_idx = args[1]
-
-        labels = None
-        if isinstance(images, dict):
-            batch = images
-            images = batch["image"]
-            if sample_idx is None:
-                sample_idx = batch.get("sample_idx")
-            labels = batch.get("label")
-
-        embedding = self.backbone(images)
-        should_train = self.training and stage not in {"validate", "test", "predict"}
-        logits = None
-        if should_train:
-            if sample_idx is None:
-                raise ValueError("DIET training requires stable sample_idx targets")
-            if sample_idx.ndim != 1 or sample_idx.shape[0] != embedding.shape[0]:
-                raise ValueError("sample_idx must have shape [batch_size]")
-            targets = sample_idx.to(device=embedding.device, dtype=torch.long)
-            if torch.any((targets < 0) | (targets >= self.num_samples)):
-                raise ValueError("sample_idx values must be in [0, num_samples)")
-            logits = self.index_classifier(embedding)
-            loss = F.cross_entropy(
-                logits, targets, label_smoothing=self.label_smoothing
-            )
-            if stage == "fit" and getattr(self, "_trainer", None) is not None:
-                self.log(
-                    "train/diet_loss",
-                    loss.detach(),
-                    on_step=True,
-                    on_epoch=False,
-                    prog_bar=True,
-                    sync_dist=True,
-                )
-        else:
-            loss = embedding.new_zeros(())
-
-        return {
-            "loss": loss,
-            "embedding": embedding,
-            "logits": logits,
-            "label": labels,
-        }
+    def forward(self, batch: dict, stage: str) -> dict:
+        """Run the shared DIET forward function for a project batch."""
+        return diet_forward(self, batch, stage)

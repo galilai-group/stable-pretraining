@@ -1,23 +1,28 @@
 """Contract tests for DIET's sample-index classification objective."""
 
 import pytest
+import lightning as pl
 import torch
 from torch import nn
+from torch.nn import functional as F
 from torch.utils.data import DataLoader, TensorDataset
+from torchmetrics.classification import MulticlassAccuracy
 
+import stable_pretraining as spt
 from stable_pretraining.data import FromTorchDataset
 from stable_pretraining.methods import DIET
 
 pytestmark = pytest.mark.unit
 
 
-def _model(num_samples=5):
+def _model(num_samples=5, label_smoothing=0.8, optim=None):
     encoder = nn.Sequential(nn.Flatten(), nn.Linear(3 * 4 * 4, 8))
     return DIET(
         encoder_name=encoder,
         num_samples=num_samples,
-        label_smoothing=0.0,
+        label_smoothing=label_smoothing,
         image_size=4,
+        optim=optim,
     )
 
 
@@ -28,9 +33,7 @@ def test_training_uses_stable_sample_indices_and_backpropagates():
     sample_idx = torch.tensor([4, 1, 3])
     labels = torch.tensor([0, 0, 2])
 
-    output = model(
-        {"image": images, "sample_idx": sample_idx, "label": labels}, stage="fit"
-    )
+    output = model({"image": images, "sample_idx": sample_idx, "label": labels}, "fit")
 
     assert output["logits"].shape == (3, 5)
     assert output["embedding"].shape == (3, 8)
@@ -42,18 +45,35 @@ def test_training_uses_stable_sample_indices_and_backpropagates():
     assert model.backbone[1].weight.grad.abs().sum() > 0
 
 
+def test_loss_matches_label_smoothed_cross_entropy_reference():
+    model = _model(label_smoothing=0.8).train()
+    batch = {
+        "image": torch.randn(3, 3, 4, 4),
+        "sample_idx": torch.tensor([4, 1, 3]),
+    }
+
+    output = model(batch, "fit")
+    expected = F.cross_entropy(
+        output["logits"], batch["sample_idx"], label_smoothing=0.8
+    )
+    unsmoothed = F.cross_entropy(output["logits"], batch["sample_idx"])
+
+    torch.testing.assert_close(output["loss"], expected)
+    assert not torch.isclose(output["loss"], unsmoothed)
+
+
 def test_index_targets_not_semantic_labels_define_the_loss():
     model = _model()
     model.train()
     images = torch.randn(2, 3, 4, 4)
     sample_idx = torch.tensor([2, 0])
     first = model(
-        {"image": images, "sample_idx": sample_idx, "label": torch.tensor([0, 1])},
-        stage="fit",
+        {"image": images, "sample_idx": sample_idx, "label": torch.tensor([0, 0])},
+        "fit",
     )
     second = model(
-        {"image": images, "sample_idx": sample_idx, "label": torch.tensor([1, 0])},
-        stage="fit",
+        {"image": images, "sample_idx": sample_idx, "label": torch.tensor([1, 1])},
+        "fit",
     )
     torch.testing.assert_close(first["loss"], second["loss"])
 
@@ -63,9 +83,15 @@ def test_reordering_batch_keeps_per_example_index_loss():
     model.train()
     images = torch.randn(3, 3, 4, 4)
     sample_idx = torch.tensor([3, 1, 4])
-    loss = model(images, sample_idx)["loss"]
+    loss = model({"image": images, "sample_idx": sample_idx}, "fit")["loss"]
     permutation = torch.tensor([2, 0, 1])
-    reordered_loss = model(images[permutation], sample_idx[permutation])["loss"]
+    reordered_loss = model(
+        {
+            "image": images[permutation],
+            "sample_idx": sample_idx[permutation],
+        },
+        "fit",
+    )["loss"]
     torch.testing.assert_close(loss, reordered_loss)
 
 
@@ -81,7 +107,7 @@ def test_evaluation_returns_embedding_without_index_classifier_loss():
     images = torch.randn(2, 3, 4, 4)
 
     with torch.no_grad():
-        output = model(images)
+        output = model({"image": images}, "test")
 
     assert output["embedding"].shape == (2, 8)
     assert output["logits"] is None
@@ -99,7 +125,7 @@ def test_validation_dict_preserves_semantic_labels_without_training_loss():
             "sample_idx": torch.tensor([0, 1]),
             "label": labels,
         },
-        stage="validate",
+        "validate",
     )
     assert torch.equal(output["label"], labels)
     assert output["loss"].item() == 0
@@ -110,11 +136,11 @@ def test_training_requires_valid_sample_indices():
     model = _model().train()
     images = torch.randn(2, 3, 4, 4)
     with pytest.raises(ValueError, match="requires stable sample_idx"):
-        model(images)
+        model({"image": images}, "fit")
     with pytest.raises(ValueError, match="sample_idx must have shape"):
-        model(images, torch.tensor([[0, 1]]))
+        model({"image": images, "sample_idx": torch.tensor([[0, 1]])}, "fit")
     with pytest.raises(ValueError, match="sample_idx values must be"):
-        model(images, torch.tensor([0, 5]))
+        model({"image": images, "sample_idx": torch.tensor([0, 5])}, "fit")
 
 
 @pytest.mark.parametrize(
@@ -128,3 +154,63 @@ def test_constructor_rejects_invalid_objective_configuration(kwargs, message):
     encoder = nn.Sequential(nn.Flatten(), nn.Linear(3 * 4 * 4, 8))
     with pytest.raises(ValueError, match=message):
         DIET(encoder_name=encoder, image_size=4, **kwargs)
+
+
+def test_manager_trains_with_probe_and_resumes_checkpoint(tmp_path):
+    generator = torch.Generator().manual_seed(7)
+    images = torch.randn(2, 3, 4, 4, generator=generator)
+    labels = torch.arange(2)
+    dataset = FromTorchDataset(TensorDataset(images, labels), names=["image", "label"])
+
+    class StopAfterOneStep(pl.Callback):
+        def on_train_batch_end(self, trainer, pl_module, outputs, batch, batch_idx):
+            trainer.should_stop = True
+
+    def run(ckpt_path=None, stop_after_one_step=False):
+        model = _model(
+            num_samples=2,
+            optim={"optimizer": {"type": "SGD", "lr": 0.01}},
+        )
+        train_loader = DataLoader(dataset, batch_size=2, shuffle=False)
+        val_loader = DataLoader(dataset, batch_size=2, shuffle=False)
+        data = spt.data.DataModule(train=train_loader, val=val_loader)
+        probe = spt.callbacks.OnlineProbe(
+            model,
+            name="diet_probe",
+            input="embedding",
+            target="label",
+            probe=nn.Linear(model.embed_dim, 2),
+            loss=nn.CrossEntropyLoss(),
+            optimizer={"type": "SGD", "lr": 0.01},
+            metrics={"accuracy": MulticlassAccuracy(2)},
+            verbose=False,
+        )
+        trainer = pl.Trainer(
+            accelerator="cpu",
+            devices=1,
+            max_epochs=4,
+            max_steps=2,
+            logger=False,
+            enable_checkpointing=False,
+            enable_progress_bar=False,
+            enable_model_summary=False,
+            num_sanity_val_steps=0,
+            callbacks=[probe] + ([StopAfterOneStep()] if stop_after_one_step else []),
+        )
+        spt.Manager(
+            trainer=trainer,
+            module=model,
+            data=data,
+            seed=11,
+            ckpt_path=ckpt_path,
+            weights_only=False,
+        )()
+        return trainer
+
+    first_trainer = run(stop_after_one_step=True)
+    assert first_trainer.global_step == 1
+    checkpoint = (tmp_path / "diet.ckpt").resolve()
+    first_trainer.save_checkpoint(checkpoint)
+
+    resumed_trainer = run(ckpt_path=checkpoint)
+    assert resumed_trainer.global_step == 2
