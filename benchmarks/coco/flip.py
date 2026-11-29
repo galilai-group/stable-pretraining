@@ -1,5 +1,4 @@
 """Reduced-scale FLIP training and full-candidate retrieval on COCO 2017.
-======================================================================
 
 See docs/source/flip.rst for the data layout and experiment commands.
 """
