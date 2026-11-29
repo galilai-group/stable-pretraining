@@ -5,6 +5,7 @@ of the same image close together in representation space. Includes both contrast
 (NTXentLoss) and non-contrastive (BYOL, VICReg, Barlow Twins) methods.
 """
 
+import math
 from typing import Optional
 
 import torch
@@ -289,6 +290,45 @@ class InfoNCELoss(torch.nn.Module):
         return self._compute(anchors, candidates, targets, mask, logit_scale)
 
 
+def _gather_paired_views(z_i: torch.Tensor, z_j: torch.Tensor):
+    """Anchors, global candidates, positive indices and self-mask for two views.
+
+    The local anchors ``[z_i; z_j]`` are scored against the candidates gathered
+    from every process (autograd-aware), so each anchor is contrasted against
+    the global set of negatives. The positive indices and the self-mask are
+    offset by ``rank`` so they point at the right rows of the global candidate
+    set. In a single process the gather is a no-op and the offset is zero.
+
+    Args:
+        z_i (torch.Tensor): First view, shape ``[N, D]``.
+        z_j (torch.Tensor): Second view, shape ``[N, D]``.
+
+    Returns:
+        tuple: ``(anchors [2N, D], candidates [2N * W, D], positives [2N],
+        self_mask [2N, 2N * W])``, where ``positives[a]`` is the column of
+        anchor ``a``'s other view and ``self_mask`` is ``True`` only at each
+        anchor's own copy.
+    """
+    anchors = torch.cat([z_i, z_j], dim=0)  # local: [2N, D]
+    candidates = torch.cat(all_gather(anchors), dim=0)  # global: [2N * W, D]
+
+    two_n = anchors.size(0)
+    offset = get_rank() * two_n  # where this rank's block sits in `candidates`
+    device = z_i.device
+
+    # Positive of local anchor a is its other view; in the global candidate
+    # block for this rank that is index ``offset + (a + N) % 2N``.
+    local_idx = torch.arange(two_n, device=device)
+    n = z_i.size(0)
+    positives = offset + (local_idx + n) % two_n
+
+    # Exclude only the anchor's own copy (global index ``offset + a``) — not
+    # its positive.
+    self_mask = torch.zeros(two_n, candidates.size(0), dtype=torch.bool, device=device)
+    self_mask[local_idx, offset + local_idx] = True
+    return anchors, candidates, positives, self_mask
+
+
 class NTXEntLoss(InfoNCELoss):
     """Normalized temperature-scaled cross entropy loss.
 
@@ -321,25 +361,103 @@ class NTXEntLoss(InfoNCELoss):
         Returns:
             float: The computed contrastive loss.
         """
-        anchors = torch.cat([z_i, z_j], dim=0)  # local: [2N, D]
-        # Gather every rank's anchors as candidates (autograd-aware), so each
-        # local anchor is contrasted against the GLOBAL set of negatives.
-        candidates = torch.cat(all_gather(anchors), dim=0)  # global: [2N * W, D]
-
-        two_n = anchors.size(0)
-        offset = get_rank() * two_n  # where this rank's block sits in `candidates`
-        device = z_i.device
-
-        # Positive of local anchor a is its other view; in the global candidate
-        # block for this rank that is index ``offset + (a + N) % 2N``.
-        local_idx = torch.arange(two_n, device=device)
-        n = z_i.size(0)
-        targets = offset + (local_idx + n) % two_n
-
-        # Exclude only the anchor's own copy (global index ``offset + a``) — not
-        # its positive. ``masked_fill`` with this boolean mask sends those logits
-        # to ``-inf``.
-        mask = torch.zeros(two_n, candidates.size(0), dtype=torch.bool, device=device)
-        mask[local_idx, offset + local_idx] = True
-
+        anchors, candidates, targets, mask = _gather_paired_views(z_i, z_j)
         return self._compute(anchors, candidates, targets, mask=mask)
+
+
+class HCLLoss(torch.nn.Module):
+    r"""Hard negative contrastive loss (Robinson et al., ICLR 2021).
+
+    For anchor :math:`i` with positive :math:`p(i)`, similarities
+    :math:`s_{ik} = z_i^\top z_k / t` of L2-normalised projections and
+    :math:`N` negatives :math:`k`:
+
+    .. math::
+
+        R_i = N \frac{\sum_k e^{(1+\beta) s_{ik}}}{\sum_k e^{\beta s_{ik}}},
+        \qquad
+        N_g = \max\left(\frac{R_i - \tau^+ N e^{s_{ip(i)}}}{1 - \tau^+},\;
+        N e^{-1/t}\right),
+
+        \ell_i = -\log \frac{e^{s_{ip(i)}}}{e^{s_{ip(i)}} + N_g}.
+
+    This matches ``criterion(..., estimator="hard")`` of the official
+    implementation (https://github.com/joshr17/HCL), but is evaluated with
+    ``logsumexp`` and a per-row shift so that it cannot overflow at low
+    temperatures (the official code exponentiates ``s / t`` directly).
+    ``beta=0`` recovers Debiased Contrastive Learning, and ``beta=0,
+    tau_plus=0`` recovers :class:`NTXEntLoss` exactly. Under DDP the negatives
+    span all ranks, exactly as in :class:`NTXEntLoss`.
+
+    Args:
+        temperature (float, optional): Softmax temperature :math:`t`.
+            Default is 0.5.
+        beta (float, optional): Hardness concentration :math:`\beta \ge 0`;
+            larger values focus on harder negatives, 0 weights all negatives
+            uniformly. Default is 1.0.
+        tau_plus (float, optional): Class prior :math:`\tau^+ \in [0, 1)`: the
+            assumed probability that a random negative shares the anchor's
+            (unknown) class; 0 disables debiasing. Default is 0.1.
+    """
+
+    def __init__(
+        self, temperature: float = 0.5, beta: float = 1.0, tau_plus: float = 0.1
+    ):
+        super().__init__()
+        if temperature <= 0:
+            raise ValueError(f"temperature must be > 0, got {temperature}")
+        if beta < 0:
+            raise ValueError(f"beta must be >= 0, got {beta}")
+        if not 0 <= tau_plus < 1:
+            raise ValueError(f"tau_plus must be in [0, 1), got {tau_plus}")
+        self.temperature = temperature
+        self.beta = beta
+        self.tau_plus = tau_plus
+
+    def forward(self, z_i: torch.Tensor, z_j: torch.Tensor) -> torch.Tensor:
+        """Compute the HCL loss for two batches of paired views.
+
+        Args:
+            z_i (torch.Tensor): Projections of the first view, shape ``[N, D]``.
+            z_j (torch.Tensor): Projections of the second view, shape ``[N, D]``.
+
+        Returns:
+            torch.Tensor: Scalar loss averaged over the ``2N`` local anchors.
+        """
+        if z_i.ndim != 2 or z_i.shape != z_j.shape:
+            raise ValueError(
+                "z_i and z_j must both have shape [N, D], got "
+                f"{tuple(z_i.shape)} and {tuple(z_j.shape)}"
+            )
+
+        anchors, candidates, positives, not_neg = _gather_paired_views(z_i, z_j)
+        num_neg = candidates.size(0) - 2
+        if num_neg < 1:
+            raise ValueError("HCLLoss needs at least 2 samples to form negatives")
+
+        anchors = F.normalize(anchors, dim=-1)
+        candidates = F.normalize(candidates, dim=-1)
+        sim = anchors @ candidates.T / self.temperature
+        local_idx = torch.arange(anchors.size(0), device=anchors.device)
+        pos = sim[local_idx, positives]
+        not_neg[local_idx, positives] = True
+
+        # Masking must happen after scaling: with beta=0, 0 * -inf would be NaN.
+        log_reweighted_neg = (
+            math.log(num_neg)
+            + torch.logsumexp(
+                ((1 + self.beta) * sim).masked_fill(not_neg, -torch.inf), dim=-1
+            )
+            - torch.logsumexp(
+                (self.beta * sim).masked_fill(not_neg, -torch.inf), dim=-1
+            )
+        )
+
+        # The loss is invariant to the shift, so it can be treated as a constant.
+        shift = torch.maximum(pos, log_reweighted_neg).detach()
+        pos_exp = torch.exp(pos - shift)
+        neg_exp = torch.exp(log_reweighted_neg - shift)
+        n_g = (neg_exp - self.tau_plus * num_neg * pos_exp) / (1 - self.tau_plus)
+        n_g = torch.maximum(n_g, num_neg * torch.exp(-1 / self.temperature - shift))
+
+        return (torch.log(pos_exp + n_g) + shift - pos).mean()
