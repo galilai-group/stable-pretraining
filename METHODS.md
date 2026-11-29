@@ -115,3 +115,4 @@ All loss classes are importable from `stable_pretraining.losses`:
 | `MAELoss` | MAE |
 | `CLIPLoss` | Multimodal CLIP-style objectives |
 | `NegativeCosineSimilarity` | SimSiam, general use |
+| `LeWMLoss` | LeWM |

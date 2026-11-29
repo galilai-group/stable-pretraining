@@ -43,12 +43,9 @@ class EppsPulley(nn.Module):
 
         :return: Per-slice statistic [S].
         """
-        # N = x.size(0)
         N = x.size(-2)
 
         x_t = x.unsqueeze(-1) * self.t
-        # cos_mean = x_t.cos().mean(0)
-        # sin_mean = x_t.sin().mean(0)
         cos_mean = x_t.cos().mean(-3)
         sin_mean = x_t.sin().mean(-3)
 
@@ -87,7 +84,6 @@ class SlicedEppsPulley(nn.Module):
             and torch.distributed.is_initialized()
         )
         self.num_slices = num_slices
-        # self.ep = EppsPulley(t_max=t_max, n_points=n_points)
         self.seeded = seeded
 
         self.ep = EppsPulley(
