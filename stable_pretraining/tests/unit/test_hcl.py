@@ -1,16 +1,21 @@
 """Unit tests for HCL (Contrastive Learning with Hard Negative Samples)."""
 
+import os
+
+import lightning as pl
 import numpy as np
 import pytest
 import torch
+import torch.distributed as dist
 import torch.nn as nn
 import torch.nn.functional as F
+from torch.utils.data import DataLoader, Dataset
 
 import stable_pretraining as spt
 from stable_pretraining import forward
-from stable_pretraining.losses import NTXEntLoss
+from stable_pretraining._config import get_config
+from stable_pretraining.losses import HCLLoss, NTXEntLoss
 from stable_pretraining.methods import HCL
-from stable_pretraining.methods.hcl import HCLLoss
 
 pytestmark = pytest.mark.unit
 
@@ -172,6 +177,58 @@ def test_single_sample_batch_raises():
         HCLLoss()(torch.randn(1, 16), torch.randn(1, 16))
 
 
+# --- distributed ----------------------------------------------------------
+
+
+def _two_rank_hcl(rank, rendezvous):
+    from datetime import timedelta
+
+    torch.set_num_threads(1)
+    dist.init_process_group(
+        "gloo",
+        init_method=rendezvous,
+        rank=rank,
+        world_size=2,
+        timeout=timedelta(seconds=45),
+    )
+    try:
+        # Every rank builds the same global batch and keeps its own half, so the
+        # single-process official loss on the full batch is the reference.
+        z_i, z_j = _pair(batch_size=8, dim=16)
+        ref_i, ref_j = z_i.clone().requires_grad_(), z_j.clone().requires_grad_()
+        expected, _ = official_hcl_criterion(ref_i, ref_j, 0.1, 8, 1.0, 0.5)
+        expected.backward()
+
+        rows = slice(4 * rank, 4 * rank + 4)
+        local_i = z_i[rows].clone().requires_grad_()
+        local_j = z_j[rows].clone().requires_grad_()
+        loss = HCLLoss(temperature=0.5, beta=1.0, tau_plus=0.1)(local_i, local_j)
+
+        # Each rank averages over its own anchors (same count on both ranks),
+        # so the mean over ranks is the global loss.
+        mean_loss = loss.detach().clone()
+        dist.all_reduce(mean_loss)
+        torch.testing.assert_close(mean_loss / 2, expected.detach())
+
+        loss.backward()
+        # Both ranks consume the gathered negatives, so backward sums the
+        # gradients of the two rank losses: twice the global loss's gradient.
+        torch.testing.assert_close(local_i.grad, 2 * ref_i.grad[rows])
+        torch.testing.assert_close(local_j.grad, 2 * ref_j.grad[rows])
+    finally:
+        dist.destroy_process_group()
+
+
+@pytest.mark.skipif(not dist.is_gloo_available(), reason="Gloo unavailable")
+def test_two_rank_loss_and_gradients_match_single_process(tmp_path):
+    torch.multiprocessing.spawn(
+        _two_rank_hcl,
+        args=((tmp_path / "two-rank-rendezvous").as_uri(),),
+        nprocs=2,
+        join=True,
+    )
+
+
 # --- method class and integration ----------------------------------------
 
 
@@ -179,16 +236,27 @@ def _tiny_backbone():
     return nn.Sequential(nn.AdaptiveAvgPool2d(1), nn.Flatten(), nn.Linear(3, 32))
 
 
+def _two_view_batch(batch_size=4):
+    return {
+        "views": [
+            {
+                "image": torch.randn(batch_size, 3, 8, 8),
+                "label": torch.arange(batch_size),
+            }
+            for _ in range(2)
+        ]
+    }
+
+
 def test_method_train_forward():
     model = HCL(encoder_name=_tiny_backbone(), projector_dims=(16, 8))
     model.train()
-    v1, v2 = torch.randn(4, 3, 8, 8), torch.randn(4, 3, 8, 8)
-    out = model(v1, v2)
+    out = model(_two_view_batch(), stage="fit")
 
-    assert out.loss.ndim == 0 and torch.isfinite(out.loss)
-    assert out.embedding.shape == (8, 32)
-    assert out.projection.shape == (8, 8)
-    out.loss.backward()
+    assert out["loss"].ndim == 0 and torch.isfinite(out["loss"])
+    assert out["embedding"].shape == (8, 32)
+    assert out["label"].shape == (8,)
+    out["loss"].backward()
     assert any(
         p.grad is not None and p.grad.abs().sum() > 0 for p in model.parameters()
     )
@@ -197,14 +265,23 @@ def test_method_train_forward():
 def test_method_eval_forward_returns_embedding_only():
     model = HCL(encoder_name=_tiny_backbone(), projector_dims=(16, 8))
     model.eval()
-    out = model(torch.randn(4, 3, 8, 8))
+    out = model({"image": torch.randn(4, 3, 8, 8)}, stage="validate")
 
-    assert out.embedding.shape == (4, 32)
-    assert out.projection is None
-    assert out.loss.item() == 0
+    assert out["embedding"].shape == (4, 32)
+    assert "loss" not in out
 
 
-def test_method_uses_official_projector_and_hyperparameters():
+def test_method_loss_matches_hcl_loss_on_its_projections():
+    model = HCL(encoder_name=_tiny_backbone(), projector_dims=(16, 8), beta=2.0)
+    model.train()
+    batch = _two_view_batch()
+    out = model(batch, stage="fit")
+
+    z1, z2 = (model.projector(model.backbone(v["image"])) for v in batch["views"])
+    torch.testing.assert_close(out["loss"], HCLLoss(beta=2.0)(z1, z2))
+
+
+def test_method_uses_official_projector_hyperparameters_and_optimizer():
     model = HCL(encoder_name=_tiny_backbone(), temperature=0.3, beta=2.0, tau_plus=0.2)
     layers = list(model.projector)
 
@@ -212,15 +289,87 @@ def test_method_uses_official_projector_and_hyperparameters():
     assert isinstance(layers[1], nn.BatchNorm1d)
     assert isinstance(layers[2], nn.ReLU)
     assert isinstance(layers[3], nn.Linear) and layers[3].out_features == 128
-    assert (
-        model.hcl_loss.temperature,
-        model.hcl_loss.beta,
-        model.hcl_loss.tau_plus,
-    ) == (
-        0.3,
-        2.0,
-        0.2,
+    loss = model.hcl_loss
+    assert (loss.temperature, loss.beta, loss.tau_plus) == (0.3, 2.0, 0.2)
+    assert model.optim["optimizer"] == {
+        "type": "Adam",
+        "lr": 1e-3,
+        "weight_decay": 1e-6,
+    }
+
+
+class _TwoViewDataset(Dataset):
+    def __init__(self, n=8):
+        g = torch.Generator().manual_seed(0)
+        self.images = torch.randn(n, 3, 8, 8, generator=g)
+
+    def __len__(self):
+        return len(self.images)
+
+    def __getitem__(self, idx):
+        image = self.images[idx]
+        views = [image + 0.1 * torch.randn_like(image) for _ in range(2)]
+        return {"views": [{"image": v, "label": idx % 2} for v in views]}
+
+
+class _RecordTrainStart(pl.Callback):
+    def on_train_start(self, trainer, pl_module):
+        self.global_step = trainer.global_step
+        self.projector_weight = pl_module.projector[0].weight.detach().clone()
+
+
+def _fit(model, max_epochs, ckpt_path=None):
+    recorder = _RecordTrainStart()
+    trainer = pl.Trainer(
+        accelerator="cpu",
+        devices=1,
+        max_epochs=max_epochs,
+        callbacks=[recorder],
+        logger=False,
+        enable_progress_bar=False,
+        enable_model_summary=False,
+        num_sanity_val_steps=0,
     )
+    manager = spt.Manager(
+        trainer=trainer,
+        module=model,
+        data=spt.data.DataModule(
+            train=DataLoader(_TwoViewDataset(), batch_size=4, drop_last=True)
+        ),
+        seed=0,
+        ckpt_path=ckpt_path,
+        weights_only=ckpt_path is None,
+    )
+    manager()
+    return manager, recorder
+
+
+def test_trains_with_manager_and_resumes_from_checkpoint(monkeypatch):
+    for key in list(os.environ):
+        if key.startswith("SLURM_"):
+            monkeypatch.delenv(key)
+    # Other tests switch the global requeue checkpoint off without restoring it;
+    # this test needs the default (``last.ckpt`` saved in the run directory).
+    cfg = get_config()
+    monkeypatch.setattr(cfg, "_requeue_checkpoint", True)
+    monkeypatch.setattr(cfg, "_requeue_checkpoint_every_n_steps", 0)
+
+    model = HCL(encoder_name=_tiny_backbone(), projector_dims=(16, 8))
+    initial_weight = model.projector[0].weight.detach().clone()
+    manager, _ = _fit(model, max_epochs=1)
+
+    assert manager._trainer.global_step == 2
+    assert not torch.equal(model.projector[0].weight, initial_weight)
+    ckpt = manager._run_dir / "checkpoints" / "last.ckpt"
+    assert ckpt.is_file()
+
+    resumed = HCL(encoder_name=_tiny_backbone(), projector_dims=(16, 8))
+    resumed_manager, start = _fit(resumed, max_epochs=2, ckpt_path=str(ckpt))
+
+    # Training restarts from the checkpoint's step and weights, then continues.
+    assert start.global_step == 2
+    torch.testing.assert_close(start.projector_weight, model.projector[0].weight)
+    assert resumed_manager._trainer.global_step == 4
 
 
 def test_drop_in_loss_for_simclr_forward():
