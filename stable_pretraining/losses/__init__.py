@@ -16,6 +16,7 @@ from .joint_embedding import (
     VICRegLoss,
     BarlowTwinsLoss,
     NTXEntLoss,
+    HCLLoss,
     SwAVLoss,
 )
 
@@ -43,6 +44,7 @@ __all__ = [
     "VICRegLoss",
     "BarlowTwinsLoss",
     "NTXEntLoss",
+    "HCLLoss",
     "SwAVLoss",
     "CLIPLoss",
     # Reconstruction
