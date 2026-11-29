@@ -20,13 +20,16 @@ Unreleased
 - ``HCL`` (Contrastive Learning with Hard Negative Samples): SimCLR-style
   contrastive learning that reweights negatives toward hard negatives
   (``beta``) and applies the debiasing correction of Debiased Contrastive
-  Learning (``tau_plus``), per Robinson et al., ICLR 2021. ``HCLLoss`` matches
-  the official implementation, is numerically stable at low temperatures, and
-  is a drop-in replacement for ``NTXEntLoss`` in ``forward.simclr``
-  (``beta=0, tau_plus=0`` recovers NT-Xent exactly). Registered in
-  ``stable_pretraining.methods`` and ``METHODS.md``, with an example under
-  ``examples/hcl_experiments.py`` that reproduces the paper's pretraining and
-  linear-evaluation protocol on CIFAR-10/100 and STL-10.
+  Learning (``tau_plus``), per Robinson et al., ICLR 2021. ``HCLLoss``
+  (``stable_pretraining.losses``) matches the official implementation, is
+  numerically stable at low temperatures, gathers negatives across ranks like
+  ``NTXEntLoss`` (both now share the same gather / positive-index / self-mask
+  helper), and is a drop-in ``simclr_loss`` for ``forward.simclr``
+  (``beta=0, tau_plus=0`` recovers NT-Xent exactly). The ``HCL`` method class
+  runs ``forward.simclr`` and trains directly with ``Manager``; it is exported
+  from ``stable_pretraining`` and ``stable_pretraining.methods`` and listed in
+  ``METHODS.md``. ``benchmarks/stl10/hcl-resnet50.py`` reproduces the paper's
+  STL-10 result (87.38% vs. 87.44% reported, ResNet-50, 400 epochs).
 
 **Discoverability improvements**
 
