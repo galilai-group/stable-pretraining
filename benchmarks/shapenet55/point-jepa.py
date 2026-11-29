@@ -71,6 +71,7 @@ def _pretrain(args: argparse.Namespace) -> None:
         callbacks=[
             spt.TeacherStudentCallback(),
             pl.pytorch.callbacks.LearningRateMonitor(logging_interval="step"),
+            _ModelNet40Evaluation(args),
         ],
         logger=False,
     )
@@ -105,13 +106,14 @@ def _features(
     return torch.cat(embeddings), torch.cat(labels)
 
 
-def _evaluate(args: argparse.Namespace) -> None:
+def _evaluate(module: spt.PointJEPA, args: argparse.Namespace) -> float:
     from sklearn.svm import SVC
 
     from benchmarks.utils import get_data_dir
 
-    # The paper fits a linear SVM on fixed representations from a second dataset.
-    module = spt.PointJEPA.load_from_checkpoint(args.evaluate, map_location="cpu")
+    # Keep random-start FPS independent of how the model reached evaluation.
+    pl.seed_everything(args.seed, workers=True)
+    original_device = module.device
     module.to("cuda" if args.accelerator == "gpu" else "cpu").eval()
 
     features = {}
@@ -133,13 +135,31 @@ def _evaluate(args: argparse.Namespace) -> None:
             pin_memory=args.accelerator == "gpu",
         )
         features[split] = _features(module, loader)
+    module.to(original_device)
     classifier = SVC(kernel="linear", C=0.012).fit(*features["train"])
     accuracy = classifier.score(*features["test"])
     print(f"ModelNet40 linear SVM overall accuracy: {accuracy:.2%}")
+    return float(accuracy)
+
+
+class _ModelNet40Evaluation(pl.Callback):
+    """Score the trained encoder once after ShapeNet55 pretraining."""
+
+    def __init__(self, args: argparse.Namespace) -> None:
+        super().__init__()
+        self.args = args
+
+    def on_fit_end(self, trainer: pl.Trainer, pl_module: spt.PointJEPA) -> None:
+        if trainer.is_global_zero:
+            accuracy = _evaluate(pl_module, self.args)
+            trainer.logger.log_metrics(
+                {"eval/modelnet40_linear_svm_accuracy": accuracy},
+                step=trainer.global_step,
+            )
 
 
 def main() -> None:
-    """Pretrain Point-JEPA or score a checkpoint on ModelNet40."""
+    """Run the benchmark or score an existing checkpoint on ModelNet40."""
     sys.path.append(str(Path(__file__).resolve().parents[2]))
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
@@ -172,10 +192,11 @@ def main() -> None:
         args.num_workers = 0 if args.smoke else 8
     if args.precision is None:
         args.precision = "16-mixed" if args.accelerator == "gpu" else "32-true"
-    pl.seed_everything(args.seed, workers=True)
     if args.evaluate:
-        _evaluate(args)
+        module = spt.PointJEPA.load_from_checkpoint(args.evaluate, map_location="cpu")
+        _evaluate(module, args)
     else:
+        pl.seed_everything(args.seed, workers=True)
         _pretrain(args)
 
 
