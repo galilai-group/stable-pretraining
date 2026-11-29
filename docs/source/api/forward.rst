@@ -247,6 +247,11 @@ Barlow Twins
         _target_: stable_pretraining.losses.BarlowTwinsLoss
         lambda_: 0.005
 
+Point-JEPA
+~~~~~~~~~~
+
+.. autofunction:: point_jepa
+
 Supervised
 ~~~~~~~~~~
 

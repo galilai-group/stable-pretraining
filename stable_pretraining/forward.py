@@ -56,6 +56,8 @@ def point_jepa(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tenso
         Dictionary with pooled ``embedding`` and, during training, prediction loss.
 
     Note:
+        Introduced in the Point-JEPA paper :cite:`saito2024pointjepa`.
+
         Target blocks share index locations across the batch and may overlap.
         Each block is predicted separately so its queries cannot attend to
         queries belonging to another target block.
