@@ -1,16 +1,14 @@
-"""
-All4One training and evaluation
-========================================
+"""All4One training and evaluation.
 
 All4One with existing data, optimization, and online evaluation utilities.
 
 Run a small CPU training/evaluation smoke test::
 
-    OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 python examples/all4one.py
+    OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 python benchmarks/cifar10/all4one-resnet18.py
 
 Train on an already downloaded CIFAR-100 dataset::
 
-    python examples/all4one.py --dataset cifar100 --data-root ./datasets \
+    python benchmarks/cifar10/all4one-resnet18.py --dataset cifar100 --data-root ./datasets \
         --accelerator gpu --precision 16-mixed --num-workers 4
 
 The training recipe follows the authors' released implementation. See ``docs/source/guides/all4one.rst`` for the audit.
