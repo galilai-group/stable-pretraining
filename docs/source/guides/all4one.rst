@@ -1,7 +1,7 @@
 All4One training and reference audit
 ====================================
 
-The runnable entry point is ``examples/all4one.py``. It supports CIFAR-10,
+The runnable entry point is ``benchmarks/cifar10/all4one-resnet18.py``. It supports CIFAR-10,
 CIFAR-100, ImageNet-100, and a small synthetic smoke test. It uses ResNet-18
 for all three real datasets. The generic ``spt.All4One`` class also accepts
 custom backbones; this example does not implement the paper's ViT or full
@@ -108,17 +108,17 @@ must also be supplied by the user for benchmark comparisons.
 Running and evaluating
 ----------------------
 
-See ``benchmarks/all4one/README.md`` for setup, commands using the existing
-example, recorded single-seed results, and available source/environment evidence.
+See ``benchmarks/all4one/README.md`` for setup, commands using the benchmark
+runner, recorded single-seed results, and available source/environment evidence.
 
 Pretraining (dataset already present)::
 
-    python examples/all4one.py --dataset cifar10 --data-root /path/to/cifar \
+    python benchmarks/cifar10/all4one-resnet18.py --dataset cifar10 --data-root /path/to/cifar \
         --accelerator gpu --batch-size 256 --export-encoder /path/to/encoder.pt
 
 Separate frozen linear evaluation::
 
-    python examples/all4one.py --stage linear --dataset cifar10 \
+    python benchmarks/cifar10/all4one-resnet18.py --stage linear --dataset cifar10 \
         --data-root /path/to/cifar --accelerator gpu \
         --encoder-path /path/to/encoder.pt --epochs 100 --lr 0.1
 
@@ -143,10 +143,8 @@ recipe.
 Compatibility and remaining limits
 ----------------------------------
 
-Existing checkpoints and metrics are not rewritten. Earlier runs used timm
-initialization and ImageNet normalization for CIFAR and cannot be relabeled
-as runs of the revised recipe. Frozen evaluation reads saved preprocessing
-metadata from exported encoders, including legacy exports. Match the saved
+Frozen evaluation reads saved preprocessing metadata from exported encoders,
+including legacy exports. Match the saved
 CIFAR stem padding when loading an encoder. Full training resume requires the
 same model, optimizer, preprocessing, and scheduler configuration.
 
