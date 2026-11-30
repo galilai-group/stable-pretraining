@@ -268,7 +268,7 @@ projector and loss, preserving their running statistics. Supported stages are
 
 For a pre-wired method class, use
 :class:`~stable_pretraining.methods.CorInfoMax`. The complete CIFAR-10 recipe
-is in ``examples/corinfomax_cifar10.py``.
+is in ``benchmarks/cifar10/corinfomax-resnet18.py``.
 
 Barlow Twins
 ~~~~~~~~~~~~

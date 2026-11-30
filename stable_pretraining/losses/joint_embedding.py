@@ -91,7 +91,8 @@ class CorInfoMaxLoss(torch.nn.Module):
         mean_momentum: Weight of the previous running mean, in ``[0, 1)``.
         covariance_momentum: Weight of the previous covariance, in ``[0, 1)``.
         initial_covariance: Positive initial covariance diagonal.
-        epsilon: Positive diagonal regularizer used only inside the determinant.
+        epsilon: Minimum positive diagonal regularizer inside the determinant.
+            Raised to a covariance-scale roundoff floor when necessary.
         normalize: L2-normalize projections before both objective terms.
         statistics_dtype: Float64 (reference default) or float32 running state.
 
@@ -102,6 +103,10 @@ class CorInfoMaxLoss(torch.nn.Module):
         synchronized calls. History is checkpointed as persistent buffers.
         Explicit ``.float()`` changes the statistics precision; ``.half()`` and
         ``.bfloat16()`` history are unsupported. Use mixed precision instead.
+        The determinant regularizer is at least machine epsilon times the
+        projection width times the covariance infinity norm (detached). This
+        keeps large, rank-deficient covariances numerically positive definite
+        in float32; the retained covariance does not include this regularizer.
     """
 
     def __init__(
@@ -209,7 +214,12 @@ class CorInfoMaxLoss(torch.nn.Module):
                 covariance = self.covariance_momentum * old_covariance + (
                     1 - self.covariance_momentum
                 ) * (centered.T @ centered / z.shape[0])
-                determinants.append(torch.logdet(covariance + self.epsilon * identity))
+                # A fixed epsilon can round away for large, low-rank covariances.
+                scale = covariance.detach().abs().sum(dim=-1).amax()
+                regularizer = (
+                    torch.finfo(dtype).eps * self.projection_dim * scale
+                ).clamp_min(self.epsilon)
+                determinants.append(torch.logdet(covariance + regularizer * identity))
                 updates.append((mean, covariance))
             covariance_loss = -sum(determinants) / self.projection_dim
             loss = self.sim_coeff * similarity + self.cov_coeff * covariance_loss

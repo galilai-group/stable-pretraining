@@ -4,13 +4,20 @@ import copy
 import importlib.util
 import io
 import math
+import os
+from datetime import timedelta
 from pathlib import Path
 from types import ModuleType
 from unittest.mock import Mock
 
+import lightning as pl
 import pytest
 import torch
+import torch.distributed as dist
+from lightning.pytorch.callbacks import ModelCheckpoint
 from torch import nn
+from torch.nn.parallel import DistributedDataParallel
+from torch.utils.data import DataLoader
 
 import stable_pretraining as spt
 from stable_pretraining.forward import corinfomax
@@ -33,7 +40,8 @@ def _reference(views, history, normalize=True, sim_coeff=250.0):
         moment = sum(torch.outer(row, row) for row in deviations) / len(z)
         covariance = 0.01 * old_covariance + 0.99 * moment
         sign, logabsdet = torch.linalg.slogdet(
-            covariance + 1e-8 * torch.eye(z.shape[1], dtype=torch.float64)
+            covariance
+            + 1e-8 * torch.eye(z.shape[1], dtype=torch.float64, device=z.device)
         )
         assert sign == 1
         penalty -= logabsdet / z.shape[1]
@@ -100,6 +108,217 @@ def test_checkpoint_continuation_and_eval_state() -> None:
     restored(*views)
     for key, value in restored.state_dict().items():
         torch.testing.assert_close(value, before[key], rtol=0, atol=0)
+
+
+@pytest.mark.parametrize("statistics_dtype", [torch.float32, torch.float64])
+@pytest.mark.parametrize("normalize", [False, True])
+@pytest.mark.parametrize("inputs", ["zeros", "tiny", "constant", "large"])
+def test_extreme_inputs_have_finite_loss_and_gradients(
+    statistics_dtype: torch.dtype, normalize: bool, inputs: str
+) -> None:
+    """Low-rank batches remain finite across scales and repeated history updates."""
+    generator = torch.Generator().manual_seed(81)
+    objective = CorInfoMaxLoss(
+        16, normalize=normalize, statistics_dtype=statistics_dtype
+    )
+    for _ in range(3):
+        views = [torch.randn(2, 16, generator=generator) for _ in range(2)]
+        for view in views:
+            if inputs == "zeros":
+                view.zero_()
+            elif inputs == "tiny":
+                view.mul_(1e-20)
+            elif inputs == "constant":
+                view.fill_(1e8)
+            else:
+                view.mul_(1e8)
+            view.requires_grad_()
+        loss = objective(*views)
+        assert torch.isfinite(loss)
+        loss.backward()
+        for view in views:
+            assert view.grad is not None and torch.isfinite(view.grad).all()
+        assert all(torch.isfinite(buffer).all() for buffer in objective.buffers())
+
+
+def _two_rank_corinfomax(rank, rendezvous, backend):
+    torch.set_num_threads(1)
+    device = torch.device("cuda", rank) if backend == "nccl" else torch.device("cpu")
+    if backend == "nccl":
+        torch.cuda.set_device(device)
+    dist.init_process_group(
+        backend,
+        init_method=rendezvous,
+        rank=rank,
+        world_size=2,
+        timeout=timedelta(seconds=45),
+    )
+    try:
+        torch.manual_seed(42)
+        encoder = nn.Linear(6, 4).double().to(device)
+        reference_encoder = copy.deepcopy(encoder)
+        distributed_encoder = DistributedDataParallel(
+            encoder, device_ids=[rank] if backend == "nccl" else None
+        )
+        objective = CorInfoMaxLoss(4).to(device)
+        history = [
+            (
+                torch.zeros(4, dtype=torch.float64, device=device),
+                torch.eye(4, dtype=torch.float64, device=device),
+            )
+            for _ in range(2)
+        ]
+        generator = torch.Generator().manual_seed(73)
+        for step in range(3):
+            inputs = [
+                torch.randn(8, 6, dtype=torch.float64, generator=generator).to(device)
+                for _ in range(2)
+            ]
+            for view in inputs:
+                view[4:] += 3 + step
+            local_inputs = [view[rank * 4 : (rank + 1) * 4] for view in inputs]
+            projected = distributed_encoder(torch.cat(local_inputs)).chunk(2)
+            for view in projected:
+                view.retain_grad()
+            reference_views = reference_encoder(torch.cat(inputs)).chunk(2)
+            for view in reference_views:
+                view.retain_grad()
+            expected, history = _reference(reference_views, history)
+            actual = objective(*projected)
+            torch.testing.assert_close(actual, expected)
+            actual.backward()
+            expected.backward()
+            for local, reference in zip(projected, reference_views):
+                # Both ranks consume the gathered loss, so gather backward sums
+                # two copies; DDP averages parameter gradients afterward.
+                torch.testing.assert_close(
+                    local.grad, 2 * reference.grad[rank * 4 : (rank + 1) * 4]
+                )
+            for parameter, reference in zip(
+                encoder.parameters(), reference_encoder.parameters()
+            ):
+                torch.testing.assert_close(parameter.grad, reference.grad)
+            for index, (mean, covariance) in enumerate(history, start=1):
+                torch.testing.assert_close(getattr(objective, f"mean_{index}"), mean)
+                torch.testing.assert_close(
+                    getattr(objective, f"covariance_{index}"), covariance
+                )
+            for buffer in objective.buffers():
+                gathered = [torch.empty_like(buffer) for _ in range(2)]
+                dist.all_gather(gathered, buffer)
+                torch.testing.assert_close(gathered[0], gathered[1], rtol=0, atol=0)
+                assert buffer.grad_fn is None
+            with torch.no_grad():
+                for parameter, reference in zip(
+                    encoder.parameters(), reference_encoder.parameters()
+                ):
+                    parameter.add_(parameter.grad, alpha=-0.01)
+                    reference.add_(reference.grad, alpha=-0.01)
+            distributed_encoder.zero_grad(set_to_none=True)
+            reference_encoder.zero_grad(set_to_none=True)
+    finally:
+        dist.destroy_process_group()
+
+
+@pytest.mark.parametrize(
+    "backend",
+    [
+        pytest.param(
+            "gloo",
+            marks=pytest.mark.skipif(
+                not dist.is_gloo_available(), reason="Gloo unavailable"
+            ),
+        ),
+        pytest.param(
+            "nccl",
+            marks=[
+                pytest.mark.gpu,
+                pytest.mark.ddp,
+                pytest.mark.skipif(
+                    not dist.is_nccl_available(), reason="NCCL unavailable"
+                ),
+            ],
+        ),
+    ],
+)
+def test_two_rank_ddp_matches_global_loss_gradients_and_history(tmp_path, backend):
+    """Real collectives and DDP match a global-batch reference over several steps."""
+    torch.multiprocessing.spawn(
+        _two_rank_corinfomax,
+        args=((tmp_path / "corinfomax-rendezvous").as_uri(), backend),
+        nprocs=2,
+        join=True,
+    )
+
+
+class _HistoryAtTrainStart(pl.Callback):
+    def on_train_start(self, trainer, pl_module):
+        self.history = copy.deepcopy(pl_module.corinfomax_loss.state_dict())
+        self.global_step = trainer.global_step
+
+
+def test_manager_training_checkpoint_and_resume(tmp_path, monkeypatch) -> None:
+    """Manager restores history before training and matches uninterrupted fitting."""
+    # Cluster launch variables must not turn this CPU test into a SLURM requeue.
+    for name in list(os.environ):
+        if name.startswith(("SLURM_", "TORCHELASTIC_", "MASTER_")) or name in (
+            "RANK",
+            "LOCAL_RANK",
+            "WORLD_SIZE",
+        ):
+            monkeypatch.delenv(name)
+    generator = torch.Generator().manual_seed(29)
+    samples = [
+        {"views": [{"image": torch.randn(6, generator=generator)} for _ in range(2)]}
+        for _ in range(12)
+    ]
+    initial_model = _model()
+    # Stopping early for a checkpoint must not change the planned LR schedule.
+    initial_model.optim["scheduler"] = {"type": "CosineAnnealingLR", "T_max": 6}
+
+    def train(name, epochs, checkpoint=None):
+        spt.set(cache_dir=str(tmp_path / name))
+        model = copy.deepcopy(initial_model)
+        start = _HistoryAtTrainStart()
+        saver = ModelCheckpoint(filename="epoch-{epoch}", save_on_train_epoch_end=True)
+        trainer = pl.Trainer(
+            accelerator="cpu",
+            devices=1,
+            max_epochs=epochs,
+            logger=False,
+            callbacks=[start, saver],
+            enable_progress_bar=False,
+            enable_model_summary=False,
+            num_sanity_val_steps=0,
+            limit_val_batches=0,
+            default_root_dir=str(tmp_path / name),
+        )
+        spt.Manager(
+            trainer=trainer,
+            module=model,
+            data=spt.data.DataModule(train=DataLoader(samples, batch_size=4)),
+            seed=59,
+            ckpt_path=str(checkpoint) if checkpoint else None,
+            weights_only=False,
+        )()
+        return model, trainer, start, saver
+
+    uninterrupted, full_trainer, _, _ = train("uninterrupted", 2)
+    first, first_trainer, _, saver = train("first", 1)
+    assert first_trainer.global_step == 3
+    checkpoint = Path(saver.best_model_path).resolve()
+    assert checkpoint.is_file()
+    saved = torch.load(checkpoint, map_location="cpu", weights_only=False)
+    for key, value in first.corinfomax_loss.state_dict().items():
+        torch.testing.assert_close(saved["state_dict"][f"corinfomax_loss.{key}"], value)
+        assert not torch.equal(value, initial_model.corinfomax_loss.state_dict()[key])
+    resumed, resumed_trainer, start, _ = train("resumed", 2, checkpoint)
+    assert start.global_step == first_trainer.global_step
+    assert resumed_trainer.global_step == full_trainer.global_step == 6
+    for key, value in first.corinfomax_loss.state_dict().items():
+        torch.testing.assert_close(start.history[key], value, rtol=0, atol=0)
+    for key, value in uninterrupted.state_dict().items():
+        torch.testing.assert_close(resumed.state_dict()[key], value)
 
 
 @pytest.mark.parametrize(
@@ -295,7 +514,12 @@ def test_bad_training_views_and_labels_fail() -> None:
 @pytest.fixture(scope="module")
 def recipe_module() -> ModuleType:
     """Load recipe helpers without invoking main or accessing datasets."""
-    path = Path(__file__).resolve().parents[3] / "examples" / "corinfomax_cifar10.py"
+    path = (
+        Path(__file__).resolve().parents[3]
+        / "benchmarks"
+        / "cifar10"
+        / "corinfomax-resnet18.py"
+    )
     spec = importlib.util.spec_from_file_location("corinfomax_recipe", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

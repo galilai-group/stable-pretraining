@@ -62,7 +62,7 @@ class CorInfoMax(Module):
     Note:
         Dataset transforms and class counts are external to the method. Custom
         spatial or token encoders need an adapter returning flat feature vectors.
-        See ``examples/corinfomax_cifar10.py`` for the reference CIFAR recipe.
+        See ``benchmarks/cifar10/corinfomax-resnet18.py`` for the CIFAR benchmark.
     """
 
     def __init__(

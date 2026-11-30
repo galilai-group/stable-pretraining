@@ -80,7 +80,7 @@ log-determinants that discourage dimensional collapse.
 Custom encoders can be passed through ``encoder_name`` with an explicit
 ``embed_dim`` when they do not expose ``num_features``. They must return feature
 vectors shaped ``[batch_size, embed_dim]``. See
-``examples/corinfomax_cifar10.py`` for the complete pretraining and frozen linear
+``benchmarks/cifar10/corinfomax-resnet18.py`` for the complete pretraining and frozen linear
 evaluation recipe, including transforms and optimizer settings.
 
 Self-Distillation and Clustering

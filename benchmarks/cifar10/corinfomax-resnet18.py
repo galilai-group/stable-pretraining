@@ -1,10 +1,12 @@
-"""CorInfoMax CIFAR-10 recipe: pretraining, frozen linear fitting, evaluation.
+"""CorInfoMax ResNet-18 CIFAR-10 benchmark with frozen linear evaluation.
 
 Run each phase separately; checkpoint paths printed by training are inputs to
 the next phase. Checkpoints must be trusted local Lightning checkpoints.
 The test split is evaluated through validation because OnlineProbe reports
 metrics in that stage. Best test accuracy is descriptive, not a tuning criterion.
-See CorInfoMax.md for commands and the unverified reproduction status.
+See benchmarks/README.md for commands and reported results. Defaults use one
+device, batch size 512 for 1,000 pretraining epochs, and batch size 256 for
+100 frozen linear-fitting epochs.
 """
 
 import argparse
@@ -333,7 +335,7 @@ def main() -> None:
         manager.validate()
     else:
         manager()
-    report = {"phase": args.mode}
+    report = {"phase": args.mode, "batch_size": args.batch_size}
     if final_checkpoint is not None:
         report["final_checkpoint"] = final_checkpoint.best_model_path
     if args.mode != "pretrain":
