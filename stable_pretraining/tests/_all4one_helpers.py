@@ -40,7 +40,12 @@ def load_all4one_example() -> ModuleType:
     Returns:
         Module exposing the example's configuration and experiment builders.
     """
-    path = Path(__file__).resolve().parents[2] / "examples" / "all4one.py"
+    path = (
+        Path(__file__).resolve().parents[2]
+        / "benchmarks"
+        / "cifar10"
+        / "all4one-resnet18.py"
+    )
     spec = importlib.util.spec_from_file_location("all4one_example", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
