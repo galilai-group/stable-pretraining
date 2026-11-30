@@ -55,9 +55,6 @@ by the shared benchmark runner in `benchmarks/cifar10/`.
 
 ## Recipe and evaluation
 
-The recipe identifier is `all4one-release-00eeb30-v1`, referencing the authors'
-commit `00eeb30c5e046e9fedf9a5024ba41ab4aaca4c08`.
-
 | Setting | Value |
 | --- | --- |
 | Backbone | torchvision ResNet-18, trained from scratch |
@@ -83,32 +80,37 @@ the `linear` stage trains a new classifier with a frozen encoder. These are dist
 protocols. CIFAR uses the test split for evaluation; ImageNet-100 uses validation.
 The frozen protocol is our baseline, not a verified authors' evaluation recipe.
 
-## Recorded single-seed results
+## Recorded results
 
-All rows use seed 42, batch 256, one GPU, and FP16. No mean or standard deviation
-is claimed. Values come from the original runner's four-decimal metric output.
+### CIFAR: single seed
+
+Both CIFAR rows use seed 42, batch 256, one GPU, and FP16. No mean or standard
+deviation is claimed for these datasets. Values come from the original runner's
+four-decimal metric output.
 
 | Dataset | Pretraining GPU | Epochs | Online top-1 / top-5 (%) | Frozen top-1 / top-5 (%) |
 | --- | --- | ---: | ---: | ---: |
-| CIFAR-10 | RTX A5000 | 1,000 | 93.08 / 99.84 | 92.55 / 99.83 |
-| CIFAR-100 | A40 | 1,000 | 71.63 / 93.03 | 70.31 / 92.59 |
-| ImageNet-100 | A40 | 400 | 81.52 / 95.78 | 81.52 / 95.78 |
+| CIFAR-10 | RTX A5000 | 1,000 | 93.080 / 99.840 | 92.550 / 99.830 |
+| CIFAR-100 | A40 | 1,000 | 71.630 / 93.030 | 70.310 / 92.590 |
 
-The identical ImageNet-100 scores were checked against separate final-epoch
-records: `all4one-7443149.out` reports online evaluation at epoch 399 of 400,
-and `all4one-linear-7610994.out` reports frozen evaluation at epoch 99 of 100
-(after resuming from epoch 16). Both record top-1 `0.8151999711990356` and
-top-5 `0.9577999711036682`. The frozen run has different earlier scores
-(e.g. 80.94% / 95.86% at epoch 16) and reaches `max_epochs=100`.
-The equality is present in the logs, rather than a duplicated table entry;
-it does not imply that the two evaluation protocols are equivalent.
+### ImageNet-100: three-seed exploratory summary
 
-CIFAR-100 records commit `a96a92326fc71e5a9620a86375c30cebaa675946`, with only
-launcher files untracked. CIFAR-10 and ImageNet-100 record dirty implementation
-files. Historical source archives are unavailable, so the exact uncommitted code
-cannot be reconstructed from a commit ID alone. Matching recipe
-identifiers do not prove byte-identical source. These results are not presented as
-verified runs of an identical source snapshot or as exact reproduction of the paper.
+The following reports final-epoch results for seeds 42, 43, and 44, with
+400 pretraining epochs and 100 frozen-evaluation epochs. Each aggregate is
+**mean ± sample standard deviation** (n = 3, denominator n − 1), in percentage
+points, calculated from the recorded four-decimal fraction metrics.
+
+| Seeds | Online top-1 (%) | Online top-5 (%) | Frozen top-1 (%) | Frozen top-5 (%) |
+| --- | ---: | ---: | ---: | ---: |
+| 42, 43, 44 | 81.300 ± 0.203 | 95.760 ± 0.020 | 81.533 ± 0.121 | 95.780 ± 0.180 |
+
+Per-seed values are retained for transparency:
+
+| Seed | Online top-1 / top-5 (%) | Frozen top-1 / top-5 (%) |
+| --- | ---: | ---: |
+| 42 | 81.520 / 95.780 | 81.520 / 95.780 |
+| 43 | 81.120 / 95.760 | 81.420 / 95.960 |
+| 44 | 81.260 / 95.740 | 81.660 / 95.600 |
 
 ## Resuming training
 
