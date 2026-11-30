@@ -130,3 +130,28 @@ def test_loss_and_gradients_are_finite_when_all_gates_are_closed():
 def test_loss_rejects_invalid_configuration(kwargs, message):
     with pytest.raises(ValueError, match=message):
         BayesNCLLoss(**kwargs)
+
+
+@pytest.mark.parametrize(
+    "kwargs, message",
+    [
+        ({"temperature": 0}, "temperature must be finite and positive"),
+        ({"temperature": math.inf}, "temperature must be finite and positive"),
+        ({"threshold": 1.1}, "threshold must be in"),
+    ],
+)
+def test_gate_rejects_invalid_configuration(kwargs, message):
+    with pytest.raises(ValueError, match=message):
+        straight_through_gate(torch.zeros(2, 3), **kwargs)
+
+
+@pytest.mark.parametrize(
+    "shape, prior, message",
+    [
+        ((3,), 0.5, "probabilities must have shape"),
+        ((2, 3), -0.1, "prior_probability must be in"),
+    ],
+)
+def test_kl_rejects_invalid_inputs(shape, prior, message):
+    with pytest.raises(ValueError, match=message):
+        bernoulli_kl(torch.full(shape, 0.5), prior)

@@ -186,3 +186,21 @@ def test_training_requires_two_matching_view_batches(unequal_batches):
     )
     with pytest.raises(ValueError, match="matching batch sizes|exactly 2 views"):
         model({"views": views}, stage="fit")
+
+
+@pytest.mark.parametrize("dims", [(8,), (8, 6, 4)])
+def test_model_requires_two_projector_dimensions(dims):
+    with pytest.raises(ValueError, match="projector_dims must contain"):
+        spt.BayesNCL(encoder_name=nn.Identity(), embed_dim=4, projector_dims=dims)
+
+
+def test_model_infers_embedding_dimension_from_custom_encoder():
+    encoder = nn.Sequential(nn.AdaptiveAvgPool2d(1), nn.Flatten(), nn.Linear(3, 5))
+    model = spt.BayesNCL(encoder_name=encoder, projector_dims=(8, 6))
+    view1, view2 = _views()
+    output = model(view1, view2)
+
+    assert model.embed_dim == 5
+    torch.testing.assert_close(output.embedding, encoder(torch.cat([view1, view2])))
+    assert output.projection.shape == (2 * len(view1), 6)
+    assert torch.isfinite(output.loss)
