@@ -47,6 +47,28 @@ python benchmarks/cifar10/barlow-resnet18.py
 python benchmarks/cifar10/nnclr-resnet18.py
 ```
 
+### ShapeNet55 Point-JEPA
+
+One command pretrains for 500 epochs on the official ShapeNet55 train split and evaluates the trained encoder on ModelNet40. The downloader caches the archive, extracted point clouds, and split manifest under `shapenet55/` in the benchmark data directory. DataLoader workers read individual clouds from disk. SPT subsamples and augments each batch after device transfer.
+
+```bash
+UV_CACHE_DIR=/tmp/uv-cache uv run python benchmarks/shapenet55/point-jepa.py \
+  --devices 1 --batch-size 64 --accumulate-steps 8
+```
+
+The example uses a global batch size of 64 (64 per GPU × 1 GPU) and an effective optimizer batch size of 512 (64 × 8 accumulation steps). Each epoch uses complete accumulation windows. BatchNorm and augmentation operate per microbatch, so changing the batch size or device count can affect the result even at the same optimizer batch size. To resume, keep these settings and add `--resume /absolute/path/to/checkpoints/last.ckpt`.
+
+At the end of training, a callback evaluates the encoder on one device. SPT's `HFDataset` caches the pinned `jxie/modelnet40-2048` train and test splits under `modelnet40/`. The callback fits a linear SVM on frozen, max- and mean-pooled student features from train and logs overall accuracy on test as `eval/modelnet40_linear_svm_accuracy`. The paper reports 93.7 ± 0.2% over ten runs. [Point-JEPA paper](https://arxiv.org/html/2404.16432v6#S4.SS2)
+
+To evaluate a saved checkpoint again, pass its path to `--evaluate`.
+
+```bash
+UV_CACHE_DIR=/tmp/uv-cache uv run python benchmarks/shapenet55/point-jepa.py \
+  --evaluate /absolute/path/to/checkpoints/last.ckpt
+```
+
+For a reduced-model CPU check, run `UV_CACHE_DIR=/tmp/uv-cache uv run python benchmarks/shapenet55/point-jepa.py --smoke --accelerator cpu`. This runs two optimizer steps and evaluates on small ModelNet40 subsets.
+
 ## Notes
 
 - The data directory will be created automatically if it doesn't exist
