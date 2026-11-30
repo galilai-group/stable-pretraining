@@ -109,7 +109,8 @@ Running and evaluating
 ----------------------
 
 See ``benchmarks/all4one/README.md`` for setup, commands using the benchmark
-runner, recorded single-seed results, and available source/environment evidence.
+runner, single-seed CIFAR results, an exploratory three-seed ImageNet-100
+summary, and available source/environment evidence.
 
 Pretraining (dataset already present)::
 
