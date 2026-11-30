@@ -50,10 +50,12 @@ def point_jepa(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tenso
     Args:
         self: Module with Point-JEPA tokenizer, sequencer, encoder, and predictor.
         batch: Dictionary containing ``points`` with shape [B,N,3].
-        stage: Lightning stage; ``fit`` and ``validate`` predict masked patches.
+        stage: Lightning stage. ``fit`` and ``validate`` predict masked patches.
 
     Returns:
-        Dictionary with pooled ``embedding`` and, during training, prediction loss.
+        Dictionary with the max- and mean-pooled student ``embedding``, using
+        visible context patches during ``fit`` and all patches during evaluation.
+        ``fit`` and ``validate`` also return the masked prediction loss.
 
     Note:
         Introduced in the Point-JEPA paper :cite:`saito2024pointjepa`.
@@ -65,13 +67,16 @@ def point_jepa(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tenso
     import torch.nn.functional as F
 
     tokens, centers = self.tokenizer(batch["points"])
-    if stage not in ("fit", "validate"):
+    embedding = None
+    if stage != "fit":
         encoded = self.encoder.forward_student(tokens, self.encoder_position(centers))
-        return {
-            "embedding": torch.cat([encoded.max(1).values, encoded.mean(1)], dim=-1),
-            "token_embedding": encoded,
-            "loss": encoded.new_zeros(()),
-        }
+        embedding = torch.cat([encoded.max(1).values, encoded.mean(1)], dim=-1)
+        if stage != "validate":
+            return {
+                "embedding": embedding,
+                "token_embedding": encoded,
+                "loss": encoded.new_zeros(()),
+            }
 
     tokens, centers = self.sequencer(tokens, centers)
     mask = self.masking(tokens.shape[1], tokens.device)
@@ -122,9 +127,11 @@ def point_jepa(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tenso
             on_epoch=True,
             sync_dist=True,
         )
+    if embedding is None:
+        embedding = torch.cat([context.max(1).values, context.mean(1)], dim=-1)
     return {
         "loss": loss,
-        "embedding": torch.cat([context.max(1).values, context.mean(1)], dim=-1),
+        "embedding": embedding,
         "predictions": predictions,
         "targets": targets,
         "predictor_std": predictor_std,

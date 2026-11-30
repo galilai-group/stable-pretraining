@@ -152,6 +152,34 @@ def test_point_jepa_forward_backward():
     )
 
 
+@torch.no_grad()
+def test_point_jepa_validation_embedding_matches_test():
+    """Validation pools all patches while still computing masked prediction loss."""
+    model = PointJEPA(
+        num_groups=8,
+        group_size=8,
+        embed_dim=48,
+        encoder_depth=1,
+        encoder_heads=3,
+        predictor_dim=24,
+        predictor_depth=1,
+        predictor_heads=3,
+    ).eval()
+    batch = {"points": torch.randn(2, 64, 3)}
+
+    with torch.random.fork_rng(devices=[]):
+        # Give random-start FPS the same starting points in both passes.
+        torch.manual_seed(42)
+        validation = model.validation_step(batch, batch_idx=0)
+        torch.manual_seed(42)
+        test = model.test_step(batch, batch_idx=0)
+
+    assert 0 < validation["num_context"].item() < test["token_embedding"].shape[1]
+    assert validation["predictions"].shape == validation["targets"].shape
+    assert torch.isfinite(validation["loss"])
+    torch.testing.assert_close(validation["embedding"], test["embedding"])
+
+
 def test_reference_ema_updates_and_resume():
     """Initial copies and subsequent linear EMA survive state restoration."""
     student = torch.nn.Linear(3, 4)
