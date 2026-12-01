@@ -15,8 +15,8 @@ Unreleased
   exported as ``stable_pretraining.SpectralCL``, and listed in ``METHODS.md``.
   The loss is available as ``stable_pretraining.losses.SpectralContrastiveLoss``
   and the composable forward as ``stable_pretraining.forward.spectral``.
-  Includes stable gradients for tiny embeddings, real CPU/gloo DDP gradient
-  regression coverage in CI, and a CIFAR-10 ResNet-18 benchmark under
+  Includes stable gradients for tiny embeddings, real two-process CPU/gloo DDP
+  gradient tests, and a CIFAR-10 ResNet-18 benchmark under
   ``benchmarks/cifar10/spectral-resnet18.py`` that seeds initialization and uses
   the same projector for the spectral and NT-Xent objectives.
 - ``PMSN`` (Prior Matching for Siamese Networks): extends ``MSN`` by replacing

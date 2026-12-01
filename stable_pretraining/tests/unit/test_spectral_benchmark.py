@@ -52,13 +52,9 @@ def test_objectives_have_identical_seeded_models_and_probes(benchmark):
             torch.testing.assert_close(value, second.state_dict()[name], rtol=0, atol=0)
 
 
-@pytest.mark.parametrize("seed", [None, 23])
-def test_main_seeds_before_model_initialization(benchmark, monkeypatch, tmp_path, seed):
+def _offline_main(benchmark, monkeypatch, tmp_path):
+    """Let ``benchmark.main()`` run without CIFAR-10, workers or global config."""
     monkeypatch.setenv("NUM_WORKERS", "0")
-    if seed is None:
-        monkeypatch.delenv("SEED", raising=False)
-    else:
-        monkeypatch.setenv("SEED", str(seed))
     monkeypatch.setattr(
         benchmark.torchvision.datasets, "CIFAR10", lambda **_: range(512)
     )
@@ -70,12 +66,21 @@ def test_main_seeds_before_model_initialization(benchmark, monkeypatch, tmp_path
     )
     monkeypatch.setattr(benchmark.spt, "set", lambda **_: None)
 
+
+@pytest.mark.parametrize("seed", [None, 23])
+def test_main_seeds_before_model_initialization(benchmark, monkeypatch, tmp_path, seed):
+    _offline_main(benchmark, monkeypatch, tmp_path)
+    if seed is None:
+        monkeypatch.delenv("SEED", raising=False)
+    else:
+        monkeypatch.setenv("SEED", str(seed))
+
     class ModelConstructionReached(Exception):
         pass
 
     observed_seed = None
 
-    def observe_initialization(*args):
+    def observe_initialization(*args, **kwargs):
         nonlocal observed_seed
         observed_seed = torch.initial_seed()
         raise ModelConstructionReached
@@ -85,6 +90,43 @@ def test_main_seeds_before_model_initialization(benchmark, monkeypatch, tmp_path
     with pytest.raises(ModelConstructionReached):
         benchmark.main()
     assert observed_seed == (0 if seed is None else seed)
+
+
+@pytest.mark.parametrize("loss_name", ["spectral", "simclr"])
+def test_main_trains_spectral_cl_itself_with_manager(
+    benchmark, monkeypatch, tmp_path, loss_name
+):
+    _offline_main(benchmark, monkeypatch, tmp_path)
+    monkeypatch.setenv("LOSS", loss_name)
+    captured = {}
+
+    class RecordingTrainer:
+        def __init__(self, **kwargs):
+            captured["trainer"] = kwargs
+
+    class RecordingManager:
+        def __init__(self, **kwargs):
+            captured["manager"] = kwargs
+
+        def __call__(self):
+            captured["ran"] = True
+
+    monkeypatch.setattr(benchmark.pl, "Trainer", RecordingTrainer)
+    monkeypatch.setattr(benchmark.spt, "Manager", RecordingManager)
+    benchmark.main()
+
+    module = captured["manager"]["module"]
+    assert type(module) is spt.SpectralCL
+    assert captured["ran"]
+    assert module.optim["optimizer"]["type"] == "SGD"
+    assert module.optim["scheduler"]["type"] == "LinearWarmupCosineAnnealing"
+    probes = [
+        callback
+        for callback in captured["trainer"]["callbacks"]
+        if isinstance(callback, spt.callbacks.OnlineProbe)
+    ]
+    assert len(probes) == 1
+    assert probes[0]._pl_module is module
 
 
 @pytest.mark.parametrize("loss_name", ["spectral", "simclr"])

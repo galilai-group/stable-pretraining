@@ -14,12 +14,15 @@ loss at temperature 0.5 with the same backbone and projector, including the
 trainable bias of the final BatchNorm. Both objectives use the same seed
 before initializing the model and online probe. This is a matched-architecture
 loss comparison, not a reproduction of the standard SimCLR projector.
+
+``SpectralCL`` is passed to ``spt.Manager`` as the training module itself: it
+consumes the ``MultiViewTransform`` batch dicts through its own forward.
 """
 
 import os
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Optional
 
 import lightning as pl
 import torch
@@ -31,44 +34,16 @@ import stable_pretraining as spt
 from stable_pretraining.data import transforms
 
 
-def spectral_forward(
-    self: spt.Module, batch: dict[str, Any], stage: str
-) -> dict[str, torch.Tensor]:
-    """Forward for two-view methods: SpectralCL and the SimCLR control.
-
-    Args:
-        self: Module wrapping the shared model architecture.
-        batch: Two named views, ``"view_0"`` and ``"view_1"``, for training;
-            a single dict with an ``"image"`` key for evaluation.
-        stage: Lightning stage used to name the logged loss.
-
-    Returns:
-        Dictionary with ``"embedding"``, ``"label"`` and, in training, ``"loss"``.
-    """
-    out = {}
-
-    if self.training:
-        view_0, view_1 = batch["view_0"], batch["view_1"]
-        output = self.model(view_0["image"], view_1["image"])
-        out["label"] = torch.cat([view_0["label"], view_1["label"]])
-        out["loss"] = output.loss
-        self.log(
-            f"{stage}/loss", output.loss, on_step=True, on_epoch=True, sync_dist=True
-        )
-    else:
-        output = self.model(batch["image"])
-        out["label"] = batch["label"]
-
-    out["embedding"] = output.embedding
-    return out
-
-
-def build_model(loss_name: str, mu: float = 1.0) -> spt.SpectralCL:
+def build_model(
+    loss_name: str, mu: float = 1.0, optim: Optional[dict] = None
+) -> spt.SpectralCL:
     """Build the same architecture for the spectral and NT-Xent objectives.
 
     Args:
         loss_name: ``"spectral"`` or ``"simclr"``.
         mu: Spectral loss radius squared; unused by the NT-Xent objective.
+        optim: Optimizer configuration in the format of
+            :class:`~stable_pretraining.Module`, forwarded to ``SpectralCL``.
 
     Returns:
         The CIFAR-style ResNet-18 and shared BatchNorm projector, with the
@@ -83,7 +58,9 @@ def build_model(loss_name: str, mu: float = 1.0) -> spt.SpectralCL:
 
     backbone = spt.backbone.from_torchvision("resnet18", low_resolution=True)
     backbone.fc = nn.Identity()
-    model = spt.SpectralCL(encoder_name=backbone, projector_dims=(2048, 1000), mu=mu)
+    model = spt.SpectralCL(
+        encoder_name=backbone, projector_dims=(2048, 1000), mu=mu, optim=optim
+    )
     if loss_name == "simclr":
         # Replacing only the criterion keeps final-BN bias trainable in both runs.
         model.spectral_loss = spt.losses.NTXEntLoss(temperature=0.5)
@@ -158,10 +135,9 @@ def main() -> None:
         ),
     )
 
-    model = build_model(loss_name, mu)
-    module = spt.Module(
-        model=model,
-        forward=spectral_forward,
+    model = build_model(
+        loss_name,
+        mu,
         optim={
             "optimizer": {
                 "type": "SGD",
@@ -185,7 +161,7 @@ def main() -> None:
         num_sanity_val_steps=0,
         callbacks=[
             spt.callbacks.OnlineProbe(
-                module,
+                model,
                 name="linear_probe",
                 input="embedding",
                 target="label",
@@ -214,7 +190,7 @@ def main() -> None:
         enable_checkpointing=False,
     )
 
-    manager = spt.Manager(trainer=trainer, module=module, data=data, seed=seed)
+    manager = spt.Manager(trainer=trainer, module=model, data=data, seed=seed)
     manager()
 
 

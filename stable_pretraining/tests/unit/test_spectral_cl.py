@@ -1,5 +1,7 @@
 """Unit tests for the spectral contrastive loss and the SpectralCL method."""
 
+import copy
+
 import lightning as pl
 import pytest
 import torch
@@ -295,3 +297,64 @@ class TestSpectralCLBatchContract:
         assert any(
             not torch.equal(b, p.detach()) for b, p in zip(before, model.parameters())
         )
+
+    def test_manager_training_and_resume_match_uninterrupted_training(
+        self, tmp_path, monkeypatch
+    ):
+        # SpectralCL is the Manager's module itself, fed MultiViewTransform-style
+        # batch dicts. One identical batch per epoch makes checkpoint continuation
+        # independent of dataloader shuffling while exercising momentum restoration.
+        pl.seed_everything(17, workers=True)
+        initial = self.make_model(
+            mu=2.0,
+            optim={
+                "optimizer": {"type": "SGD", "lr": 0.03, "momentum": 0.9},
+                "scheduler": {"type": "ConstantLR", "factor": 1.0, "total_iters": 1},
+            },
+        )
+        batch = two_view_batch(named=True)
+        train = torch.utils.data.DataLoader([batch], batch_size=None)
+        val = torch.utils.data.DataLoader([batch["view_0"]], batch_size=None)
+        data = spt.data.DataModule(train=train, val=val)
+        monkeypatch.setattr(spt.get_config(), "requeue_checkpoint", False)
+        monkeypatch.setattr(
+            spt.get_config(), "default_callbacks", {"env_dump": False, "logging": False}
+        )
+
+        def run(module, epochs, ckpt_path=None):
+            trainer = pl.Trainer(
+                accelerator="cpu",
+                max_epochs=epochs,
+                logger=False,
+                enable_checkpointing=False,
+                enable_progress_bar=False,
+                enable_model_summary=False,
+                num_sanity_val_steps=0,
+            )
+            spt.Manager(
+                trainer=trainer,
+                module=module,
+                data=data,
+                seed=17,
+                ckpt_path=ckpt_path,
+                weights_only=False,
+            )()
+            return trainer
+
+        uninterrupted = copy.deepcopy(initial)
+        run(uninterrupted, 2)
+        first_epoch = copy.deepcopy(initial)
+        first_trainer = run(first_epoch, 1)
+        checkpoint = tmp_path / "spectral_cl.ckpt"
+        first_trainer.save_checkpoint(checkpoint)
+        resumed = copy.deepcopy(initial)
+        resumed_trainer = run(resumed, 2, str(checkpoint))
+
+        assert type(resumed) is SpectralCL
+        assert resumed_trainer.global_step == 2
+        assert any(
+            not torch.equal(before, after)
+            for before, after in zip(initial.parameters(), resumed.parameters())
+        )
+        for key, value in uninterrupted.state_dict().items():
+            torch.testing.assert_close(value, resumed.state_dict()[key])
