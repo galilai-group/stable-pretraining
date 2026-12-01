@@ -22,9 +22,10 @@ Unreleased
   student-teacher similarities, per Weng et al., "Clustering Properties of
   Self-Supervised Learning" (ICML 2025). Adds ``ReSALoss``, the ``resa``
   forward function and the ``ReSA`` method class, registered in
-  ``stable_pretraining.methods`` and ``METHODS.md``, with ResNet-18 benchmarks
-  under ``benchmarks/cifar10/resa-resnet18.py`` and
-  ``benchmarks/cifar100/resa-resnet18.py``.
+  ``stable_pretraining``, ``stable_pretraining.methods`` and ``METHODS.md``,
+  with ResNet-18 benchmarks under ``benchmarks/cifar10/resa-resnet18.py`` and
+  ``benchmarks/cifar100/resa-resnet18.py`` and the paper's evaluation in
+  ``benchmarks/cifar10/resa-resnet18-eval.py``.
 
 **Discoverability improvements**
 
