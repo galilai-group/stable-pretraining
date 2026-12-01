@@ -45,6 +45,18 @@ python benchmarks/cifar10/barlow-resnet18.py
 
 # NNCLR
 python benchmarks/cifar10/nnclr-resnet18.py
+
+# ReSA, then its paper-protocol linear and 5-NN evaluation
+python benchmarks/cifar10/resa-resnet18.py
+python benchmarks/cifar10/resa-resnet18-eval.py --ckpt path/to/last.ckpt
+```
+
+### CIFAR-100 Benchmarks
+
+```bash
+# ReSA (the CIFAR-10 recipe with --dataset cifar100)
+python benchmarks/cifar100/resa-resnet18.py
+python benchmarks/cifar10/resa-resnet18-eval.py --ckpt path/to/last.ckpt --dataset cifar100
 ```
 
 ## Notes
