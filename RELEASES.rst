@@ -154,6 +154,22 @@ Unreleased
   changes are persisted via ``PATCH /api/run-meta`` with optimistic updates and
   revert on failure.
 
+**Bug fixes**
+
+- ``Module``: the per-optimizer ``optim["interval"]`` key is now honoured.
+  ``Module`` disables ``automatic_optimization``, so Lightning never steps
+  schedulers itself and the ``interval`` forwarded into the Lightning
+  scheduler config was inert: every scheduler advanced once per optimizer
+  step, making ``"interval": "epoch"`` behave exactly like ``"step"``.
+  Epoch-interval schedulers now step once per epoch in
+  ``on_train_epoch_end`` (independently of the per-optimizer ``frequency``);
+  step-interval schedulers keep stepping in ``training_step``. This fixes the
+  documented recipe ``"interval": "epoch"`` with
+  ``CosineAnnealingLR(T_max=max_epochs)``, which previously completed a full
+  cosine cycle every ``2 * T_max`` batches instead of annealing once over the
+  run. Covered by
+  ``stable_pretraining/tests/unit/test_optimizer_interval.py``.
+
 **Dependencies**
 
 - ``torchvision>=0.21`` is now required (previously unbounded).
