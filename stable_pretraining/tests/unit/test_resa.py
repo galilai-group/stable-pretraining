@@ -1,4 +1,4 @@
-"""Unit tests for ReSA: the loss and the forward function.
+"""Unit tests for ReSA: the loss, the forward function and the method class.
 
 The reference loss below is the official ReSA CIFAR implementation
 (https://github.com/winci-ai/resa_cifar, method/base.py and method/resa.py),
@@ -12,10 +12,12 @@ import pytest
 import torch
 import torch.distributed as dist
 import torch.nn.functional as F
+from timm.models.vision_transformer import VisionTransformer
 
 from stable_pretraining.forward import resa
 from stable_pretraining.losses import ReSALoss
 from stable_pretraining.losses.joint_embedding import InfoNCELoss
+from stable_pretraining.methods import ReSA
 
 
 @torch.no_grad()
@@ -293,3 +295,48 @@ class TestReSAForward:
         del module.resa_loss
         with pytest.raises(ValueError, match="resa_loss"):
             resa(module, _views(2), "train")
+
+
+@pytest.mark.unit
+class TestReSAMethod:
+    """The ReSA class runs the resa forward function on Module batches."""
+
+    def test_fit_batch_trains_the_student(self):
+        model = ReSA(encoder_name="vit_tiny_patch16_224", projector_dims=(256, 256, 64))
+        model.log = Mock()
+        views = [
+            {"image": torch.randn(2, 3, 224, 224), "label": torch.arange(2)}
+            for _ in range(2)
+        ]
+        out = model({"views": views, "batch_idx": 0}, stage="fit")
+
+        assert set(out) == {"loss", "embedding", "resa_assignment", "label"}
+        assert out["loss"].ndim == 0 and torch.isfinite(out["loss"])
+        assert out["embedding"].shape == (4, 192)
+        out["loss"].backward()
+        assert any(
+            p.grad is not None and p.grad.abs().sum() > 0
+            for p in model.backbone.student.parameters()
+        )
+        assert all(p.grad is None for p in model.backbone.teacher.parameters())
+
+    def test_validate_batch_returns_teacher_embedding_without_loss(self):
+        encoder = VisionTransformer(
+            img_size=32,
+            patch_size=8,
+            embed_dim=24,
+            depth=2,
+            num_heads=3,
+            num_classes=0,
+            dynamic_img_size=True,
+        )
+        model = ReSA(encoder_name=encoder, projector_dims=(16, 8)).eval()
+        model.log = Mock()
+        images = torch.randn(2, 3, 32, 32)
+        with torch.no_grad():
+            out = model({"image": images, "label": torch.arange(2)}, stage="validate")
+            teacher = model.backbone.forward_teacher(images)
+
+        assert set(out) == {"embedding", "label"}
+        torch.testing.assert_close(out["embedding"], teacher)
+        model.log.assert_not_called()

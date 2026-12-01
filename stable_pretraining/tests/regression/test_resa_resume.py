@@ -7,7 +7,6 @@ from torch import nn
 from torch.utils.data import DataLoader
 
 import stable_pretraining as spt
-from stable_pretraining.forward import resa
 
 from ._interaction_helpers import _assert_tree_close
 
@@ -26,43 +25,33 @@ class _StopAfterEpoch(pl.Callback):
 def _module():
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(31)
-        backbone = nn.Sequential(
+        encoder = nn.Sequential(
             nn.Conv2d(3, 8, 3, padding=1),
             nn.BatchNorm2d(8),
             nn.ReLU(),
             nn.AdaptiveAvgPool2d(1),
             nn.Flatten(),
         )
-        projector = nn.Sequential(
-            nn.Linear(8, 16),
-            nn.BatchNorm1d(16),
-            nn.ReLU(),
-            nn.Linear(16, 8),
-            nn.BatchNorm1d(8, affine=False),
+        module = spt.ReSA(
+            encoder_name=encoder, projector_dims=(16, 8), ema_decay_start=0.9
         )
-    ema = dict(base_ema_coefficient=0.9, final_ema_coefficient=1.0)
-    return spt.Module(
-        backbone=spt.TeacherStudentWrapper(backbone, **ema),
-        projector=spt.TeacherStudentWrapper(projector, **ema),
-        forward=resa,
-        resa_loss=spt.losses.ReSALoss(),
-        optim={
-            "optimizer": {
-                "type": "SGD",
-                "lr": 0.1,
-                "momentum": 0.9,
-                "weight_decay": 1e-4,
-            },
-            "scheduler": {
-                "type": "LinearWarmupCosineAnnealingLR",
-                "warmup_steps": 2,
-                "max_steps": 3 * STEPS_PER_EPOCH,
-                "warmup_start_lr": 0.0,
-                "eta_min": 0.01,
-            },
-            "interval": "step",
+    module.optim = {
+        "optimizer": {
+            "type": "SGD",
+            "lr": 0.1,
+            "momentum": 0.9,
+            "weight_decay": 1e-4,
         },
-    )
+        "scheduler": {
+            "type": "LinearWarmupCosineAnnealingLR",
+            "warmup_steps": 2,
+            "max_steps": 3 * STEPS_PER_EPOCH,
+            "warmup_start_lr": 0.0,
+            "eta_min": 0.01,
+        },
+        "interval": "step",
+    }
+    return module
 
 
 def _data():

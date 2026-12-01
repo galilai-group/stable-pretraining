@@ -12,43 +12,24 @@ References:
 
 Example::
 
-    from stable_pretraining.methods import ReSA
     import lightning as pl
+    import stable_pretraining as spt
 
-    model = ReSA(encoder_name="resnet18", low_resolution=True)
+    model = spt.ReSA(encoder_name="resnet18", low_resolution=True)
 
     trainer = pl.Trainer(max_epochs=1000)
-    trainer.fit(model, dataloader)
+    spt.Manager(trainer=trainer, module=model, data=data)()
 """
 
-from dataclasses import dataclass
-from typing import Optional, Sequence, Union
+from typing import Sequence, Union
 
 import torch
 import torch.nn as nn
-from transformers.utils import ModelOutput
 
 from stable_pretraining import Module
 from stable_pretraining.backbone import TeacherStudentWrapper, from_timm
+from stable_pretraining.forward import resa
 from stable_pretraining.losses import ReSALoss
-
-
-@dataclass
-class ReSAOutput(ModelOutput):
-    """Output from ReSA forward pass.
-
-    :ivar loss: ReSA loss (0 in eval mode)
-    :ivar embedding: Teacher backbone features [B, D] in eval mode, [2B, D] in
-        train mode (always detached)
-    :ivar projection: Student projector outputs [2B, P] (None in eval mode)
-    :ivar assignment: Soft labels [B, B] built from the first view (None in
-        eval mode)
-    """
-
-    loss: torch.Tensor = None
-    embedding: torch.Tensor = None
-    projection: Optional[torch.Tensor] = None
-    assignment: Optional[torch.Tensor] = None
 
 
 def _build_resa_projector(in_dim: int, dims: Sequence[int]) -> nn.Module:
@@ -77,6 +58,10 @@ def _build_resa_projector(in_dim: int, dims: Sequence[int]) -> nn.Module:
 class ReSA(Module):
     """ReSA self-supervised learning with an EMA teacher and Sinkhorn soft labels.
 
+    The forward is :func:`~stable_pretraining.forward.resa`: it takes the batch
+    dict and the stage, as :class:`~stable_pretraining.Module` calls it in its
+    training and evaluation steps, and returns a dict.
+
     Architecture:
         - **Backbone**: any feature extractor producing a flat [B, D] embedding,
           wrapped with an EMA teacher
@@ -101,8 +86,8 @@ class ReSA(Module):
     :param pretrained: Load pretrained timm weights for the encoder.
 
     Note:
-        Pass the weakly augmented view (crop and flip only) as ``view1``: the
-        soft labels are built from it. Use
+        Put the weakly augmented view (crop and flip only) first in
+        ``batch["views"]``: the soft labels are built from it. Use
         :class:`~stable_pretraining.callbacks.TeacherStudentCallback` to drive
         the teacher EMA updates during training. It updates the teacher every
         step but recomputes the momentum once per epoch, so the momentum lags
@@ -112,15 +97,15 @@ class ReSA(Module):
 
         model = ReSA(encoder_name="resnet18", low_resolution=True)
 
-        weak = torch.randn(256, 3, 32, 32)
-        strong = torch.randn(256, 3, 32, 32)
-        out = model(weak, strong)
-        out.loss.backward()
+        weak = {"image": torch.randn(256, 3, 32, 32)}
+        strong = {"image": torch.randn(256, 3, 32, 32)}
+        out = model({"views": [weak, strong]}, stage="fit")
+        out["loss"].backward()
 
         # eval: single view, no loss
         model.eval()
-        out = model(weak)
-        features = out.embedding  # [256, embed_dim], from the teacher
+        out = model(weak, stage="validate")
+        features = out["embedding"]  # [256, embed_dim], from the teacher
     """
 
     def __init__(
@@ -135,7 +120,7 @@ class ReSA(Module):
         low_resolution: bool = False,
         pretrained: bool = False,
     ):
-        super().__init__()
+        super().__init__(forward=resa)
 
         if isinstance(encoder_name, str):
             base_backbone = from_timm(
@@ -167,49 +152,4 @@ class ReSA(Module):
             temperature=temperature,
             sinkhorn_temperature=sinkhorn_temperature,
             sinkhorn_iterations=sinkhorn_iterations,
-        )
-
-    def forward(
-        self,
-        view1: torch.Tensor,
-        view2: Optional[torch.Tensor] = None,
-    ) -> ReSAOutput:
-        """Forward pass.
-
-        :param view1: Weakly augmented view [B, C, H, W] (or single view at eval).
-        :param view2: Strongly augmented view [B, C, H, W]. If ``None``, returns
-            only the teacher backbone embedding (eval mode).
-        :return: :class:`ReSAOutput`.
-        """
-        if view2 is None:
-            with torch.no_grad():
-                embedding = self.backbone.forward_teacher(view1)
-            return ReSAOutput(
-                loss=torch.zeros((), device=embedding.device, dtype=embedding.dtype),
-                embedding=embedding.detach(),
-                projection=None,
-                assignment=None,
-            )
-
-        # One backbone call per view keeps BatchNorm statistics per view.
-        views = (view1, view2)
-        student_features = [self.backbone.forward_student(v) for v in views]
-        student_proj = [self.projector.forward_student(h) for h in student_features]
-        with torch.no_grad():
-            teacher_features = [self.backbone.forward_teacher(v) for v in views]
-            teacher_proj = [self.projector.forward_teacher(h) for h in teacher_features]
-
-        assignment = self.resa_loss.assignment(student_features[0], teacher_features[0])
-        loss = self.resa_loss(
-            student_features[0],
-            teacher_features[0],
-            student_proj,
-            teacher_proj,
-            assignment=assignment,
-        )
-        return ReSAOutput(
-            loss=loss,
-            embedding=torch.cat(teacher_features, dim=0).detach(),
-            projection=torch.cat(student_proj, dim=0),
-            assignment=assignment,
         )
