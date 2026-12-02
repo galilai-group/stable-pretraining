@@ -30,7 +30,6 @@ from lightning.pytorch.callbacks import LearningRateMonitor
 from torch import nn
 
 import stable_pretraining as spt
-from stable_pretraining import forward
 from stable_pretraining.data import transforms
 
 sys.path.append(str(Path(__file__).parent.parent))
@@ -113,18 +112,15 @@ def pretrain(args) -> nn.Module:
     )
 
     encoder = build_encoder()
-    module = spt.Module(
-        forward=forward.local_dim,
-        backbone=spt.backbone.HiddenStateExtractor(
-            encoder, [LOCAL_LAYER, *EVAL_LAYERS.values()]
-        ),
+    module = spt.LocalDIM(
+        encoder,
         local_layer=LOCAL_LAYER,
-        dim_critic=spt.backbone.LocalGlobalCritic(
-            local_channels=128, global_dim=64, embed_dim=2048
-        ),
-        dim_loss=spt.losses.LocalDIMLoss(),
-        prior_loss=spt.losses.DIMPriorLoss(spt.backbone.MLP(64, [1000, 200, 1])),
+        local_channels=128,
+        global_dim=64,
+        embed_dim=2048,
         prior_weight=args.prior_weight,
+        prior_hidden_dims=(1000, 200),
+        probe_layers=list(EVAL_LAYERS.values()),
         optim={
             "optimizer": {"type": "Adam", **ADAM},
             "scheduler": {"type": "ConstantLR", "factor": 1.0},

@@ -1299,7 +1299,9 @@ def local_dim(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tensor
         the local objective (and optional prior) is implemented; the global
         DIM objective is not. The discriminator loss of the prior term is
         added to ``loss`` with weight 1, as in the reference implementation;
-        it never reaches the encoder.
+        it never reaches the encoder. Negatives are the other images of each
+        GPU's local batch: under DDP they are not gathered across GPUs, so the
+        number of negatives depends on the per-GPU batch size.
 
     Example:
         ::

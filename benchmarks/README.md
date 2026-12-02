@@ -47,6 +47,22 @@ python benchmarks/cifar10/barlow-resnet18.py
 python benchmarks/cifar10/nnclr-resnet18.py
 ```
 
+### Local DIM CIFAR-10 benchmark
+
+[`cifar10/local-dim-dcgan.py`](cifar10/local-dim-dcgan.py) pretrains the
+DCGAN-style encoder of Hjelm et al. (ICLR 2019) with `spt.LocalDIM`, then
+evaluates the frozen `conv`, `fc` and `Y` features with the paper's Table 1
+protocol. The reported runs use batch size **64** on **1 GPU** (global batch
+64) for **1000 epochs**, with Adam(lr=1e-4, betas=(0.5, 0.999)).
+
+```bash
+# DIM(L), prior weight 0.1
+python benchmarks/cifar10/local-dim-dcgan.py --out-dir runs/local-dim/gamma0.1
+
+# Local objective only
+python benchmarks/cifar10/local-dim-dcgan.py --prior-weight 0 --out-dir runs/local-dim/gamma0
+```
+
 ## Notes
 
 - The data directory will be created automatically if it doesn't exist
