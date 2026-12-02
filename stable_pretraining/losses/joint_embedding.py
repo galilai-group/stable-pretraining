@@ -366,6 +366,15 @@ class RINCELoss(NTXEntLoss):
         self.q = q
         self.lam = lam
 
+    @staticmethod
+    def _normalize(embeddings: torch.Tensor) -> torch.Tensor:
+        # Scale before taking the norm so squaring large finite coordinates
+        # cannot overflow. Keep the scale in the graph to preserve small
+        # components of the normalization gradient near parallel vectors.
+        scale = embeddings.abs().amax(dim=-1, keepdim=True).clamp_min(1e-12)
+        scaled = embeddings / scale
+        return scaled / scaled.norm(dim=-1, keepdim=True).clamp_min(1e-12 / scale)
+
     def _compute(
         self,
         anchors: torch.Tensor,
@@ -376,25 +385,63 @@ class RINCELoss(NTXEntLoss):
     ) -> torch.Tensor:
         temperature = self.temperature if logit_scale is None else logit_scale
 
-        anchors = F.normalize(anchors, dim=-1)
-        candidates = F.normalize(candidates, dim=-1)
+        output_dtype = torch.promote_types(
+            torch.promote_types(anchors.dtype, candidates.dtype), torch.float32
+        )
+        dtype = output_dtype
+        log_lam = math.log(self.lam)
+        # An unknown temperature, large exponent bound, or very small q
+        # needs extra range. Widen the cosine computation too: its gradient
+        # can overflow before normalization brings it back into FP32 range.
+        if dtype == torch.float32:
+            limit = torch.finfo(dtype)
+            if (
+                isinstance(temperature, torch.Tensor)
+                or self.q / temperature
+                + self.q * max(0.0, log_lam + math.log(candidates.size(0)))
+                > math.log(limit.max) - 10
+                or self.q < math.sqrt(limit.tiny)
+            ):
+                dtype = torch.float64
 
-        logits = (anchors @ candidates.T) / temperature
+        with torch.autocast(device_type=anchors.device.type, enabled=False):
+            anchors = self._normalize(anchors.to(dtype))
+            candidates = self._normalize(candidates.to(dtype))
+            logits = (anchors @ candidates.T) / temperature
 
         if mask is not None:
             logits = logits.masked_fill(mask, -torch.inf)
 
-        # Positive logit for each anchor
         pos = logits.gather(1, targets.unsqueeze(1)).squeeze(1)
-
-        # Log of the sum of exponentiated valid logits
-        log_s = torch.logsumexp(logits, dim=1)
-
-        # RINCE objective, using expm1 for numerical stability
-        loss = (
-            torch.exp(self.q * pos)
-            * torch.expm1(self.q * (math.log(self.lam) + log_s - pos))
-            / self.q
+        negatives = logits.scatter(1, targets.unsqueeze(1), -torch.inf)
+        has_negatives = ~torch.isneginf(negatives).all(dim=1)
+        # A single pair can have no negatives. Avoid logsumexp's undefined
+        # backward on an all-masked row while preserving its empty sum.
+        safe_negatives = torch.where(has_negatives[:, None], negatives, 0)
+        log_negatives = torch.where(
+            has_negatives, safe_negatives.logsumexp(dim=1), -torch.inf
         )
+        gap = log_negatives - pos
+        log_ratio = log_lam + torch.logaddexp(torch.zeros_like(gap), gap)
+        if self.lam < 1:
+            # At λ(1 + exp(gap)) = 1, center the difference at the root
+            # to avoid subtracting nearly equal logarithms.
+            offset = gap - (math.log1p(-self.lam) - log_lam)
+            near_zero = offset.abs() <= 1
+            safe_offset = torch.where(near_zero, offset, 0)
+            centered = torch.log1p((1 - self.lam) * torch.expm1(safe_offset))
+            log_ratio = torch.where(near_zero, centered, log_ratio)
 
-        return loss.mean()
+        # Factor out the larger exponential so expm1's argument is
+        # nonpositive. The signed branches also retain the derivative at zero.
+        delta = self.q * log_ratio
+        positive = delta >= 0
+        base = self.q * pos + torch.where(positive, delta, 0)
+        difference = torch.expm1(torch.where(positive, -delta, delta))
+        signed_difference = torch.where(positive, -difference, difference)
+
+        # Stage the exponent and include the mean in both factors so the
+        # backward pass never forms the unreduced exponential first.
+        half_exp = torch.exp(0.5 * (base - math.log(pos.numel())))
+        loss = (half_exp * (signed_difference / self.q)) * half_exp
+        return loss.sum().to(output_dtype)

@@ -85,12 +85,19 @@ def run_distributed(fn, world_size: int = 2, backend: str = "gloo", timeout: int
     for p in procs:
         if p.is_alive():
             p.terminate()
-            p.join()
+            p.join(5)
+            if p.is_alive():
+                p.kill()
+                p.join(5)
 
     if errors:
         errors.sort(key=lambda rt: rt[0])
         report = "\n\n".join(f"--- rank {r} ---\n{tb}" for r, tb in errors)
         raise AssertionError(f"distributed worker(s) failed:\n{report}")
+    for rank, p in enumerate(procs):
+        assert p.exitcode == 0, (
+            f"distributed worker {rank} timed out or exited {p.exitcode}"
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -627,6 +634,52 @@ def w_ntxent_crossgpu_matches_global(rank, world_size):
 
     ref = _ref_ntxent_global(z_i_global, z_j_global, 0.5)
     assert torch.allclose(avg, ref, atol=1e-5), (avg, ref)
+
+
+def w_rince_matches_global(rank, world_size):
+    """Compare the distributed objective and backward to the global equation."""
+    import torch.nn.functional as F
+    from torch.nn.parallel import DistributedDataParallel
+
+    from stable_pretraining.losses import RINCELoss
+
+    generator = torch.Generator().manual_seed(42)
+    n, d = 3, 5
+    temperature, q, lam = 0.4, 0.3, 0.7
+    first, second = torch.randn(
+        2, world_size * n, d, generator=generator, dtype=torch.float64
+    )
+    samples = slice(rank * n, (rank + 1) * n)
+    i, j = (x[samples].clone().requires_grad_() for x in (first, second))
+    encoder = nn.Linear(d, d, bias=False, dtype=torch.float64)
+    with torch.no_grad():
+        encoder.weight.copy_(torch.eye(d))
+    ddp = DistributedDataParallel(encoder)
+    z_i, z_j = ddp(torch.cat((i, j))).chunk(2)
+    actual = RINCELoss(temperature, q, lam)(z_i, z_j)
+    actual.backward()
+
+    first, second = (x.requires_grad_() for x in (first, second))
+    weight = torch.eye(d, dtype=torch.float64, requires_grad=True)
+    embeddings = F.normalize(F.linear(torch.cat((first, second)), weight), dim=1)
+    logits = embeddings @ embeddings.T / temperature
+    rows = torch.arange(len(logits))
+    pos = logits[rows, (rows + len(first)) % len(logits)]
+    logits = logits.masked_fill(torch.eye(len(logits), dtype=torch.bool), -torch.inf)
+    reference = ((lam * logits.exp().sum(dim=1)).pow(q) - (q * pos).exp()) / q
+    reference.mean().backward()
+
+    local_rows = torch.cat((rows[samples], rows[samples] + len(first)))
+    torch.testing.assert_close(actual.detach(), reference[local_rows].mean())
+    global_loss = actual.detach().clone()
+    dist.all_reduce(global_loss)
+    torch.testing.assert_close(global_loss / world_size, reference.mean())
+    torch.testing.assert_close(encoder.weight.grad, weight.grad)
+    for actual_grad, expected in ((i.grad, first.grad), (j.grad, second.grad)):
+        assert torch.isfinite(actual_grad).all() and torch.count_nonzero(actual_grad)
+        # DDP averages parameter gradients, while the gathered input gradients
+        # accumulate the backward contributions from every rank's local mean.
+        torch.testing.assert_close(actual_grad / world_size, expected[samples])
 
 
 def _ref_clip_global(feats_i, feats_j, temperature):

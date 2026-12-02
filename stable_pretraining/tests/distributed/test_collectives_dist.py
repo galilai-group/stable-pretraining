@@ -8,6 +8,7 @@ local input.
 """
 
 import pytest
+import torch.distributed as dist
 
 from stable_pretraining.tests.distributed import _dist_harness as H
 
@@ -35,6 +36,13 @@ class TestCollectives:
         H.run_distributed(
             H.w_ntxent_crossgpu_matches_global, world_size=2, backend="gloo"
         )
+
+    @pytest.mark.skipif(
+        not dist.is_available() or not dist.is_gloo_available(),
+        reason="Gloo backend unavailable",
+    )
+    def test_rince_cross_rank_loss_and_gradients_match_global(self):
+        H.run_distributed(H.w_rince_matches_global, world_size=2, backend="gloo")
 
     def test_clip_cross_gpu_negatives_match_global(self):
         H.run_distributed(
