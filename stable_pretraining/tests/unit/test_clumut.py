@@ -7,15 +7,23 @@ from types import SimpleNamespace
 import lightning as pl
 import pytest
 import torch
+import torch.distributed as dist
+import torch.multiprocessing as mp
 from torch import nn
 from torch.utils.data import DataLoader, Dataset
 
+import stable_pretraining as spt
 from stable_pretraining.losses import CluMuTLoss
 from stable_pretraining.methods import CluMuT
 
 pytestmark = pytest.mark.unit
 
-_example_path = Path(__file__).resolve().parents[3] / "examples" / "clumut_cifar10.py"
+_example_path = (
+    Path(__file__).resolve().parents[3]
+    / "benchmarks"
+    / "cifar10"
+    / "clumut_cifar10.py"
+)
 _example_spec = importlib.util.spec_from_file_location(
     "clumut_cifar10_example", _example_path
 )
@@ -122,6 +130,34 @@ def test_identitization_is_finite_for_constant_dimensions_and_rejects_batch_one(
         loss.identitization_loss(torch.ones(1, 4), torch.ones(1, 4))
 
 
+def test_correlation_and_identitization_match_hand_computed_reference():
+    loss = CluMuTLoss(lambd=0.5)
+    h_a = torch.tensor([[-1.0, -1.0], [-1.0, 1.0], [1.0, -1.0], [1.0, 1.0]])
+    h_b = torch.tensor([[-1.0, 1.0], [-1.0, -1.0], [1.0, -1.0], [1.0, 1.0]])
+
+    correlation = loss.correlation(h_a, h_b)
+    torch.testing.assert_close(correlation, torch.tensor([[1.0, 0.0], [0.0, 0.0]]))
+    torch.testing.assert_close(loss.identitization_loss(h_a, h_b), torch.tensor(1.0))
+
+
+def test_saturated_assignments_keep_losses_and_gradients_finite():
+    loss = CluMuTLoss()
+    q_a = torch.tensor([[1.0, 0.0], [0.0, 1.0]], requires_grad=True)
+    q_b = torch.tensor([[0.0, 1.0], [1.0, 0.0]], requires_grad=True)
+    h_a = torch.tensor([[-1000.0, 1000.0], [1000.0, -1000.0], [-500.0, 500.0]])
+    h_b = -h_a
+    h_a.requires_grad_()
+    h_b.requires_grad_()
+
+    mutual = loss.mutual_targeting_loss(q_a, q_b)
+    identitization = loss.identitization_loss(h_a, h_b)
+    total = mutual + identitization
+    assert torch.isfinite(total)
+    total.backward()
+    for gradient in (q_a.grad, q_b.grad, h_a.grad, h_b.grad):
+        assert gradient is not None and torch.isfinite(gradient).all()
+
+
 def test_framework_batch_dict_contract_returns_training_state():
     model = _model()
     batch = {"views": [torch.randn(4, 3, 16, 16), torch.randn(4, 3, 16, 16)]}
@@ -131,6 +167,78 @@ def test_framework_batch_dict_contract_returns_training_state():
     assert isinstance(state, dict)
     assert torch.isfinite(state["loss"])
     assert state["embedding"].shape == (8, 8)
+
+
+def test_framework_batch_contract_supports_single_view_and_probe_labels():
+    model = _model().eval()
+    labels = torch.tensor([2, 3, 4, 5])
+    single = model({"image": torch.randn(4, 3, 16, 16), "label": labels}, stage="val")
+    assert single["embedding"].shape == (4, 8)
+    assert torch.equal(single["label"], labels)
+    assert "loss" not in single
+
+    paired = model(
+        {
+            "views": [torch.randn(4, 3, 16, 16), torch.randn(4, 3, 16, 16)],
+            "label": labels,
+        },
+        stage="val",
+    )
+    assert paired["embedding"].shape == (8, 8)
+    assert torch.equal(paired["label"], torch.cat((labels, labels)))
+
+
+class _DistributedCorrelation(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.scale = nn.Parameter(torch.tensor(1.0))
+        self.loss = CluMuTLoss()
+
+    def forward(self, h_a, h_b):
+        h_a = h_a * self.scale
+        h_b = h_b * self.scale
+        correlation = self.loss.correlation(h_a, h_b)
+        return self.loss.identitization_loss(h_a, h_b, correlation), correlation
+
+
+def _ddp_clumut_correlation(rank, rendezvous):
+    from datetime import timedelta
+
+    torch.set_num_threads(1)
+    dist.init_process_group(
+        "gloo",
+        init_method=rendezvous,
+        rank=rank,
+        world_size=2,
+        timeout=timedelta(seconds=45),
+    )
+    try:
+        model = torch.nn.parallel.DistributedDataParallel(_DistributedCorrelation())
+        h_a = torch.tensor(
+            [[-1.0, -1.0], [-1.0, 1.0], [1.0, -1.0], [1.0, 1.0]]
+        )
+        if rank == 0:
+            h_b = h_a.clone()
+            expected = torch.eye(2)
+        else:
+            h_b = h_a[:, [1, 0]]
+            expected = torch.tensor([[0.0, 1.0], [1.0, 0.0]])
+        loss, correlation = model(h_a, h_b)
+        torch.testing.assert_close(correlation, expected)
+        loss.backward()
+        assert model.module.scale.grad is not None
+    finally:
+        dist.destroy_process_group()
+
+
+@pytest.mark.skipif(not dist.is_gloo_available(), reason="Gloo unavailable")
+def test_two_process_ddp_correlation_uses_each_gpu_local_batch(tmp_path):
+    mp.spawn(
+        _ddp_clumut_correlation,
+        args=((tmp_path / "clumut-ddp-rendezvous").as_uri(),),
+        nprocs=2,
+        join=True,
+    )
 
 
 def test_diagnostics_report_losses_shapes_assignments_correlation_and_gradients(capsys):
@@ -251,3 +359,43 @@ def test_lightning_training_step_runs_with_two_view_loader():
         model,
         train_dataloaders=DataLoader(_TwoViewDataset(), batch_size=4),
     )
+
+
+def test_manager_trains_clumut_and_resumes_from_checkpoint(tmp_path, monkeypatch):
+    config = spt.get_config()
+    monkeypatch.setattr(config, "_cache_dir", str(tmp_path / "runs"))
+    monkeypatch.setattr(config, "_cleanup", {**config.cleanup, "checkpoints": False})
+
+    def make_model():
+        return _model()
+
+    def make_manager(max_steps, ckpt_path=None):
+        trainer = pl.Trainer(
+            accelerator="cpu",
+            devices=1,
+            max_steps=max_steps,
+            logger=False,
+            enable_checkpointing=True,
+            enable_model_summary=False,
+            enable_progress_bar=False,
+            limit_val_batches=0,
+        )
+        return spt.Manager(
+            trainer=trainer,
+            module=make_model(),
+            data=spt.data.DataModule(
+                train=DataLoader(_TwoViewDataset(), batch_size=4)
+            ),
+            seed=7,
+            ckpt_path=ckpt_path,
+            weights_only=False,
+        )
+
+    first = make_manager(max_steps=1)
+    first()
+    checkpoint = first._run_dir / "checkpoints" / "last.ckpt"
+    assert checkpoint.is_file()
+
+    resumed = make_manager(max_steps=2, ckpt_path=str(checkpoint))
+    resumed()
+    assert resumed.trainer.global_step == 2

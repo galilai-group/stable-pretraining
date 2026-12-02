@@ -20,6 +20,8 @@ class CluMuTLoss(nn.Module):
         with batch size; the identitization term is unchanged.
         Correlations require at least two examples per view. Constant cluster
         dimensions are assigned zero correlation, keeping the loss finite.
+        Correlation statistics use the local batch on each process; under DDP
+        they are computed per GPU, not over the global batch.
     """
 
     def __init__(self, lambd: float = 0.005, eps: float = 1e-6):
@@ -43,7 +45,11 @@ class CluMuTLoss(nn.Module):
         )
 
     def correlation(self, h_a: torch.Tensor, h_b: torch.Tensor) -> torch.Tensor:
-        """Return the batch-wise Pearson cross-correlation matrix."""
+        """Return the local-batch Pearson cross-correlation matrix.
+
+        Under DDP, this uses examples on the current GPU only; it does not
+        gather embeddings across processes.
+        """
         if h_a.ndim != 2 or h_b.ndim != 2 or h_a.shape != h_b.shape:
             raise ValueError("h_a and h_b must have the same [batch, clusters] shape")
         if h_a.shape[0] < 2:

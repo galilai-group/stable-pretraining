@@ -20,6 +20,7 @@ from transformers.utils import ModelOutput
 
 from stable_pretraining import Module
 from stable_pretraining.backbone import from_timm
+from stable_pretraining.forward import clumut as clumut_forward
 from stable_pretraining.losses import CluMuTLoss
 
 
@@ -70,6 +71,7 @@ class CluMuT(Module):
         Training batches can provide two tensors under ``batch["views"]``;
         each view may also be a dictionary containing an ``"image"`` tensor.
         Correlation estimation requires a batch size of at least two.
+        Correlation statistics are computed per GPU under DDP.
     """
 
     def __init__(
@@ -122,92 +124,27 @@ class CluMuT(Module):
         q = F.softmax(h / self.temperature, dim=-1)
         return h, q
 
-    @staticmethod
-    def _extract_views(batch: dict) -> tuple[torch.Tensor, torch.Tensor]:
-        """Read two augmented image tensors from framework batch formats."""
-        views = batch.get("views")
-        if isinstance(views, dict):
-            views = list(views.values())
-        if not isinstance(views, (list, tuple)) or len(views) != 2:
-            raise ValueError('CluMuT expects exactly two views in batch["views"]')
-        images = [view["image"] if isinstance(view, dict) else view for view in views]
-        if not all(isinstance(image, torch.Tensor) for image in images):
-            raise ValueError("each CluMuT view must be an image tensor")
-        return images[0], images[1]
-
     def forward(
         self,
         view1: Union[torch.Tensor, dict],
         view2: Optional[torch.Tensor] = None,
         stage: Optional[str] = None,
     ) -> Union[CluMuTOutput, dict]:
-        """Run two-view CluMuT, or handle the framework's batch-dict contract."""
-        batch = view1 if isinstance(view1, dict) else None
-        if batch is not None:
-            view1, view2 = self._extract_views(batch)
+        """Run CluMuT directly or through the framework's batch-dict contract."""
+        if isinstance(view1, dict):
+            return {**view1, **clumut_forward(self, view1, stage or "train")}
 
-        if view2 is not None and view1.shape[0] < 2:
-            raise ValueError("CluMuT requires a batch size of at least 2")
-
-        if view2 is None:
-            embedding = self.backbone(view1)
-            output = CluMuTOutput(
-                loss=embedding.new_zeros(()),
-                embedding=embedding,
-            )
-        else:
-            embedding_a = self.backbone(view1)
-            embedding_b = self.backbone(view2)
-            projection_a = self.projector(embedding_a)
-            projection_b = self.projector(embedding_b)
-            h_a, q_a = self._assign(projection_a)
-            h_b, q_b = self._assign(projection_b)
-            correlation = self.clumut_loss.correlation(h_a, h_b)
-            mutual_loss = self.clumut_loss.mutual_targeting_loss(q_a, q_b)
-            identitization_loss = self.clumut_loss.identitization_loss(
-                h_a, h_b, correlation=correlation
-            )
-            loss = mutual_loss + identitization_loss
-            output = CluMuTOutput(
-                loss=loss,
-                embedding=torch.cat((embedding_a, embedding_b), dim=0),
-                projection=torch.cat((projection_a, projection_b), dim=0),
-                h_a=h_a,
-                h_b=h_b,
-                q_a=q_a,
-                q_b=q_b,
-                mutual_targeting_loss=mutual_loss,
-                identitization_loss=identitization_loss,
-                correlation=correlation,
-            )
-
-        if batch is None:
-            return output
-
-        if stage == "fit":
-            self.log("train/loss", output.loss, on_step=True, on_epoch=True)
-            self.log(
-                "train/mutual_targeting_loss",
-                output.mutual_targeting_loss,
-                on_step=True,
-                on_epoch=True,
-            )
-            self.log(
-                "train/identitization_loss",
-                output.identitization_loss,
-                on_step=True,
-                on_epoch=True,
-            )
-        return {
-            **batch,
-            "loss": output.loss,
-            "embedding": output.embedding,
-            "projection": output.projection,
-            "h_a": output.h_a,
-            "h_b": output.h_b,
-            "q_a": output.q_a,
-            "q_b": output.q_b,
-            "mutual_targeting_loss": output.mutual_targeting_loss,
-            "identitization_loss": output.identitization_loss,
-            "correlation": output.correlation,
-        }
+        batch = {"image": view1} if view2 is None else {"views": (view1, view2)}
+        result = clumut_forward(self, batch, stage or "direct")
+        return CluMuTOutput(
+            loss=result.get("loss", view1.new_zeros(())),
+            embedding=result["embedding"],
+            projection=result.get("projection"),
+            h_a=result.get("h_a"),
+            h_b=result.get("h_b"),
+            q_a=result.get("q_a"),
+            q_b=result.get("q_b"),
+            mutual_targeting_loss=result.get("mutual_targeting_loss"),
+            identitization_loss=result.get("identitization_loss"),
+            correlation=result.get("correlation"),
+        )
