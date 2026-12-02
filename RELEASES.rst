@@ -8,7 +8,8 @@ Unreleased
   estimator: forward function ``stable_pretraining.forward.local_dim``,
   losses ``LocalDIMLoss`` and ``DIMPriorLoss`` (optional adversarial prior
   matching), and the encode-and-dot-product critic ``LocalGlobalCritic`` /
-  ``DIMEmbedding`` in ``stable_pretraining.backbone``. Only the local
+  ``DIMEmbedding`` in ``stable_pretraining.backbone``, and the pre-wired
+  method class ``LocalDIM`` (``spt.LocalDIM``). Only the local
   objective is implemented (no global DIM). Registered in ``METHODS.md``, with
   a CIFAR10 pretraining and frozen-encoder evaluation script under
   ``benchmarks/cifar10/local-dim-dcgan.py``.

@@ -4,15 +4,19 @@ import math
 from collections import OrderedDict
 from unittest.mock import Mock
 
+import lightning as pl
 import pytest
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+from torch.utils.data import DataLoader
 
 import stable_pretraining as spt
 from stable_pretraining.backbone import DIMEmbedding, LocalGlobalCritic
 from stable_pretraining.forward import local_dim
+from stable_pretraining.data import DataModule
 from stable_pretraining.losses import DIMPriorLoss, LocalDIMLoss
+from stable_pretraining.methods import LocalDIM
 
 LOG_2 = math.log(2.0)
 
@@ -72,22 +76,45 @@ class TestLocalDIMLoss:
         loss = LocalDIMLoss()(torch.zeros(3, 3, 4))
         assert torch.allclose(loss, torch.tensor(0.0), atol=1e-7)
 
-    def test_perfect_critic_reaches_lower_bound(self):
-        """Confident, correct scores drive the loss to its minimum ``-2 log 2``."""
+    @pytest.mark.parametrize("magnitude", [50.0, 1e4])
+    def test_perfect_critic_reaches_lower_bound(self, magnitude):
+        """Confident, correct scores drive the loss to ``-2 log 2`` with finite gradients."""
         batch_size = 4
         eye = torch.eye(batch_size).unsqueeze(-1).expand(-1, -1, 6)
-        scores = 50.0 * (2 * eye - 1)
+        scores = (magnitude * (2 * eye - 1)).requires_grad_(True)
 
         loss = LocalDIMLoss()(scores)
+        loss.backward()
 
         assert torch.allclose(loss, torch.tensor(-2 * LOG_2), atol=1e-6)
+        assert torch.isfinite(scores.grad).all()
 
-    def test_estimate_is_bounded(self):
-        """``-loss`` never exceeds ``2 log 2`` regardless of the scores."""
+    @pytest.mark.parametrize("magnitude", [50.0, 1e4])
+    def test_wrong_critic_has_finite_loss_and_gradients(self, magnitude):
+        """Confident, wrong scores give a large finite loss and non-vanishing gradients."""
+        batch_size = 4
+        eye = torch.eye(batch_size).unsqueeze(-1).expand(-1, -1, 6)
+        scores = (magnitude * (1 - 2 * eye)).requires_grad_(True)
+
+        loss = LocalDIMLoss()(scores)
+        loss.backward()
+
+        assert torch.isfinite(loss) and loss > 0
+        assert torch.isfinite(scores.grad).all()
+        assert scores.grad.abs().min() > 0
+
+    @pytest.mark.parametrize("scale", [0.1, 1.0, 100.0, 1e4])
+    def test_estimate_is_bounded(self, scale):
+        """``-loss`` never exceeds ``2 log 2`` and gradients stay finite at any scale."""
         torch.manual_seed(2)
-        for scale in (0.1, 1.0, 100.0):
-            loss = LocalDIMLoss()(scale * torch.randn(6, 6, 5))
-            assert -loss.item() <= 2 * LOG_2 + 1e-6
+        scores = (scale * torch.randn(6, 6, 5)).requires_grad_(True)
+
+        loss = LocalDIMLoss()(scores)
+        loss.backward()
+
+        assert torch.isfinite(loss)
+        assert -loss.item() <= 2 * LOG_2 + 1e-6
+        assert torch.isfinite(scores.grad).all()
 
     def test_gradient_direction(self):
         """Gradient descent raises positive scores and lowers negative ones."""
@@ -309,10 +336,44 @@ class TestDIMPriorLoss:
         expected = 2.0 * disc.weight.pow(2).sum() / 8
         assert torch.allclose(with_gp - without, expected, atol=1e-6)
 
+    @pytest.mark.parametrize("magnitude", [50.0, 1e4])
+    def test_saturated_embedding_keeps_finite_gradients(self, magnitude):
+        """Embeddings that saturate the sigmoid give finite terms and gradients."""
+        torch.manual_seed(4)
+        prior = DIMPriorLoss(spt.backbone.MLP(6, [16, 8, 1]))
+        embedding = (magnitude * torch.randn(5, 6).sign()).requires_grad_(True)
 
-def _tiny_dim_module(prior_weight: float = 0.1) -> spt.Module:
-    """Build a small local DIM ``Module`` on 16x16 inputs."""
-    encoder = nn.Sequential(
+        terms = prior(embedding)
+        (terms["encoder"] + terms["discriminator"]).backward()
+
+        for value in terms.values():
+            assert torch.isfinite(value)
+        assert torch.isfinite(embedding.grad).all()
+        for p in prior.discriminator.parameters():
+            assert p.grad is not None and torch.isfinite(p.grad).all()
+
+    def test_confident_discriminator_keeps_finite_gradients(self):
+        """Huge discriminator logits give finite losses and gradients."""
+        disc = nn.Linear(4, 1)
+        with torch.no_grad():
+            disc.weight.fill_(1e4)
+            disc.bias.fill_(-2e4)
+        prior = DIMPriorLoss(disc)
+        embedding = torch.randn(8, 4, requires_grad=True)
+
+        terms = prior(embedding)
+        (terms["encoder"] + terms["discriminator"]).backward()
+
+        for value in terms.values():
+            assert torch.isfinite(value)
+        assert torch.isfinite(embedding.grad).all()
+        assert torch.isfinite(disc.weight.grad).all()
+        assert torch.isfinite(disc.bias.grad).all()
+
+
+def _tiny_encoder() -> nn.Sequential:
+    """Small DCGAN-style encoder on 16x16 inputs: ``layer1`` is ``[B, 16, 4, 4]``."""
+    return nn.Sequential(
         OrderedDict(
             layer0=nn.Sequential(
                 nn.Conv2d(3, 8, 4, 2, 1, bias=False), nn.BatchNorm2d(8), nn.ReLU()
@@ -324,9 +385,13 @@ def _tiny_dim_module(prior_weight: float = 0.1) -> spt.Module:
             layer2=nn.Linear(16 * 4 * 4, 6),
         )
     )
+
+
+def _tiny_dim_module(prior_weight: float = 0.1) -> spt.Module:
+    """Build a small local DIM ``Module`` on 16x16 inputs."""
     module = spt.Module(
         forward=local_dim,
-        backbone=spt.backbone.HiddenStateExtractor(encoder, ["layer1"]),
+        backbone=spt.backbone.HiddenStateExtractor(_tiny_encoder(), ["layer1"]),
         local_layer="layer1",
         dim_critic=LocalGlobalCritic(local_channels=16, global_dim=6, embed_dim=32),
         dim_loss=LocalDIMLoss(),
@@ -398,3 +463,160 @@ class TestLocalDIMForward:
         assert out["embedding"].shape == (4, 6)
         assert out["layer1"].shape == (4, 16, 4, 4)
         module.log.assert_not_called()
+
+
+def _tiny_dim(prior_weight: float = 0.1, **kwargs) -> LocalDIM:
+    """Build a small :class:`LocalDIM` on 16x16 inputs."""
+    return LocalDIM(
+        _tiny_encoder(),
+        local_layer="layer1",
+        local_channels=16,
+        global_dim=6,
+        embed_dim=32,
+        prior_weight=prior_weight,
+        prior_hidden_dims=(16, 8),
+        **kwargs,
+    )
+
+
+@pytest.mark.unit
+class TestLocalDIMMethod:
+    """Unit tests for the :class:`~stable_pretraining.methods.LocalDIM` method class."""
+
+    def test_exported(self):
+        """``LocalDIM`` is reachable from the top-level and ``methods`` namespaces."""
+        assert spt.LocalDIM is LocalDIM
+        assert spt.methods.LocalDIM is LocalDIM
+
+    def test_wires_local_dim_forward(self):
+        """The class builds the components ``local_dim`` expects and uses it as forward."""
+        model = _tiny_dim(prior_weight=0.1)
+
+        assert model.forward.__func__.__name__ == local_dim.__name__
+        assert isinstance(model.backbone, spt.backbone.HiddenStateExtractor)
+        assert isinstance(model.dim_critic, LocalGlobalCritic)
+        assert isinstance(model.dim_loss, LocalDIMLoss)
+        assert isinstance(model.prior_loss, DIMPriorLoss)
+        assert model.local_layer == "layer1"
+        assert model.prior_weight == 0.1
+
+    def test_zero_prior_weight_builds_no_discriminator(self):
+        """Without the prior term no discriminator parameters are created."""
+        model = _tiny_dim(prior_weight=0.0)
+        assert not hasattr(model, "prior_loss")
+
+    def test_probe_layers_are_returned(self):
+        """Extra hooked layers appear in the output; the local layer is hooked once."""
+        model = _tiny_dim(probe_layers=["layer0", "layer1"]).eval()
+
+        out = model(_batch(), stage="validate")
+
+        assert model.backbone.module_names == ["layer1", "layer0"]
+        assert out["layer0"].shape == (4, 8, 8, 8)
+        assert out["layer1"].shape == (4, 16, 4, 4)
+
+    def test_training_step_matches_forward_function(self):
+        """The class computes the same loss as ``spt.Module(forward=local_dim)``."""
+        torch.manual_seed(0)
+        model = _tiny_dim(prior_weight=0.0).train()
+        model.log = Mock()
+        reference = spt.Module(
+            forward=local_dim,
+            backbone=model.backbone,
+            local_layer="layer1",
+            dim_critic=model.dim_critic,
+            dim_loss=LocalDIMLoss(),
+        )
+        reference.log = Mock()
+
+        out = model(_batch(), stage="fit")
+        expected = reference(_batch(), stage="fit")
+
+        assert torch.allclose(out["loss"], expected["loss"], atol=1e-6)
+
+
+class _BatchCounter(pl.Callback):
+    """Record the global step at every training batch end."""
+
+    def __init__(self):
+        self.steps = []
+
+    def on_train_batch_end(self, trainer, pl_module, outputs, batch, batch_idx):
+        self.steps.append(trainer.global_step)
+        assert torch.isfinite(outputs["loss"])
+
+
+def _image_loader(n: int = 24, batch_size: int = 4) -> DataLoader:
+    g = torch.Generator().manual_seed(0)
+    images = torch.randn(n, 3, 16, 16, generator=g)
+    samples = [{"image": images[i], "label": i % 3} for i in range(n)]
+    return DataLoader(samples, batch_size=batch_size, drop_last=True)
+
+
+def _manager(model: LocalDIM, max_steps: int, callbacks: list, **kwargs):
+    trainer = pl.Trainer(
+        accelerator="cpu",
+        devices=1,
+        max_steps=max_steps,
+        callbacks=callbacks,
+        logger=False,
+        enable_progress_bar=False,
+        enable_model_summary=False,
+        num_sanity_val_steps=0,
+    )
+    return spt.Manager(
+        trainer=trainer,
+        module=model,
+        data=DataModule(train=_image_loader()),
+        seed=0,
+        **kwargs,
+    )
+
+
+@pytest.mark.unit
+def test_dim_trains_with_manager_and_resumes_from_checkpoint():
+    """``spt.Manager`` trains ``LocalDIM`` and a new run resumes from its checkpoint."""
+    first_counter = _BatchCounter()
+    first = _tiny_dim(prior_weight=0.1)
+    initial = {k: v.clone() for k, v in first.state_dict().items()}
+    manager = _manager(first, max_steps=3, callbacks=[first_counter])
+    manager()
+
+    assert first_counter.steps == [1, 2, 3]
+    assert any(
+        not torch.equal(initial[name], value)
+        for name, value in first.state_dict().items()
+        if name.startswith("backbone.")
+    )
+    checkpoint = manager._run_dir / "checkpoints" / "last.ckpt"
+    saved = torch.load(checkpoint, weights_only=False)
+    assert saved["global_step"] == 3
+    assert saved["optimizer_states"][0]["state"]
+    for name, value in first.state_dict().items():
+        torch.testing.assert_close(saved["state_dict"][name], value)
+
+    second_counter = _BatchCounter()
+    resumed = _tiny_dim(prior_weight=0.1)
+    restored = {}
+
+    class _CaptureStart(pl.Callback):
+        def on_train_start(self, trainer, pl_module):
+            restored.update(
+                {k: v.detach().clone() for k, v in pl_module.state_dict().items()}
+            )
+            adam_state = next(iter(trainer.optimizers[0].state.values()))
+            restored["_adam_step"] = adam_state["step"].clone()
+
+    resumed_manager = _manager(
+        resumed,
+        max_steps=6,
+        callbacks=[second_counter, _CaptureStart()],
+        ckpt_path=str(checkpoint.resolve()),
+        weights_only=False,
+    )
+    resumed_manager()
+
+    for name, value in saved["state_dict"].items():
+        torch.testing.assert_close(restored[name], value)
+    assert restored["_adam_step"].item() == 3
+    assert second_counter.steps == [4, 5, 6]
