@@ -7,6 +7,7 @@ logic for each method and can be specified in YAML configs or Python code.
 Available forward functions:
     - ``supervised`` — standard supervised training
     - ``simclr`` — SimCLR contrastive learning
+    - ``clumut`` — CluMuT mutual targeting and cluster correlation
     - ``byol`` — BYOL momentum self-distillation
     - ``vicreg`` — VICReg variance-invariance-covariance regularization
     - ``barlow_twins`` — Barlow Twins cross-correlation alignment
@@ -253,6 +254,88 @@ def simclr(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tensor]:
         if "label" in batch:
             out["label"] = batch["label"]
 
+    return out
+
+
+def clumut(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tensor]:
+    """Forward function for CluMuT (Clustering-based Mutual Targeting).
+
+    Computes mutual-targeting and identitization losses for two augmented
+    views, or returns embeddings for a single-view validation batch.
+
+    Args:
+        self: CluMuT module with ``backbone``, ``projector``, ``_assign``, and
+            ``clumut_loss`` attributes.
+        batch: A batch with ``"views"`` containing two tensors or view
+            dictionaries, or a single-view batch with ``"image"``. A batch
+            ``"label"`` is preserved for callbacks; for paired views its labels
+            are duplicated to match the stacked embeddings.
+        stage: Training stage used to name logged metrics.
+
+    Returns:
+        A dictionary containing embeddings, labels when present, and for
+        two-view batches the loss terms, assignments, and correlation matrix.
+
+    Note:
+        The correlation matrix is computed from each process's local batch.
+        Under DDP, its statistics are per GPU rather than global.
+    """
+    if "views" not in batch:
+        out = {"embedding": self.backbone(batch["image"])}
+        if "label" in batch:
+            out["label"] = batch["label"]
+        return out
+
+    views = batch["views"]
+    if isinstance(views, dict):
+        views = list(views.values())
+    if not isinstance(views, (list, tuple)) or len(views) != 2:
+        raise ValueError('CluMuT expects exactly two views in batch["views"]')
+    images = [view["image"] if isinstance(view, dict) else view for view in views]
+    if not all(isinstance(image, torch.Tensor) for image in images):
+        raise ValueError("each CluMuT view must be an image tensor")
+    if images[0].shape[0] < 2:
+        raise ValueError("CluMuT requires a batch size of at least 2")
+
+    embeddings = [self.backbone(image) for image in images]
+    projections = [self.projector(embedding) for embedding in embeddings]
+    h_a, q_a = self._assign(projections[0])
+    h_b, q_b = self._assign(projections[1])
+    correlation = self.clumut_loss.correlation(h_a, h_b)
+    mutual_loss = self.clumut_loss.mutual_targeting_loss(q_a, q_b)
+    identitization_loss = self.clumut_loss.identitization_loss(
+        h_a, h_b, correlation=correlation
+    )
+    loss = mutual_loss + identitization_loss
+
+    labels = None
+    if isinstance(views[0], dict) and "label" in views[0]:
+        labels = torch.cat([view["label"] for view in views], dim=0)
+    elif "label" in batch:
+        labels = torch.cat([batch["label"], batch["label"]], dim=0)
+
+    if stage == "train":
+        for name, value in (
+            ("loss", loss),
+            ("mutual_targeting_loss", mutual_loss),
+            ("identitization_loss", identitization_loss),
+        ):
+            self.log(f"train/{name}", value, on_step=True, on_epoch=True)
+
+    out = {
+        "loss": loss,
+        "embedding": torch.cat(embeddings, dim=0),
+        "projection": torch.cat(projections, dim=0),
+        "h_a": h_a,
+        "h_b": h_b,
+        "q_a": q_a,
+        "q_b": q_b,
+        "mutual_targeting_loss": mutual_loss,
+        "identitization_loss": identitization_loss,
+        "correlation": correlation,
+    }
+    if labels is not None:
+        out["label"] = labels
     return out
 
 
