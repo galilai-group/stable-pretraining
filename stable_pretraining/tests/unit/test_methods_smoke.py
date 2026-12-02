@@ -257,6 +257,36 @@ def test_visreg_forward_backward():
     _assert_loss_and_backward(model, output)
 
 
+def test_local_dim_forward_backward():
+    """LocalDIM runs the ``local_dim`` forward function: batch dict in, dict out."""
+    from collections import OrderedDict
+    from types import SimpleNamespace
+
+    encoder = torch.nn.Sequential(
+        OrderedDict(
+            layer0=torch.nn.Conv2d(C, 8, 4, 2, 1),
+            layer1=torch.nn.Sequential(
+                torch.nn.Conv2d(8, 16, 4, 2, 1), torch.nn.ReLU()
+            ),
+            flatten=torch.nn.Flatten(),
+            layer2=torch.nn.Linear(16 * 8 * 8, 8),
+        )
+    )
+    model = M.LocalDIM(
+        encoder,
+        local_layer="layer1",
+        local_channels=16,
+        global_dim=8,
+        embed_dim=32,
+        prior_hidden_dims=(16, 8),
+    )
+    model.train()
+    g = torch.Generator().manual_seed(0)
+    images = torch.randn(B, C, 32, 32, generator=g)
+    output = model({"image": images}, stage="fit")
+    _assert_loss_and_backward(model, SimpleNamespace(loss=output["loss"]))
+
+
 def test_mim_refiner_forward_backward():
     """MIM-Refiner takes a pre-built encoder; just pass a fresh timm ViT."""
     import timm

@@ -658,3 +658,120 @@ def w_clip_crossgpu_matches_global(rank, world_size):
 
     ref = _ref_clip_global(feats_i_global, feats_j_global, 0.07)
     assert torch.allclose(avg, ref, atol=1e-5), (avg, ref)
+
+
+# ---------------------------------------------------------------------------
+# Local DIM workers (negatives come from the per-rank batch only)
+# ---------------------------------------------------------------------------
+
+_DIM_PER_RANK_BATCH = 4
+
+
+def _tiny_local_dim(prior_weight: float = 0.0):
+    from collections import OrderedDict
+    from unittest.mock import Mock
+
+    from stable_pretraining.methods import LocalDIM
+
+    encoder = nn.Sequential(
+        OrderedDict(
+            layer0=nn.Sequential(
+                nn.Conv2d(3, 8, 4, 2, 1, bias=False), nn.BatchNorm2d(8), nn.ReLU()
+            ),
+            layer1=nn.Sequential(
+                nn.Conv2d(8, 16, 4, 2, 1, bias=False), nn.BatchNorm2d(16), nn.ReLU()
+            ),
+            flatten=nn.Flatten(),
+            layer2=nn.Linear(16 * 4 * 4, 6),
+        )
+    )
+    model = LocalDIM(
+        encoder,
+        local_layer="layer1",
+        local_channels=16,
+        global_dim=6,
+        embed_dim=32,
+        prior_weight=prior_weight,
+        prior_hidden_dims=(16, 8),
+    ).train()
+    model.log = Mock()
+    return model
+
+
+def _dim_loss_and_grads(model, images):
+    model.zero_grad(set_to_none=True)
+    loss = model({"image": images}, stage="fit")["loss"]
+    loss.backward()
+    grads = {n: p.grad.detach().clone() for n, p in model.named_parameters()}
+    return loss.detach(), grads
+
+
+def w_dim_ddp_uses_local_negatives(rank, world_size):
+    """Under DDP each rank's loss only uses its own images as negatives.
+
+    Every rank builds the same model and the same global batch, and holds a
+    disjoint ``_DIM_PER_RANK_BATCH`` slice of it. The DDP loss on a rank must
+    equal the single-process loss on that rank's slice alone (no cross-device
+    negatives), and the all-reduced DDP gradients must equal the mean of the
+    single-process gradients of the slices. As a contrast, the mean per-rank
+    loss differs from the single-process loss on the whole global batch.
+    """
+    import copy
+
+    from torch.nn.parallel import DistributedDataParallel
+
+    from stable_pretraining.utils import all_reduce
+
+    torch.manual_seed(0)  # identical model and GLOBAL batch on every rank
+    model = _tiny_local_dim()
+    images = torch.randn(_DIM_PER_RANK_BATCH * world_size, 3, 16, 16)
+    shards = images.split(_DIM_PER_RANK_BATCH)
+
+    reference = copy.deepcopy(model)
+    shard_results = [_dim_loss_and_grads(reference, shard) for shard in shards]
+    global_loss, _ = _dim_loss_and_grads(copy.deepcopy(model), images)
+
+    ddp = DistributedDataParallel(model)
+    loss = ddp({"image": shards[rank]}, stage="fit")["loss"]
+    loss.backward()
+
+    expected_loss, _ = shard_results[rank]
+    assert torch.allclose(loss.detach(), expected_loss, atol=1e-5), (
+        loss,
+        expected_loss,
+    )
+    for name, param in model.named_parameters():
+        expected = torch.stack([grads[name] for _, grads in shard_results]).mean(0)
+        assert torch.allclose(param.grad, expected, atol=1e-5), name
+
+    mean_loss = all_reduce(loss.detach().clone()) / world_size
+    assert not torch.allclose(mean_loss, global_loss, atol=1e-4), (
+        mean_loss,
+        global_loss,
+    )
+
+
+def w_dim_ddp_trains_with_prior(rank, world_size):
+    """With the prior term, DDP steps keep gradients finite and replicas identical."""
+    from torch.nn.parallel import DistributedDataParallel
+
+    torch.manual_seed(0)
+    model = _tiny_local_dim(prior_weight=0.1)
+    torch.manual_seed(1 + rank)  # different data and prior samples per rank
+    ddp = DistributedDataParallel(model)
+    optimizer = torch.optim.Adam(ddp.parameters(), lr=1e-3)
+
+    for _ in range(3):
+        optimizer.zero_grad(set_to_none=True)
+        images = torch.randn(_DIM_PER_RANK_BATCH, 3, 16, 16)
+        loss = ddp({"image": images}, stage="fit")["loss"]
+        loss.backward()
+        assert torch.isfinite(loss)
+        for name, param in model.named_parameters():
+            assert param.grad is not None and torch.isfinite(param.grad).all(), name
+        optimizer.step()
+
+    for name, param in model.named_parameters():
+        gathered = [torch.empty_like(param) for _ in range(world_size)]
+        dist.all_gather(gathered, param.detach())
+        assert all(torch.equal(gathered[0], other) for other in gathered[1:]), name
