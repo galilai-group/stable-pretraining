@@ -19,10 +19,7 @@ from stable_pretraining.methods import CluMuT
 pytestmark = pytest.mark.unit
 
 _example_path = (
-    Path(__file__).resolve().parents[3]
-    / "benchmarks"
-    / "cifar10"
-    / "clumut_cifar10.py"
+    Path(__file__).resolve().parents[3] / "benchmarks" / "cifar10" / "clumut_cifar10.py"
 )
 _example_spec = importlib.util.spec_from_file_location(
     "clumut_cifar10_example", _example_path
@@ -214,9 +211,7 @@ def _ddp_clumut_correlation(rank, rendezvous):
     )
     try:
         model = torch.nn.parallel.DistributedDataParallel(_DistributedCorrelation())
-        h_a = torch.tensor(
-            [[-1.0, -1.0], [-1.0, 1.0], [1.0, -1.0], [1.0, 1.0]]
-        )
+        h_a = torch.tensor([[-1.0, -1.0], [-1.0, 1.0], [1.0, -1.0], [1.0, 1.0]])
         if rank == 0:
             h_b = h_a.clone()
             expected = torch.eye(2)
@@ -383,9 +378,7 @@ def test_manager_trains_clumut_and_resumes_from_checkpoint(tmp_path, monkeypatch
         return spt.Manager(
             trainer=trainer,
             module=make_model(),
-            data=spt.data.DataModule(
-                train=DataLoader(_TwoViewDataset(), batch_size=4)
-            ),
+            data=spt.data.DataModule(train=DataLoader(_TwoViewDataset(), batch_size=4)),
             seed=7,
             ckpt_path=ckpt_path,
             weights_only=False,
