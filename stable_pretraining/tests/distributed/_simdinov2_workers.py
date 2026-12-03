@@ -16,7 +16,7 @@ EPS = 0.05
 
 
 def _full_features():
-    """Identical on every rank: ``[N_VIEWS, world_size * M_PER_RANK, P]``."""
+    """Identical on every rank: ``[N_VIEWS, 2 * M_PER_RANK, P]`` for 2 ranks."""
     generator = torch.Generator().manual_seed(0)
     feats = torch.randn(N_VIEWS, 2 * M_PER_RANK, P, generator=generator)
     return torch.nn.functional.normalize(feats, dim=-1)

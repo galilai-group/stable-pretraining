@@ -62,7 +62,7 @@ size used in this sweep. Key choices:
 | BYOL, Barlow Twins | AdamW for ViT-S (paper used LARS for ResNet50) | 5e-4 | LARS collapses on ViT |
 | SwAV | AdamW, multi-crop 2×224 + 4×96 | 5e-4 | paper uses 6×96; truncated |
 | DINO, DINOv2, DINOv3 | AdamW, multi-crop 2×224 + 6×96 | 5e-4 | DINOv2 / v3 use Sinkhorn |
-| SimDINOv2 | AdamW, multi-crop 2×224 + 6×96, batch 64 | 2.5e-4 | 5e-4 × 64/128 (linear scaling); batch 64 = official per-GPU batch; grad checkpointing; no prototypes |
+| SimDINOv2 | AdamW, multi-crop 2×224 + 6×96, batch 64 | 2.5e-4 | 5e-4 × 64/128 (linear scaling); official configs use 32-128 per GPU; grad checkpointing; no prototypes |
 | LeJEPA | AdamW, multi-view 8 crops, SIGReg | 4e-4 | paper exact |
 | VISReg | AdamW, multi-view 8 crops, VISReg | 1e-3 | paper exact |
 | MoCo v2 | AdamW (ViT-tuned vs. paper SGD) | 1.5e-4 | adapted for ViT |

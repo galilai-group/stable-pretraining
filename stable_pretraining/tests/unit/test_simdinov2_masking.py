@@ -9,12 +9,13 @@ Two upstream behaviors are deliberately *not* asserted as exact, because the
 implementation is allowed to undershoot:
 
 - A target of ``N`` masked patches yields at most ``N``, and in practice
-  ``0.97 * N`` or more -- the block loop stops on the first attempt that adds
-  no fresh cell, and every accepted block must fit inside the remaining budget.
+  ``0.97 * N`` or more -- the block loop stops once a round of ten attempts
+  adds no fresh cell, and every accepted block must fit inside the remaining
+  budget.
   Per-row tests therefore assert an upper bound only, and the stratified-driver
   tests assert the ratio *band* rather than an exact count.
 - A row selected for masking can end up with an empty mask under the same
-  zero-delta stopping rule. Only the *number* of selected rows is guaranteed.
+  stopping rule. Only the *number* of selected rows is guaranteed.
 """
 
 import pytest

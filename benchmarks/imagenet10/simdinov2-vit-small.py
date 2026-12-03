@@ -1,8 +1,9 @@
 """SimDINOv2 ViT-S/16 on ImageNet-10 (Imagenette). 200 epochs, no W&B.
 
 Follows the ``RESULTS.md`` sweep (200 epochs, multi-crop 2x224 + 6x96, AdamW)
-with a default batch of 64, the per-GPU batch the official SimDINOv2 recipe
-computes its coding rate on (``reduce_cov=False``).
+with a default batch of 64. The official SimDINOv2 configs use 32-128 samples
+per GPU (64 for ViT-B/16) and compute the coding rate per GPU
+(``reduce_cov=False``), so 64 is within the official range.
 
 The learning rate follows the linear scaling rule from the sweep's 5e-4 at
 batch 128: ``lr = 5e-4 * global_batch / 128``, i.e. 2.5e-4 at batch 64.
@@ -48,7 +49,7 @@ BASE_BATCH = 128
 
 
 def make_simdinov2_data(
-    batch_size: int = 128, num_workers: int = 8, n_global: int = 2, n_local: int = 6
+    batch_size: int = 64, num_workers: int = 8, n_global: int = 2, n_local: int = 6
 ):
     data_dir = str(get_data_dir("imagenet10"))
     train_t = transforms.MultiViewTransform(

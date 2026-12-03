@@ -6,15 +6,15 @@ centering and Sinkhorn-Knopp operation, replacing them with:
 - a **compression** term: mean cosine similarity between student and teacher CLS
   features over all (teacher view, student view) pairs, excluding same-index
   pairs;
-- an **expansion** term: the Gaussian coding rate of the student CLS features,
-  estimated from the eigenvalues of their uncentered Gram matrix;
+- an **expansion** term: the Gaussian coding rate of the student's global-view
+  CLS features, a log-determinant of their uncentered covariance;
 - a **masked patch** term: plain cosine similarity between student and teacher
   patch features at the masked positions only.
 
-Because the loss operates on cosine similarities, ``d_l2(a, b) = 2 - 2 cos(a, b)``
-(up to a constant offset that does not affect gradients), which is where the
-``0.5`` factor of the paper's formulation comes from -- there is no separate
-coefficient to configure.
+The paper writes the compression and patch terms as ``0.5 * ||a - b||^2`` between
+L2-normalized features. For unit vectors ``||a - b||^2 = 2 - 2 cos(a, b)``, so
+that equals ``1 - cos(a, b)``: minimizing it is maximizing the cosine, which is
+what this module computes, with no separate scale factor.
 
 Reference:
     Wu et al. "Simplifying DINO via Coding Rate Regularization."
@@ -26,7 +26,8 @@ Note:
     ``simdinov2/loss/ibot_patch_loss.py``), which is the ground truth whenever it
     disagrees with the paper:
 
-    - the coding-rate denominator is linear in ``1/eps`` (not ``1/eps^2``);
+    - the coding-rate scale is ``p / (N * m * eps)``, linear in ``1/eps``
+      rather than the paper's ``1/eps^2``;
     - the balancing factor is ``gamma = (p + N * m) / (p * N * m)``.
 
     Student views must be ordered **global crops first**, in the same order as
@@ -38,7 +39,7 @@ Note:
     ``student_global.chunk(2) + student_local.chunk(n_local)`` to the loss.
 """
 
-from typing import Optional, Tuple
+from typing import Dict, Optional, Tuple
 
 import torch
 import torch.nn.functional as F
@@ -58,10 +59,10 @@ class SimDINOv2Loss(torch.nn.Module):
             student global views ``student[:n_teacher]`` alone, ``1`` averages
             them with the teacher features. Default is 1 (official SimDINOv2
             value), which smooths early-training spikes in the coding rate.
-        reduce_cov (bool): Sum the covariance matrices across distributed ranks.
-            The official implementation defaults this to ``False`` because
-            per-GPU batches of 64 samples are already large enough. Default is
-            ``False``.
+        reduce_cov (bool): Sum the covariance matrices across distributed ranks,
+            so the coding rate sees the global batch. When ``False`` each rank
+            uses its own batch, still scaled by the world size. Default is
+            ``False``, as in the official configs.
         cls_loss_weight (float): Weight on the whole CLS term (compression +
             expansion). Default is 1.0.
         patch_loss_weight (float): Weight on the masked patch term. Default is
@@ -142,7 +143,8 @@ class SimDINOv2Loss(torch.nn.Module):
         scalar = p / (m * self.world_size * self.eps)
         eye = torch.eye(p, device=cov.device, dtype=torch.float32)
         # 0.5 * logdet(A) = sum(log(diag(L))) via the Cholesky factor A = L L^T.
-        # Vectorized across all views and evaluated in float32 for stability.
+        # ``cholesky_ex`` skips the host-syncing error check: I + scalar * cov is
+        # symmetric positive definite by construction.
         chol, _ = torch.linalg.cholesky_ex(eye + scalar * cov.float())
         loss = chol.diagonal(dim1=-2, dim2=-1).log().sum(dim=-1).mean()
         return loss * (p + self.world_size * m) / (p * self.world_size * m)
@@ -224,8 +226,8 @@ class SimDINOv2Loss(torch.nn.Module):
                 .unsqueeze(-1)
                 .expand_as(patch_mask)[patch_mask]
             )
-        # Pinning the weight to sim's shape stops a [n_masked] tensor from
-        # broadcasting against anything but the masked positions themselves.
+        # Fails loudly unless there is exactly one weight per masked patch,
+        # instead of silently broadcasting a mis-shaped tensor.
         masks_weight = masks_weight.reshape(sim.shape)
         return -(sim * masks_weight).sum() / patch_mask.shape[0]
 
@@ -238,7 +240,7 @@ class SimDINOv2Loss(torch.nn.Module):
         patch_mask: Optional[torch.Tensor] = None,
         masks_weight: Optional[torch.Tensor] = None,
         no_diag: bool = True,
-    ):
+    ) -> Tuple[torch.Tensor, Dict[str, torch.Tensor]]:
         """Compute the SimDINOv2 loss.
 
         Args:

@@ -1282,14 +1282,15 @@ def simdinov2(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tensor
             - patch_head: TeacherStudentWrapper for the patch projection head
             - mask_token: ``nn.Parameter`` of shape ``[1, 1, embed_dim]``
             - simdinov2_loss: SimDINOv2Loss instance
-            Optional masking attributes (official defaults in brackets):
+            Optional masking attributes (defaults in brackets):
             ``mask_ratio_min_max`` [(0.1, 0.5)], ``mask_sample_probability``
             [0.5], ``min_num_patches`` [4], ``max_num_patches`` [n_patches // 2],
             ``min_aspect`` [0.3], ``max_aspect`` [1 / min_aspect].
         batch: Either a dict of named views whose keys start with ``"global"``
             or ``"local"`` (from MultiViewTransform), or a single-view dict with
             ``"image"`` for validation.
-        stage: Training stage ('train', 'val', or 'test')
+        stage: Stage name passed by :class:`~stable_pretraining.Module`
+            (e.g. ``"fit"`` or ``"validate"``), used as the logging prefix.
 
     Returns:
         Dictionary containing:
@@ -1387,7 +1388,13 @@ def simdinov2(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tensor
         sync_dist=True,
         prog_bar=True,
     )
-    for name in ("loss_cls", "loss_patch", "comp_loss", "expa_loss"):
+    for name in (
+        "loss_cls",
+        "loss_patch",
+        "comp_loss",
+        "expa_loss",
+        "global_comp_loss",
+    ):
         value = getattr(output, name)
         if value is not None:
             self.log(f"{stage}/simdinov2_{name}", value, on_step=True, sync_dist=True)
