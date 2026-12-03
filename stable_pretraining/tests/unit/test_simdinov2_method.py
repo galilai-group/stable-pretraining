@@ -323,3 +323,35 @@ def test_manager_trains_and_resume_restores_ema_teacher(entry, tmp_path):
 
     assert trainer.global_step == 5
     assert all(torch.isfinite(p).all() for p in resumed.backbone.teacher.parameters())
+
+
+def test_grad_checkpointing_is_honoured_and_leaves_results_unchanged():
+    """``_encode`` unrolls the ViT, so it must re-apply timm's checkpointing."""
+    from unittest.mock import patch
+
+    import timm.models
+
+    def run(checkpointing):
+        torch.manual_seed(0)
+        model = _model()
+        model.backbone.student.set_grad_checkpointing(checkpointing)
+        global_views, local_views = _views()
+        torch.manual_seed(1)
+        out = model(global_views=global_views, local_views=local_views)
+        out.loss.backward()
+        grads = {
+            n: p.grad.clone() for n, p in model.named_parameters() if p.grad is not None
+        }
+        return out.loss.detach(), grads
+
+    with patch.object(
+        timm.models, "checkpoint_seq", wraps=timm.models.checkpoint_seq
+    ) as spy:
+        loss_ckpt, grads_ckpt = run(True)
+    assert spy.call_count == 2  # student global and local passes, never the teacher
+
+    loss_plain, grads_plain = run(False)
+    torch.testing.assert_close(loss_ckpt, loss_plain)
+    assert grads_ckpt.keys() == grads_plain.keys()
+    for name in grads_plain:
+        torch.testing.assert_close(grads_ckpt[name], grads_plain[name])

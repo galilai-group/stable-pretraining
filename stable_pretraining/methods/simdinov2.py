@@ -380,7 +380,8 @@ def _encode(
 
     ``vit(images)`` cannot be used: the mask token has to replace patch
     embeddings after ``patch_embed`` but before positional embeddings are added,
-    so the forward pass is unrolled here.
+    so the forward pass is unrolled here. It honours
+    ``vit.set_grad_checkpointing()`` the way timm's ``forward_features`` does.
 
     Args:
         vit: timm ``VisionTransformer`` (the student or the teacher copy).
@@ -406,7 +407,14 @@ def _encode(
         x = vit.patch_drop(x)
     if hasattr(vit, "norm_pre"):
         x = vit.norm_pre(x)
-    x = vit.blocks(x)
+    # Unrolling the forward bypasses timm's own checkpointing branch, so it has
+    # to be re-applied here; under no_grad (the teacher) there is nothing to save.
+    if getattr(vit, "grad_checkpointing", False) and torch.is_grad_enabled():
+        from timm.models import checkpoint_seq
+
+        x = checkpoint_seq(vit.blocks, x)
+    else:
+        x = vit.blocks(x)
     return vit.norm(x)
 
 
