@@ -14,6 +14,7 @@ Available forward functions:
     - ``nnclr`` — NNCLR nearest-neighbor contrastive learning
     - ``dino`` — DINO self-distillation with multi-crop
     - ``dinov2`` — DINOv2 with iBOT masked patch prediction
+    - ``simdinov2`` — SimDINOv2 coding-rate self-distillation with masked patches
 
 These are the lightweight composable form of each method. For full
 ``LightningModule`` implementations of 30+ SSL methods (BYOL, DINO, MAE,
@@ -1259,5 +1260,136 @@ def dinov2(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tensor]:
         sync_dist=True,
         prog_bar=True,
     )
+
+    return out
+
+
+def simdinov2(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tensor]:
+    """Forward function for SimDINOv2.
+
+    SimDINOv2 replaces DINOv2's prototypes, softmax, centering and Sinkhorn-Knopp
+    with three plain terms: cosine compression between student and teacher CLS
+    features, a coding-rate expansion term on the student's global views, and
+    cosine similarity at masked patch positions. The training step is shared
+    with :class:`~stable_pretraining.methods.SimDINOv2`, so both entry points
+    compute the same loss.
+
+    Args:
+        self: Module instance (automatically bound) with required attributes:
+            - backbone: TeacherStudentWrapper around a timm ViT built with
+              ``dynamic_img_size=True`` (needed for local crops)
+            - cls_head: TeacherStudentWrapper for the CLS projection head
+            - patch_head: TeacherStudentWrapper for the patch projection head
+            - mask_token: ``nn.Parameter`` of shape ``[1, 1, embed_dim]``
+            - simdinov2_loss: SimDINOv2Loss instance
+            Optional masking attributes (official defaults in brackets):
+            ``mask_ratio_min_max`` [(0.1, 0.5)], ``mask_sample_probability``
+            [0.5], ``min_num_patches`` [4], ``max_num_patches`` [n_patches // 2],
+            ``min_aspect`` [0.3], ``max_aspect`` [1 / min_aspect].
+        batch: Either a dict of named views whose keys start with ``"global"``
+            or ``"local"`` (from MultiViewTransform), or a single-view dict with
+            ``"image"`` for validation.
+        stage: Training stage ('train', 'val', or 'test')
+
+    Returns:
+        Dictionary containing:
+            - 'embedding': Teacher backbone CLS features, ``[n_global * B, D]``
+              for multi-view batches and ``[B, D]`` for single-view batches
+            - 'loss': Combined SimDINOv2 loss (training only)
+            - 'label': Labels if present, repeated to match 'embedding'
+
+    Note:
+        Introduced in Wu et al., "Simplifying DINO via Coding Rate
+        Regularization" (arXiv:2502.10385). Requires
+        :class:`~stable_pretraining.callbacks.TeacherStudentCallback` for the
+        EMA teacher updates.
+
+    Example:
+        ::
+
+            import timm
+            import torch
+            import stable_pretraining as spt
+            from stable_pretraining.forward import simdinov2
+
+            vit = timm.create_model(
+                "vit_small_patch16_224", num_classes=0, dynamic_img_size=True
+            )
+
+
+            def head():
+                return spt.TeacherStudentWrapper(
+                    torch.nn.Sequential(
+                        torch.nn.Linear(384, 2048),
+                        torch.nn.GELU(),
+                        torch.nn.Linear(2048, 256),
+                        spt.backbone.L2Norm(),
+                    )
+                )
+
+
+            module = spt.Module(
+                forward=simdinov2,
+                backbone=spt.TeacherStudentWrapper(vit),
+                cls_head=head(),
+                patch_head=head(),
+                mask_token=torch.nn.Parameter(torch.zeros(1, 1, 384)),
+                simdinov2_loss=spt.losses.SimDINOv2Loss(),
+                optim={"optimizer": {"type": "AdamW", "lr": 5e-4}},
+            )
+    """
+    # Deferred: ``methods`` imports the package root, which imports this module.
+    from .methods.simdinov2 import _has_cls_token, _simdinov2_step, _teacher_embedding
+
+    out = {}
+    has_cls = _has_cls_token(self.backbone.student)
+    global_views, local_views, all_views = _get_views_by_prefix(
+        batch, global_prefix="global", local_prefix="local"
+    )
+
+    if all_views is None:
+        out["embedding"] = _teacher_embedding(self.backbone, batch["image"], has_cls)
+        if "label" in batch:
+            out["label"] = batch["label"]
+        return out
+
+    if "label" in global_views[0]:
+        out["label"] = torch.cat([view["label"] for view in global_views], dim=0)
+    global_images = [view["image"] for view in global_views]
+
+    if not self.training:
+        out["embedding"] = _teacher_embedding(
+            self.backbone, torch.cat(global_images, dim=0), has_cls
+        )
+        return out
+
+    if not hasattr(self, "simdinov2_loss"):
+        raise ValueError(
+            "simdinov2 requires 'simdinov2_loss' (e.g. spt.losses.SimDINOv2Loss()). "
+            "Pass it when constructing the Module: "
+            "Module(..., simdinov2_loss=spt.losses.SimDINOv2Loss(), ...)"
+        )
+
+    output = _simdinov2_step(
+        self,
+        global_images,
+        [view["image"] for view in local_views],
+        loss_fn=self.simdinov2_loss,
+        has_cls=has_cls,
+    )
+    out["embedding"] = output.embedding
+    out["loss"] = output.loss
+    self.log(
+        f"{stage}/loss",
+        out["loss"],
+        on_step=True,
+        on_epoch=True,
+        sync_dist=True,
+        prog_bar=True,
+    )
+    for name in ("loss_cls", "loss_patch", "comp_loss", "expa_loss"):
+        value = getattr(output, name)
+        if value is not None:
+            self.log(f"{stage}/simdinov2_{name}", value, on_step=True, sync_dist=True)
 
     return out
