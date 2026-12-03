@@ -19,34 +19,16 @@ Example::
     trainer.fit(model, dataloader)
 """
 
-from dataclasses import dataclass
-from typing import Optional, Sequence
+from typing import Sequence
 
 import torch
 import torch.nn as nn
-from transformers.utils import ModelOutput
 
 from stable_pretraining import Module
 from stable_pretraining.backbone import from_torchvision
-from stable_pretraining.data.transforms import _rgb_to_lab
+from stable_pretraining.callbacks.queues import UnsortedQueue
+from stable_pretraining.forward import cmc as _cmc_forward
 from stable_pretraining.losses import CLIPLoss
-
-
-@dataclass
-class CMCOutput(ModelOutput):
-    """Output from CMC forward pass.
-
-    :ivar loss: Bidirectional InfoNCE loss between L and ab projections
-        (0 in eval mode)
-    :ivar embedding: Concatenation of L and ab backbone features [B, 2*D]
-    :ivar projection_l: L-view projector output [B, P] (None in eval mode)
-    :ivar projection_ab: ab-view projector output [B, P] (None in eval mode)
-    """
-
-    loss: torch.Tensor = None
-    embedding: torch.Tensor = None
-    projection_l: Optional[torch.Tensor] = None
-    projection_ab: Optional[torch.Tensor] = None
 
 
 def _build_projector(in_dim: int, hidden_dims: Sequence[int]) -> nn.Module:
@@ -71,19 +53,31 @@ def _build_projector(in_dim: int, hidden_dims: Sequence[int]) -> nn.Module:
 class CMC(Module):
     """CMC: contrastive learning across CIE Lab color-space channels.
 
+    A thin, pre-configured wrapper around :func:`stable_pretraining.forward.cmc`
+    (see that function's docstring for the full forward/negatives semantics) —
+    :meth:`forward` just builds the backbones/projectors/queues below and
+    delegates every call to it, so the logic lives in exactly one place.
+
     Architecture:
         - **backbone_l**: feature extractor for the 1-channel L (luminance) view
         - **backbone_ab**: feature extractor for the 2-channel ab (chrominance) view
         - **projector_l** / **projector_ab**: MLPs mapping each backbone's
           features to a shared contrastive space
         - **Loss**: bidirectional InfoNCE (:class:`~stable_pretraining.losses.CLIPLoss`)
-          between the two projections
+          between the two projections, plus (when ``queue_length > 0``) a
+          per-rank FIFO memory bank of earlier projections used as extra
+          negatives — see :func:`stable_pretraining.forward.cmc` for exactly
+          which negatives are local vs. gathered across DDP ranks.
 
     :param encoder_name: torchvision model name (e.g. ``"resnet18"``) used to
         build both ``backbone_l`` and ``backbone_ab`` with the appropriate
         ``in_channels``.
     :param projector_dims: Hidden + output dimensions of each MLP projector.
     :param temperature: Temperature for the bidirectional InfoNCE loss.
+    :param queue_length: Size of the per-rank memory bank of earlier L / ab
+        projections used as extra negatives (the paper uses 16384). ``0``
+        disables the memory bank, leaving only the in-batch/cross-GPU
+        negatives from ``CLIPLoss``.
     :param low_resolution: Adapt first conv for 32x32 inputs (CIFAR-style).
     :param pretrained: Load pretrained torchvision weights for the encoders.
 
@@ -91,16 +85,20 @@ class CMC(Module):
 
         model = CMC(encoder_name="resnet18", low_resolution=True)
 
-        l_view = torch.randn(64, 1, 32, 32)
-        ab_view = torch.randn(64, 2, 32, 32)
-        out = model(l_view, ab_view)
-        out.loss.backward()
+        batch = {
+            "views": [
+                {"image": torch.randn(64, 1, 32, 32)},  # L view
+                {"image": torch.randn(64, 2, 32, 32)},  # ab view
+            ]
+        }
+        model.train()
+        out = model(batch, stage="fit")
+        out["loss"].backward()
 
-        # eval: single raw RGB view, no loss
         model.eval()
-        rgb = torch.randn(64, 3, 32, 32)
-        out = model(rgb)
-        features = out.embedding  # [64, 2*embed_dim]
+        with torch.no_grad():
+            out = model(batch, stage="validate")
+        features = out["embedding"]  # [64, 2*embed_dim]
     """
 
     def __init__(
@@ -108,6 +106,7 @@ class CMC(Module):
         encoder_name: str = "resnet18",
         projector_dims: Sequence[int] = (128,),
         temperature: float = 0.07,
+        queue_length: int = 16384,
         low_resolution: bool = False,
         pretrained: bool = False,
     ):
@@ -136,39 +135,23 @@ class CMC(Module):
         self.projector_ab = _build_projector(embed_dim, list(projector_dims))
         self.cmc_loss = CLIPLoss(temperature=temperature)
 
-    def forward(
-        self,
-        view1: torch.Tensor,
-        view2: Optional[torch.Tensor] = None,
-    ) -> CMCOutput:
-        """Forward pass.
-
-        :param view1: L-channel view [B, 1, H, W] during training, or a raw
-            RGB image [B, 3, H, W] at eval (``view2 is None``).
-        :param view2: ab-channel view [B, 2, H, W]. If ``None``, ``view1`` is
-            treated as a raw RGB image and internally split into L/ab.
-        :return: :class:`CMCOutput`.
-        """
-        if view2 is None:
-            lab = _rgb_to_lab(view1)
-            l_input = lab[:, 0:1] / 50.0 - 1.0
-            ab_input = lab[:, 1:3] / 110.0
-            h_l = self.backbone_l(l_input)
-            h_ab = self.backbone_ab(ab_input)
-            embedding = torch.cat([h_l, h_ab], dim=-1)
-            return CMCOutput(
-                loss=torch.zeros((), device=embedding.device, dtype=embedding.dtype),
-                embedding=embedding,
+        projector_dim = list(projector_dims)[-1]
+        if queue_length > 0:
+            self.queue_l = UnsortedQueue(
+                max_length=queue_length, shape=(projector_dim,)
+            )
+            self.queue_ab = UnsortedQueue(
+                max_length=queue_length, shape=(projector_dim,)
             )
 
-        h_l = self.backbone_l(view1)
-        h_ab = self.backbone_ab(view2)
-        z_l = self.projector_l(h_l)
-        z_ab = self.projector_ab(h_ab)
-        loss = self.cmc_loss(z_l, z_ab)
-        return CMCOutput(
-            loss=loss,
-            embedding=torch.cat([h_l, h_ab], dim=-1),
-            projection_l=z_l,
-            projection_ab=z_ab,
-        )
+    def forward(self, batch: dict, stage: str) -> dict:
+        """Delegates to :func:`stable_pretraining.forward.cmc`.
+
+        :param batch: A list/dict of exactly 2 view dicts (L view, then ab
+            view), as produced by
+            :class:`~stable_pretraining.data.transforms.RGBToLabViews`.
+        :param stage: Training stage (``"fit"``, ``"validate"``, or ``"test"``).
+        :return: Dict with ``"embedding"`` and, during training, ``"loss"``
+            (and ``"label"`` when present in the batch).
+        """
+        return _cmc_forward(self, batch, stage)

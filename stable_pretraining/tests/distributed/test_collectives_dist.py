@@ -40,3 +40,9 @@ class TestCollectives:
         H.run_distributed(
             H.w_clip_crossgpu_matches_global, world_size=2, backend="gloo"
         )
+
+    def test_cmc_forward_runs_under_ddp(self):
+        H.run_distributed(H.w_cmc_forward_runs_under_ddp, world_size=2, backend="gloo")
+
+    def test_cmc_memory_bank_stays_local_per_rank(self):
+        H.run_distributed(H.w_cmc_bank_matches_reference, world_size=2, backend="gloo")
