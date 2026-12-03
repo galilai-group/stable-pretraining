@@ -7,7 +7,8 @@ Unreleased
 - ``MMCR``: maximum manifold capacity representations with an explicit
   ``[batch, views, features]`` loss, FP32-or-higher SVD, differentiable
   distributed gathering, dict-based forward function and method class.
-  Includes a CIFAR-10/ResNet-18 example and numerical/gradient tests.
+  Includes numerical/gradient tests and a CIFAR-10/ResNet-18 benchmark with a
+  frozen ridge-probe evaluation under ``benchmarks/cifar10/``.
 
 - ``PMSN`` (Prior Matching for Siamese Networks): extends ``MSN`` by replacing
   its uniform-prior mean-entropy regulariser with a KL-divergence term against

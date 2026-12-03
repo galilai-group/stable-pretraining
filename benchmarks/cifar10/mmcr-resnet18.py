@@ -1,11 +1,11 @@
-# ruff: noqa: D205 -- Sphinx-Gallery requires a title underline.
-"""MMCR and SimCLR on CIFAR-10.
-============================================================
+"""MMCR training on CIFAR10, with a matched SimCLR baseline.
 
-Run from the checkout with ``python examples/mmcr_cifar10.py --download``.
+Run from the checkout with ``python benchmarks/cifar10/mmcr-resnet18.py --download``.
 Use ``--fake-data --train-samples 32 --val-samples 16 --batch-size 8`` for an
-offline installation check. This resource-conscious recipe is not a reproduction
-of the authors' ResNet-50 / 40-view / 500-epoch CIFAR experiment.
+offline installation check. Pass ``--save-backbones`` to export the encoder before
+and after training, then score both snapshots with ``frozen_probe.py``.
+This resource-conscious recipe is not a reproduction of the authors'
+ResNet-50 / 40-view / 500-epoch CIFAR experiment.
 """
 
 import argparse

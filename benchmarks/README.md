@@ -45,6 +45,14 @@ python benchmarks/cifar10/barlow-resnet18.py
 
 # NNCLR
 python benchmarks/cifar10/nnclr-resnet18.py
+
+# MMCR (--method simclr trains the matched baseline; see docs/source/guides/mmcr.rst)
+python benchmarks/cifar10/mmcr-resnet18.py --download --save-backbones
+
+# Frozen ridge probe on the MMCR encoder snapshots
+python benchmarks/cifar10/frozen_probe.py \
+    --snapshot initial=mmcr-cifar10/initial-backbone.pt \
+    --snapshot final=mmcr-cifar10/final-backbone.pt
 ```
 
 ## Notes

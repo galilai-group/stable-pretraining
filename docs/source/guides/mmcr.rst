@@ -57,17 +57,18 @@ and labels are concatenated in view-major order. Loss input is explicitly
 stacked in sample-major ``[B, V, D]`` order. Evaluation uses ``model.eval()``
 and ``{"image": images}``, returning backbone embeddings without a projector
 or loss. Connect an ``OnlineProbe`` and train through ``spt.Manager`` as in
-``examples/mmcr_cifar10.py``. Labels are used by the probe, not by MMCR.
+``benchmarks/cifar10/mmcr-resnet18.py``. Labels are used by the probe, not by
+MMCR.
 
 Small reproducible experiment
 -----------------------------
 
 From the repository root::
 
-    python examples/mmcr_cifar10.py --download --accelerator gpu --epochs 10
-    python examples/mmcr_cifar10.py --method simclr --accelerator gpu --epochs 10 --cache-dir simclr-cifar10
+    python benchmarks/cifar10/mmcr-resnet18.py --download --accelerator gpu --epochs 10
+    python benchmarks/cifar10/mmcr-resnet18.py --method simclr --accelerator gpu --epochs 10 --cache-dir simclr-cifar10
 
-The example uses a CIFAR-adapted ResNet-18, two views, a 512-to-512-to-128
+The script uses a CIFAR-adapted ResNet-18, two views, a 512-to-512-to-128
 projector, AdamW with the Module default cosine scheduler and a detached online
 classification probe (micro-averaged top-1 accuracy). It reserves 5,000
 training examples for validation using a seeded split; the CIFAR test set is
@@ -92,11 +93,26 @@ and ``final-backbone.pt`` after training, including BatchNorm buffers. Use a
 dedicated, fresh ``--cache-dir`` for each experiment. Snapshot export rejects
 existing files to preserve the comparison; when resuming an interrupted run,
 retain its original initial snapshot and do not reuse a completed run's cache.
-A frozen probe fitted separately on each snapshot with the same held-out split
-can distinguish representation improvement from online-probe optimization.
+
+``benchmarks/cifar10/frozen_probe.py`` scores these snapshots. For each one it
+extracts frozen features of the same seeded split without augmentation, fits a
+``StandardScaler`` and ``RidgeClassifier(alpha=1)`` on the training features
+only and reports held-out top-1 accuracy. Because the probe is refitted per
+snapshot, a gain reflects the encoder rather than online-probe optimization::
+
+    python benchmarks/cifar10/mmcr-resnet18.py --download --train-samples 10000 \
+        --epochs 20 --batch-size 64 --accelerator cpu --cache-dir runs/mmcr --save-backbones
+    python benchmarks/cifar10/frozen_probe.py \
+        --snapshot initial=runs/mmcr/initial-backbone.pt \
+        --snapshot final=runs/mmcr/final-backbone.pt
+
+With these settings (seed 7, PyTorch 2.9.1, Linux CPU), held-out top-1 rose
+from 37.6% for the initial encoder to 64.1% after training; the same run on
+Apple silicon reached 63.5%. This is a single seed on a 10,000-image subset: it
+shows that the encoder learns and is not a tuned benchmark number.
 
 Pass ``--resume PATH_TO_CHECKPOINT --epochs TOTAL_EPOCHS`` with the same
 model and experiment arguments to resume. ``--precision bf16-mixed`` keeps
 the encoder in mixed precision while the loss's spectral operations use FP32.
 Windows defaults to ``--workers 0``, with a guarded main entry point. The
-example uses a single device and does not require SLURM, WSL, or Docker.
+script uses a single device and does not require SLURM, WSL, or Docker.
