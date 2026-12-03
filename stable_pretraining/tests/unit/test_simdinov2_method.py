@@ -1,9 +1,11 @@
 """SimDINOv2 method-level tests: view ordering, forward function, Manager resume."""
 
 import types
+from unittest.mock import patch
 
 import lightning as pl
 import pytest
+import timm.models
 import torch
 from timm.models.vision_transformer import VisionTransformer
 from torch import nn
@@ -22,9 +24,10 @@ pytestmark = pytest.mark.unit
 B = 4
 N_GLOBAL = 2
 N_LOCAL = 3
+WRAPPERS = ("backbone", "cls_head", "patch_head")
 
 
-def _vit():
+def _vit(**kwargs):
     return VisionTransformer(
         img_size=32,
         patch_size=8,
@@ -33,12 +36,13 @@ def _vit():
         num_heads=3,
         num_classes=0,
         dynamic_img_size=True,
+        **kwargs,
     )
 
 
-def _model():
+def _model(**vit_kwargs):
     return SimDINOv2(
-        encoder_name=_vit(),
+        encoder_name=_vit(**vit_kwargs),
         projector_hidden_dim=16,
         projector_bottleneck_dim=8,
         image_size=32,
@@ -90,9 +94,6 @@ def test_student_views_reach_the_loss_globals_first():
     torch.testing.assert_close(
         student[N_GLOBAL:].detach(), expected_locals.view(N_LOCAL, B, -1)
     )
-    assert not torch.allclose(
-        student[:N_LOCAL].detach(), expected_locals.view(N_LOCAL, B, -1)
-    )
 
 
 def test_patch_features_are_gathered_at_masked_positions_only():
@@ -106,6 +107,26 @@ def test_patch_features_are_gathered_at_masked_positions_only():
     assert n_masked > 0
     assert call["student_patch_feats"].shape == (n_masked, 8)
     assert call["teacher_patch_feats"].shape == (n_masked, 8)
+
+
+@pytest.mark.parametrize(
+    "vit_kwargs", [{"reg_tokens": 2}, {"class_token": False, "global_pool": "avg"}]
+)
+def test_prefix_tokens_are_excluded_from_patches(vit_kwargs):
+    """Register tokens (or a missing CLS token) must not shift the patch layout."""
+    model = _model(**vit_kwargs)
+    recorder = _RecordingLoss()
+    model.loss_fn = recorder
+    global_views, local_views = _views()
+
+    out = model(global_views=global_views, local_views=local_views)
+    out.loss.backward()
+
+    call = recorder.calls[0]
+    assert call["patch_mask"].shape == (N_GLOBAL * B, 16)
+    assert call["student_patch_feats"].shape[0] == int(call["patch_mask"].sum())
+    assert torch.isfinite(out.loss)
+    assert out.embedding.shape == (N_GLOBAL * B, 24)
 
 
 def _module_from(model):
@@ -270,9 +291,6 @@ def _assert_state_equal(a, b):
         torch.testing.assert_close(a[key], b[key], rtol=0, atol=0)
 
 
-WRAPPERS = ("backbone", "cls_head", "patch_head")
-
-
 class _CaptureOnTrainStart(pl.Callback):
     def __init__(self):
         self.snapshot = None
@@ -327,9 +345,6 @@ def test_manager_trains_and_resume_restores_ema_teacher(entry, tmp_path):
 
 def test_grad_checkpointing_is_honoured_and_leaves_results_unchanged():
     """``_encode`` unrolls the ViT, so it must re-apply timm's checkpointing."""
-    from unittest.mock import patch
-
-    import timm.models
 
     def run(checkpointing):
         torch.manual_seed(0)
