@@ -1,4 +1,17 @@
-"""SimDINOv2 ViT-S/16 on ImageNet-10 (Imagenette). 20 epochs, 1 GPU, no W&B."""
+"""SimDINOv2 ViT-S/16 on ImageNet-10 (Imagenette). 200 epochs, no W&B.
+
+Defaults match the ``RESULTS.md`` sweep: 200 epochs, global batch 128, multi-crop
+2x224 + 6x96, AdamW lr 5e-4. ``BATCH_SIZE`` is per GPU, so the global batch is
+``BATCH_SIZE x n_gpus``; keep it at 128 to compare with the table.
+
+Memory: one step peaks at ~3.6 GiB at batch 32 and ~7.2 GiB at batch 64
+(16-mixed), so batch 128 needs a >=16 GB GPU, or 2 GPUs with ``BATCH_SIZE=64``.
+On 2 GPUs the coding rate is estimated per GPU (``reduce_cov=False``, the
+official default) while still scaled by the global batch.
+
+Environment overrides: ``BATCH_SIZE`` (128), ``MAX_EPOCHS`` (200),
+``NUM_WORKERS`` (8).
+"""
 
 import os
 from pathlib import Path
@@ -65,9 +78,14 @@ def make_simdinov2_data(
 
 
 def main():
-    batch_size = int(os.environ.get("BATCH_SIZE", 32))
-    max_epochs = int(os.environ.get("MAX_EPOCHS", 20))
-    num_workers = int(os.environ.get("NUM_WORKERS", 4))
+    batch_size = int(os.environ.get("BATCH_SIZE", 128))
+    max_epochs = int(os.environ.get("MAX_EPOCHS", 200))
+    num_workers = int(os.environ.get("NUM_WORKERS", 8))
+    n_gpus = max(torch.cuda.device_count(), 1)
+    print(
+        f"SimDINOv2: {max_epochs} epochs, per-GPU batch {batch_size} x {n_gpus} GPU(s)"
+        f" = global batch {batch_size * n_gpus}"
+    )
 
     data = make_simdinov2_data(
         batch_size=batch_size, num_workers=num_workers, n_global=2, n_local=6

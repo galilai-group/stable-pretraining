@@ -35,7 +35,7 @@ methods are flagged with the reason they collapse.
 | 17 | **MSN**            | masked-siamese                 | 50.6% | 57.6% | ✓ |
 | 18 | **DINOv3**         | DINOv2 + registers + KoLeo     | 35.9% | 41.4% | running (mc restart, ep 37) |
 | 19 | **DINOv2**         | DINO + iBOT + Sinkhorn         | 29.6% | 37.2% | running (mc restart, ep 37) |
-|  - | **SimDINOv2**      | self-distill (comp + expa)     | 30.8% | 25.2% | 5 ep (verification run) |
+|  - | **SimDINOv2**      | self-distill (comp + expa)     | 30.8% | 25.2% | 5 ep smoke run, before the global-view fix; 200-ep run pending |
 | 20 | **TiCO**           | EMA-cov contrast (LARS)        | 23.7% | 33.7% | ✓ |
 | 21 | **IJEPA**          | predictive (joint embedding)   | 33.2% | 34.0% | ✓ |
 | 22 | **Data2Vec**       | EMA contextual features        | 31.0% | 26.3% | ✓ |
