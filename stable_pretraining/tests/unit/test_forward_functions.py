@@ -157,6 +157,9 @@ class TestForwardFunctionsWithBenchmarkTransforms:
         assert "label" in result
         assert "loss" not in result
 
+    # CMC's forward.cmc tests moved to test_cmc.py (TestCMCForwardFunction),
+    # consolidated there alongside the CMC method class and Manager tests.
+
     def test_byol_forward_with_benchmark_transforms(self):
         """Test byol with SimCLR-style transforms (2 views)."""
         sample = {"image": _create_dummy_pil_image(), "label": torch.tensor([0])}

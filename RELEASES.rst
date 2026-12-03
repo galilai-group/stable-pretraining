@@ -4,6 +4,23 @@ Unreleased
 
 **New method**
 
+- ``CMC`` (Contrastive Multiview Coding): contrasts the L (luminance) and ab
+  (chrominance) channels of CIE Lab color space as two views of the same
+  image, using two differently-channeled ResNet encoders (1-channel and
+  2-channel ``conv1`` via ``from_torchvision``) and ``CLIPLoss`` for the
+  bidirectional InfoNCE objective between views, per Tian et al., "Contrastive
+  Multiview Coding" (ECCV 2020). New ``RGBToLabViews`` transform
+  (``stable_pretraining.data.transforms``) and ``cmc`` forward function
+  (``stable_pretraining/forward.py``), with an optional per-rank FIFO memory
+  bank (``queue_l``/``queue_ab``, following ``PIRL``'s ``UnsortedQueue``
+  usage) for extra negatives beyond the in-batch/cross-GPU ones, matching the
+  paper's memory-bank negatives. The ``CMC`` method class
+  (``stable_pretraining.methods.cmc``) is a thin wrapper that delegates to the
+  ``cmc`` forward function rather than duplicating it, so it trains through
+  ``spt.Manager``/``Trainer.fit`` like the other method classes. Registered
+  in ``stable_pretraining.methods``, ``METHODS.md``, and the top-level
+  ``spt.CMC`` namespace (including the ``.pyi`` stub), with a CIFAR-10
+  ResNet-18 benchmark under ``benchmarks/cifar10/cmc-resnet18.py``.
 - ``PMSN`` (Prior Matching for Siamese Networks): extends ``MSN`` by replacing
   its uniform-prior mean-entropy regulariser with a KL-divergence term against
   an arbitrary prior distribution over prototypes (power-law by default,

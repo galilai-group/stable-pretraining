@@ -658,3 +658,82 @@ def w_clip_crossgpu_matches_global(rank, world_size):
 
     ref = _ref_clip_global(feats_i_global, feats_j_global, 0.07)
     assert torch.allclose(avg, ref, atol=1e-5), (avg, ref)
+
+
+def w_cmc_forward_runs_under_ddp(rank, world_size):
+    """CMC's full forward (backbones + memory-bank loss) runs under 2-rank DDP.
+
+    Mirrors ``w_contrastive_runs_under_ddp`` but exercises the whole
+    :class:`~stable_pretraining.methods.CMC` path (not just the loss), with a
+    non-empty memory bank, on different per-rank data.
+    """
+    import stable_pretraining.methods as M
+
+    torch.manual_seed(rank)  # different data per rank, like real DDP
+    model = M.CMC(
+        encoder_name="resnet18",
+        low_resolution=True,
+        projector_dims=(32,),
+        queue_length=16,
+    )
+    model.train()
+    b = 2
+    batch = {
+        "views": [
+            {"image": torch.randn(b, 1, 32, 32)},
+            {"image": torch.randn(b, 2, 32, 32)},
+        ]
+    }
+    out = model(batch, stage="fit")
+    assert out["loss"].ndim == 0 and torch.isfinite(out["loss"]), out["loss"]
+    out["loss"].backward()
+    grads = [p.grad for p in model.parameters() if p.grad is not None]
+    assert grads and any(g.abs().sum() > 0 for g in grads), "no gradient flowed"
+
+
+def w_cmc_bank_matches_reference(rank, world_size):
+    """CMC's bank-augmented bidirectional loss matches an independent reference.
+
+    Uses a **different** memory bank per rank (seeded by ``rank``) so that a
+    bug which accidentally gathered/synchronized the bank across ranks (it
+    must stay local — see ``forward.cmc``'s docstring) would make ``actual``
+    diverge from this reference, which only ever uses *this* rank's own bank.
+    The in-batch candidates, by contrast, are the real gathered GLOBAL batch
+    (computed independently here via plain indexing, not via ``all_gather``),
+    so the test also exercises the real cross-GPU gather inside
+    ``_cmc_bidirectional_loss``.
+    """
+    import torch.nn.functional as F
+
+    from stable_pretraining.forward import _cmc_bidirectional_loss
+    from stable_pretraining.losses import CLIPLoss
+
+    torch.manual_seed(0)  # identical GLOBAL batch on every rank
+    b, d, k, temperature = 4, 8, 5, 0.07
+    l_global = torch.randn(b * world_size, d)
+    ab_global = torch.randn(b * world_size, d)
+    l_local = l_global[rank * b : (rank + 1) * b]
+    ab_local = ab_global[rank * b : (rank + 1) * b]
+
+    torch.manual_seed(100 + rank)  # DIFFERENT bank per rank
+    bank_l = torch.randn(k, d)
+    bank_ab = torch.randn(k, d)
+
+    actual = _cmc_bidirectional_loss(
+        CLIPLoss(temperature=temperature), l_local, ab_local, bank_l, bank_ab
+    )
+
+    l_n = F.normalize(l_local, dim=-1)
+    ab_n = F.normalize(ab_local, dim=-1)
+    cand_ab = torch.cat(
+        [F.normalize(ab_global, dim=-1), F.normalize(bank_ab, dim=-1)], dim=0
+    )
+    cand_l = torch.cat(
+        [F.normalize(l_global, dim=-1), F.normalize(bank_l, dim=-1)], dim=0
+    )
+    targets = rank * b + torch.arange(b)
+    loss_l = F.cross_entropy(l_n @ cand_ab.T / temperature, targets)
+    loss_ab = F.cross_entropy(ab_n @ cand_l.T / temperature, targets)
+    expected = 0.5 * (loss_l + loss_ab)
+
+    assert torch.allclose(actual, expected, atol=1e-5), (actual.item(), expected.item())

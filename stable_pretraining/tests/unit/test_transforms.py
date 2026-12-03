@@ -1006,3 +1006,90 @@ class TestMultiViewTransform:
             view = output[key]
             assert isinstance(view, dict)
             assert "image" in view
+
+
+@pytest.mark.unit
+class TestRGBToLabViews:
+    """Test suite for RGBToLabViews."""
+
+    @pytest.fixture
+    def sample(self):
+        img = Image.new("RGB", (32, 32), color=(255, 128, 64))
+        return {"image": img, "label": 1}
+
+    def test_returns_two_views_with_expected_channels_and_range(self, sample):
+        pipeline = transforms.Compose(
+            transforms.RGB(),
+            transforms.ToImage(),
+            transforms.RGBToLabViews(),
+        )
+        output = pipeline(sample.copy())
+
+        assert "views" in output
+        views = output["views"]
+        assert len(views) == 2
+
+        l_view, ab_view = views
+        assert l_view["image"].shape == (1, 32, 32)
+        assert ab_view["image"].shape == (2, 32, 32)
+        assert torch.isfinite(l_view["image"]).all()
+        assert torch.isfinite(ab_view["image"]).all()
+        assert l_view["image"].min() >= -1.0 and l_view["image"].max() <= 1.0
+        assert ab_view["image"].min() >= -1.0 and ab_view["image"].max() <= 1.0
+
+    def test_both_views_preserve_label_and_share_spatial_content(self, sample):
+        pipeline = transforms.Compose(
+            transforms.RGB(),
+            transforms.ToImage(),
+            transforms.RGBToLabViews(),
+        )
+        output = pipeline(sample.copy())
+        l_view, ab_view = output["views"]
+
+        assert l_view["label"] == 1
+        assert ab_view["label"] == 1
+        # Same solid-color input => uniform L/ab across all pixels.
+        assert torch.allclose(l_view["image"], l_view["image"][:, :1, :1])
+        assert torch.allclose(ab_view["image"], ab_view["image"][:, :1, :1])
+
+    # Standard sRGB (D65) -> CIE Lab reference values for primary/greyscale
+    # colors, cross-checked against OpenCV's ``cv2.cvtColor(..., COLOR_RGB2LAB)``
+    # (an independent implementation; already a project dependency, see
+    # ``opencv-python-headless`` in pyproject.toml) and standard reference
+    # tables (e.g. brucelindbloom.com's sRGB D65 Lab values).
+    @pytest.mark.parametrize(
+        "rgb,expected_lab",
+        [
+            ((255, 255, 255), (100.0, 0.0, 0.0)),
+            ((0, 0, 0), (0.0, 0.0, 0.0)),
+            ((128, 128, 128), (53.585, 0.0, 0.0)),
+            ((255, 0, 0), (53.241, 80.092, 67.203)),
+            ((0, 255, 0), (87.735, -86.183, 83.179)),
+            ((0, 0, 255), (32.297, 79.188, -107.860)),
+        ],
+    )
+    def test_lab_conversion_matches_known_reference_values(self, rgb, expected_lab):
+        img = torch.tensor(rgb, dtype=torch.float32).view(3, 1, 1) / 255.0
+        lab = transforms._rgb_to_lab(img).view(3)
+        assert torch.allclose(lab, torch.tensor(expected_lab), atol=0.5), (
+            f"rgb={rgb}: got {lab.tolist()}, expected {expected_lab}"
+        )
+
+    def test_rgb_to_lab_views_normalization_matches_raw_lab_conversion(self, sample):
+        """Check the scaling inverts to the raw conversion, not just its rough range.
+
+        ``RGBToLabViews``' L/50-1 and ab/110 scaling must invert to the raw
+        ``_rgb_to_lab`` output, not just land in some ``[-1, 1]``-ish range.
+        """
+        pipeline = transforms.Compose(
+            transforms.RGB(),
+            transforms.ToImage(),
+        )
+        rgb_tensor = pipeline(sample.copy())["image"]
+        raw_lab = transforms._rgb_to_lab(rgb_tensor)
+
+        l_view, ab_view = transforms.RGBToLabViews()({"image": rgb_tensor, "label": 1})[
+            "views"
+        ]
+        assert torch.allclose(l_view["image"], raw_lab[0:1] / 50.0 - 1.0)
+        assert torch.allclose(ab_view["image"], raw_lab[1:3] / 110.0)

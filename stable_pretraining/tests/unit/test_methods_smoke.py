@@ -172,6 +172,11 @@ def test_pmsn_forward_backward():
     _assert_loss_and_backward(model, output)
 
 
+# CMC smoke tests moved to test_cmc.py (TestCMCMethodClass): CMC uses a
+# (batch, stage) forward signature, not (view1, view2) like the methods
+# above, so it doesn't fit this file's two-view/eval-mode helpers.
+
+
 def test_swav_forward_backward_two_view():
     """SwAV's compatibility 2-view forward (no multi-crop)."""
     model = M.SwAV(
