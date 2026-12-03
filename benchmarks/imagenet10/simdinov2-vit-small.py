@@ -1,16 +1,23 @@
 """SimDINOv2 ViT-S/16 on ImageNet-10 (Imagenette). 200 epochs, no W&B.
 
-Defaults match the ``RESULTS.md`` sweep: 200 epochs, global batch 128, multi-crop
-2x224 + 6x96, AdamW lr 5e-4. ``BATCH_SIZE`` is per GPU, so the global batch is
-``BATCH_SIZE x n_gpus``; keep it at 128 to compare with the table.
+Follows the ``RESULTS.md`` sweep (200 epochs, multi-crop 2x224 + 6x96, AdamW)
+with a default batch of 64, the per-GPU batch the official SimDINOv2 recipe
+computes its coding rate on (``reduce_cov=False``).
 
-Memory: one step peaks at ~3.6 GiB at batch 32 and ~7.2 GiB at batch 64
-(16-mixed), so batch 128 needs a >=16 GB GPU, or 2 GPUs with ``BATCH_SIZE=64``.
-On 2 GPUs the coding rate is estimated per GPU (``reduce_cov=False``, the
-official default) while still scaled by the global batch.
+The learning rate follows the linear scaling rule from the sweep's 5e-4 at
+batch 128: ``lr = 5e-4 * global_batch / 128``, i.e. 2.5e-4 at batch 64.
+``BATCH_SIZE`` is per GPU, so the global batch is ``BATCH_SIZE x n_gpus``.
 
-Environment overrides: ``BATCH_SIZE`` (128), ``MAX_EPOCHS`` (200),
-``NUM_WORKERS`` (8).
+Memory: gradient checkpointing on the student (``GRAD_CKPT=1``, the default)
+recomputes activations in the backward pass instead of storing them. Results are
+unchanged; steps are ~20% slower. Measured peaks (16-mixed, model + optimizer,
+excluding the online probes): batch 64 uses 7.2 GiB without checkpointing, which
+runs out of memory on an 8 GB GPU once the probes are added, and 1.8 GiB with it.
+Batch 128 uses 3.1 GiB with it, which is enough to match the sweep's batch size
+on an 8 GB GPU.
+
+Environment overrides: ``BATCH_SIZE`` (64), ``MAX_EPOCHS`` (200),
+``NUM_WORKERS`` (8), ``GRAD_CKPT`` (1).
 """
 
 import os
@@ -34,6 +41,10 @@ from utils import get_data_dir
 import stable_pretraining as spt
 from stable_pretraining.data import transforms
 from stable_pretraining.methods.simdinov2 import SimDINOv2
+
+# The sweep's DINO-family learning rate, defined at this global batch size.
+BASE_LR = 5e-4
+BASE_BATCH = 128
 
 
 def make_simdinov2_data(
@@ -78,13 +89,16 @@ def make_simdinov2_data(
 
 
 def main():
-    batch_size = int(os.environ.get("BATCH_SIZE", 128))
+    batch_size = int(os.environ.get("BATCH_SIZE", 64))
     max_epochs = int(os.environ.get("MAX_EPOCHS", 200))
     num_workers = int(os.environ.get("NUM_WORKERS", 8))
+    grad_ckpt = os.environ.get("GRAD_CKPT", "1") == "1"
     n_gpus = max(torch.cuda.device_count(), 1)
+    global_batch = batch_size * n_gpus
+    lr = BASE_LR * global_batch / BASE_BATCH
     print(
         f"SimDINOv2: {max_epochs} epochs, per-GPU batch {batch_size} x {n_gpus} GPU(s)"
-        f" = global batch {batch_size * n_gpus}"
+        f" = global batch {global_batch}, lr {lr:.2e}, grad checkpointing {grad_ckpt}"
     )
 
     data = make_simdinov2_data(
@@ -102,13 +116,16 @@ def main():
         ema_decay_start=0.996,
         ema_decay_end=1.0,
     )
+    if grad_ckpt:
+        # Only the student needs it: the teacher runs under no_grad.
+        module.backbone.student.set_grad_checkpointing(True)
     attach_forward_and_optim(
         module,
         SimDINOv2,
         optim={
             "optimizer": {
                 "type": "AdamW",
-                "lr": 5e-4,
+                "lr": lr,
                 "weight_decay": 0.05,
                 "betas": (0.9, 0.95),
             },
