@@ -337,72 +337,258 @@ def _cosine_projector(in_dim: int, hidden_dim: int, bottleneck_dim: int) -> nn.M
     )
 
 
+_MASK_DEFAULTS = {
+    "mask_ratio_min_max": (0.1, 0.5),
+    "mask_sample_probability": 0.5,
+    "max_num_patches": None,
+    "min_num_patches": 4,
+    "min_aspect": 0.3,
+    "max_aspect": None,
+}
+
+
+def _mask_settings(module: nn.Module) -> dict:
+    """Read the masking settings off ``module``, falling back to official defaults.
+
+    Args:
+        module: Object that may carry any of the attributes in ``_MASK_DEFAULTS``.
+
+    Returns:
+        dict: Keyword arguments for :func:`_simdinov2_patch_masks`.
+    """
+    return {key: getattr(module, key, value) for key, value in _MASK_DEFAULTS.items()}
+
+
+def _has_cls_token(vit: nn.Module) -> bool:
+    """Return whether a timm ViT prepends a CLS token to its patch tokens."""
+    return getattr(vit, "cls_token", None) is not None
+
+
+def _patch_grid(vit: nn.Module, images: torch.Tensor) -> Tuple[int, int]:
+    """Return the ``(height, width)`` patch grid ``vit`` produces for ``images``."""
+    patch_h, patch_w = vit.patch_embed.patch_size
+    return images.shape[-2] // patch_h, images.shape[-1] // patch_w
+
+
+def _encode(
+    vit: nn.Module,
+    images: torch.Tensor,
+    mask_token: Optional[torch.Tensor] = None,
+    mask: Optional[torch.Tensor] = None,
+) -> torch.Tensor:
+    """Run a timm ViT, swapping hidden patch embeddings for ``mask_token``.
+
+    ``vit(images)`` cannot be used: the mask token has to replace patch
+    embeddings after ``patch_embed`` but before positional embeddings are added,
+    so the forward pass is unrolled here.
+
+    Args:
+        vit: timm ``VisionTransformer`` (the student or the teacher copy).
+        images: Images ``[B, 3, H, W]``.
+        mask_token: Learned embedding ``[1, 1, D]`` for hidden patches. Required
+            when ``mask`` is given.
+        mask: Optional bool tensor ``[B, n_patches]``, ``True`` where hidden.
+
+    Returns:
+        torch.Tensor: Normalized tokens ``[B, T, D]``.
+    """
+    x = vit.patch_embed(images)
+    if mask is not None:
+        # ``dynamic_img_size=True`` makes patch_embed return [B, H', W', D] and
+        # ``_pos_embed`` requires that layout back, so flatten only to mask.
+        shape = x.shape
+        x = x.reshape(shape[0], -1, shape[-1])
+        # ``.to(x.dtype)`` keeps the substitution in the autocast dtype.
+        x = torch.where(mask.unsqueeze(-1), mask_token.to(x.dtype), x)
+        x = x.reshape(shape)
+    x = vit._pos_embed(x)
+    if hasattr(vit, "patch_drop"):
+        x = vit.patch_drop(x)
+    if hasattr(vit, "norm_pre"):
+        x = vit.norm_pre(x)
+    x = vit.blocks(x)
+    return vit.norm(x)
+
+
+def _teacher_embedding(
+    backbone: TeacherStudentWrapper, images: torch.Tensor, has_cls: bool
+) -> torch.Tensor:
+    """Return the detached teacher backbone CLS embedding ``[B, D]`` for probes."""
+    feats = backbone.forward_teacher(images)
+    cls, _ = _split_cls_patches(feats, has_cls)
+    return cls.detach()
+
+
+def _simdinov2_step(
+    module: nn.Module,
+    global_views: Sequence[torch.Tensor],
+    local_views: Sequence[torch.Tensor],
+    loss_fn: nn.Module,
+    has_cls: bool,
+    grid_size: Optional[Tuple[int, int]] = None,
+) -> SimDINOv2Output:
+    """Run one SimDINOv2 training step.
+
+    Shared by :class:`SimDINOv2` and :func:`stable_pretraining.forward.simdinov2`
+    so the two entry points cannot drift apart.
+
+    Args:
+        module: Object carrying ``backbone``, ``cls_head`` and ``patch_head``
+            (each a :class:`~stable_pretraining.backbone.TeacherStudentWrapper`
+            around a timm ViT or a projection head) and ``mask_token``, plus
+            optional masking settings (see ``_MASK_DEFAULTS``).
+        global_views: Global crops, each ``[B, 3, H, W]``. The teacher sees them
+            unmasked, the student sees them masked.
+        local_views: Local crops, each ``[B, 3, h, w]``, seen unmasked by the
+            student only. May be empty.
+        loss_fn: A :class:`~stable_pretraining.losses.SimDINOv2Loss`.
+        has_cls: Whether backbone tokens start with a CLS token.
+        grid_size: Patch grid of the global crops. Inferred from the student's
+            ``patch_embed`` when ``None``.
+
+    Returns:
+        SimDINOv2Output: The loss, detached diagnostics, and the teacher backbone
+        CLS embedding ``[n_global * B, D]``.
+    """
+    global_views = list(global_views)
+    local_views = list(local_views)
+    n_global = len(global_views)
+    n_local = len(local_views)
+    batch_size = global_views[0].shape[0]
+    global_imgs = torch.cat(global_views, dim=0)
+    student = module.backbone.student
+    teacher = module.backbone.teacher
+
+    if grid_size is None:
+        grid_size = _patch_grid(student, global_imgs)
+    mask = _simdinov2_patch_masks(
+        n_rows=n_global * batch_size,
+        n_patches=grid_size[0] * grid_size[1],
+        grid_size=grid_size,
+        **_mask_settings(module),
+    ).to(global_imgs.device)
+    # Row-major over (rows, patches), the same order ``flatten(0, 1)`` uses.
+    mask_flat = mask.flatten()
+
+    with torch.no_grad():
+        t_feats = _encode(teacher, global_imgs)
+        t_cls, t_patches = _split_cls_patches(t_feats, has_cls)
+        t_cls_feats = module.cls_head.forward_teacher(t_cls)
+        t_cls_feats = t_cls_feats.view(n_global, batch_size, -1)
+        # The head acts per token, so gathering first is exact and skips the
+        # unmasked patches the loss never reads.
+        t_patch_feats = module.patch_head.forward_teacher(
+            t_patches.flatten(0, 1)[mask_flat]
+        )
+
+    s_feats = _encode(student, global_imgs, module.mask_token, mask)
+    s_cls, s_patches = _split_cls_patches(s_feats, has_cls)
+    s_cls_feats = module.cls_head.forward_student(s_cls)
+    s_cls_feats = s_cls_feats.view(n_global, batch_size, -1)
+    s_patch_feats = module.patch_head.forward_student(
+        s_patches.flatten(0, 1)[mask_flat]
+    )
+
+    if n_local > 0:
+        local_imgs = torch.cat(local_views, dim=0)
+        s_cls_l, _ = _split_cls_patches(_encode(student, local_imgs), has_cls)
+        s_cls_feats_l = module.cls_head.forward_student(s_cls_l)
+        s_cls_feats_l = s_cls_feats_l.view(n_local, batch_size, -1)
+        # Globals first, in teacher order: the loss reads student[:n_global] as
+        # the global views for the coding rate and the no_diag exclusion (paper
+        # footnote 3; upstream ``ssl_meta_arch_sim.py``).
+        s_cls_feats = torch.cat([s_cls_feats, s_cls_feats_l], dim=0)
+
+    loss, metrics = loss_fn(
+        student_cls_feats=s_cls_feats,
+        teacher_cls_feats=t_cls_feats,
+        student_patch_feats=s_patch_feats,
+        teacher_patch_feats=t_patch_feats,
+        patch_mask=mask,
+    )
+
+    return SimDINOv2Output(
+        loss=loss,
+        loss_cls=metrics["loss_cls"],
+        loss_patch=metrics.get("loss_patch"),
+        comp_loss=metrics["comp_loss"],
+        expa_loss=metrics["expa_loss"],
+        global_comp_loss=metrics["global_comp_loss"],
+        # Teacher backbone CLS, matching DINO/DINOv2/iBOT: ``[n_global * B,
+        # embed_dim]`` with no projection head and no per-sample slicing.
+        embedding=t_cls.detach(),
+    )
+
+
 class SimDINOv2(Module):
-    """SimDINOv2: cosine self-distillation with a coding-rate and masked patches.
+    """SimDINOv2: cosine self-distillation with a coding rate and masked patches.
 
     SimDINOv2 removes DINOv2's prototype heads, softmax, centering, and
     Sinkhorn-Knopp normalization. What replaces them:
 
     - **Compression**: mean cosine similarity between every student CLS view and
       every teacher CLS view, excluding same-index pairs.
-    - **Expansion**: Gaussian coding rate of the student CLS features, from the
-      eigenvalues of their uncentered Gram matrix. This is what keeps the
+    - **Expansion**: Gaussian coding rate of the student's global-view CLS
+      features, from their uncentered Gram matrix. This is what keeps the
       features from collapsing.
     - **Masked patches**: cosine similarity between student and teacher patch
-      features at the positions the student had hidden behind
-      :data:`mask_token`.
+      features at the positions the student had hidden behind ``mask_token``.
 
     The teacher is an EMA copy of the student that only sees unmasked global
     crops. The student sees the global crops with a mask applied, plus every
-    local crop unmasked.
-
-    Masked positions are drawn per ``(view, sample)`` row by
+    local crop unmasked. Masked positions are drawn per ``(view, sample)`` row by
     :func:`_simdinov2_patch_masks`, whose ``True`` means masked.
 
-    :param encoder_name: timm ViT name (default ``"vit_small_patch16_224"``) or a
-        pre-built ``nn.Module``. Multi-crop requires the backbone to accept
-        variable input sizes; pass ``encoder_kwargs={"dynamic_img_size": True}``
-        for timm ViTs.
-    :param projector_hidden_dim: Hidden width of the 3-layer MLP (default 2048).
-    :param projector_bottleneck_dim: Output width before the final norm
-        (default 256).
-    :param cls_loss_weight: Weight on the CLS term (default 1.0).
-    :param patch_loss_weight: Weight on the masked-patch term (default 1.0).
-    :param mask_ratio_min_max: ``(min, max)`` masked-patch ratio band (default
-        ``(0.1, 0.5)``, the official value).
-    :param mask_sample_probability: Fraction of ``(view, sample)`` rows that
-        receive a mask at all (default 0.5, the official value). Because the loss
-        normalizes by row count, this also acts as a scale factor on the patch
-        term.
-    :param max_num_patches: Cap on one block's area; defaults to ``N // 2``.
-    :param min_num_patches: Lower bound on a block's area (default 4).
-    :param min_aspect: Minimum block aspect ratio (default 0.3).
-    :param max_aspect: Maximum block aspect ratio; defaults to ``1 / min_aspect``.
-    :param loss: Optional :class:`~stable_pretraining.losses.SimDINOv2Loss`;
-        defaults to the paper's settings.
-    :param grid_size: Patch grid as ``(height, width)``. Inferred from a dummy
-        ``patch_embed`` forward when ``None``.
-    :param image_size: Input size used for the grid inference (default 224).
-    :param ema_decay_start: Initial backbone/head EMA (default 0.996).
-    :param ema_decay_end: Final EMA (default 0.9995).
-    :param encoder_kwargs: Extra kwargs forwarded to ``timm.create_model``.
-    :param pretrained: Load pretrained timm weights.
+    For the composable ``(batch, stage)`` form used with :class:`spt.Module
+    <stable_pretraining.Module>`, see :func:`stable_pretraining.forward.simdinov2`.
+
+    Args:
+        encoder_name: timm ViT name or a pre-built ``nn.Module``. Multi-crop
+            requires a backbone that accepts variable input sizes; timm models
+            built by name get ``dynamic_img_size=True``. Default is
+            ``"vit_small_patch16_224"``.
+        projector_hidden_dim: Hidden width of the 3-layer MLP heads. Default is
+            2048.
+        projector_bottleneck_dim: Output width of the heads before the final
+            L2 norm. Default is 256.
+        cls_loss_weight: Weight on the CLS term. Default is 1.0.
+        patch_loss_weight: Weight on the masked-patch term. Default is 1.0.
+        mask_ratio_min_max: ``(min, max)`` masked-patch ratio band. Default is
+            ``(0.1, 0.5)``, the official value.
+        mask_sample_probability: Fraction of ``(view, sample)`` rows that
+            receive a mask at all. Because the loss normalizes by row count, this
+            also scales the patch term. Default is 0.5, the official value.
+        max_num_patches: Cap on one block's area. Defaults to ``n_patches // 2``.
+        min_num_patches: Lower bound on a block's area. Default is 4.
+        min_aspect: Minimum block aspect ratio. Default is 0.3.
+        max_aspect: Maximum block aspect ratio. Defaults to ``1 / min_aspect``.
+        loss: Optional :class:`~stable_pretraining.losses.SimDINOv2Loss`.
+            Defaults to the official settings.
+        grid_size: Patch grid of the global crops as ``(height, width)``.
+            Inferred from a dummy ``patch_embed`` forward when ``None``.
+        image_size: Global-crop size used for the grid inference. Default is 224.
+        ema_decay_start: Initial EMA coefficient for the backbone and heads.
+            Default is 0.996.
+        ema_decay_end: Final EMA coefficient. Default is 0.9995.
+        encoder_kwargs: Extra kwargs forwarded to ``timm.create_model``.
+        pretrained: Load pretrained timm weights. Default is ``False``.
 
     Note:
-        EMA updates need :class:`~stable_pretraining.callbacks.TeacherStudentCallback`
-        registered on the trainer, as with every other teacher/student method.
+        EMA updates need
+        :class:`~stable_pretraining.callbacks.TeacherStudentCallback` registered
+        on the trainer, as with every other teacher/student method.
 
-    Example::
+    Example:
+        ::
 
-        model = SimDINOv2(
-            "vit_small_patch16_224", encoder_kwargs={"dynamic_img_size": True}
-        )
-
-        out = model(
-            global_views=[torch.randn(8, 3, 224, 224) for _ in range(2)],
-            local_views=[torch.randn(8, 3, 96, 96) for _ in range(6)],
-        )
-        out.loss.backward()
+            model = SimDINOv2(
+                "vit_small_patch16_224", encoder_kwargs={"dynamic_img_size": True}
+            )
+            out = model(
+                global_views=[torch.randn(8, 3, 224, 224) for _ in range(2)],
+                local_views=[torch.randn(8, 3, 96, 96) for _ in range(6)],
+            )
+            out.loss.backward()
     """
 
     def __init__(
@@ -444,11 +630,7 @@ class SimDINOv2(Module):
 
         with torch.no_grad():
             seq = base.forward_features(torch.zeros(1, 3, image_size, image_size))
-        self._has_cls = (
-            hasattr(base, "cls_token")
-            and base.cls_token is not None
-            and seq.shape[1] > 1
-        )
+        self._has_cls = _has_cls_token(base) and seq.shape[1] > 1
         self.embed_dim = seq.shape[-1]
 
         self.backbone = TeacherStudentWrapper(
@@ -491,8 +673,8 @@ class SimDINOv2(Module):
         self.min_aspect = min_aspect
         self.max_aspect = max_aspect
 
-        # One grid for the whole run: the backbone resizes positions by input
-        # resolution, so the local crops would otherwise need their own masks.
+        # One grid for the whole run: masks are drawn for the global crops only,
+        # and they all share one resolution.
         self.grid_size = grid_size or self._infer_grid(base, image_size)
         self.n_patches = self.grid_size[0] * self.grid_size[1]
 
@@ -501,11 +683,14 @@ class SimDINOv2(Module):
         """Read the patch grid off a dummy ``patch_embed`` forward.
 
         Args:
-            base: The timm backbone, built with ``dynamic_img_size=True``.
+            base: The timm backbone.
             image_size: Spatial size to probe at.
 
         Returns:
             Tuple of ``(grid_height, grid_width)``.
+
+        Raises:
+            ValueError: If a flat patch sequence is not a square grid.
         """
         with torch.no_grad():
             pe = base.patch_embed(torch.zeros(1, 3, image_size, image_size))
@@ -522,143 +707,43 @@ class SimDINOv2(Module):
             )
         return side, side
 
-    def _encode(self, vit, images, mask=None) -> torch.Tensor:
-        x = vit.patch_embed(images)
-        # With ``dynamic_img_size=True`` patch_embed returns 4D [B, H', W', D]
-        # and ``_pos_embed`` *requires* 4D. For the mask substitution we
-        # reshape to 3D, apply the mask, then reshape back.
-        is_4d = x.ndim == 4
-        if mask is not None:
-            if is_4d:
-                B_, H_, W_, D_ = x.shape
-                x = x.reshape(B_, H_ * W_, D_)
-            # ``True`` (masked) positions get the mask token; ``.to(x.dtype)``
-            # keeps the substitution in the autocast dtype.
-            x = torch.where(mask.unsqueeze(-1), self.mask_token.to(x.dtype), x)
-            if is_4d:
-                x = x.reshape(B_, H_, W_, D_)
-        x = vit._pos_embed(x)
-        if hasattr(vit, "patch_drop"):
-            x = vit.patch_drop(x)
-        if hasattr(vit, "norm_pre"):
-            x = vit.norm_pre(x)
-        x = vit.blocks(x)
-        return vit.norm(x)
-
-    def _global_mask(self, n_rows: int, device) -> torch.Tensor:
-        """Draw the SimDINOv2 mask for the global crops.
-
-        Args:
-            n_rows: Number of ``(view, sample)`` rows, i.e.
-                ``n_global_views * batch_size``.
-            device: Device the mask must live on.
-
-        Returns:
-            torch.Tensor: ``[n_rows, n_patches]`` bool tensor, ``True`` where masked.
-        """
-        masks = _simdinov2_patch_masks(
-            n_rows=n_rows,
-            n_patches=self.n_patches,
-            grid_size=self.grid_size,
-            mask_ratio_min_max=self.mask_ratio_min_max,
-            mask_sample_probability=self.mask_sample_probability,
-            max_num_patches=self.max_num_patches,
-            min_num_patches=self.min_num_patches,
-            min_aspect=self.min_aspect,
-            max_aspect=self.max_aspect,
-        )
-        return masks.to(device)
-
     def forward(
         self,
         global_views: Optional[Sequence[torch.Tensor]] = None,
         local_views: Optional[Sequence[torch.Tensor]] = None,
         images: Optional[torch.Tensor] = None,
     ) -> SimDINOv2Output:
-        """Run one SimDINOv2 step.
+        """Run one SimDINOv2 step, or embed images for evaluation.
 
         Args:
-            global_views: Sequence of ``[B, 3, H, W]`` global crops. The teacher
-                sees these unmasked and the student sees them masked.
-            local_views: Sequence of ``[B, 3, h, w]`` local crops. The student
-                sees these unmasked, and they lead the student view ordering that
-                the loss relies on.
+            global_views: Global crops, each ``[B, 3, H, W]``. The teacher sees
+                them unmasked and the student sees them masked.
+            local_views: Local crops, each ``[B, 3, h, w]``, seen unmasked by the
+                student only.
             images: Evaluation-only batch ``[B, 3, H, W]``. Returns the teacher
                 embedding with a zero loss.
 
         Returns:
-            SimDINOv2Output: Loss and detached diagnostics.
+            SimDINOv2Output: The loss and detached diagnostics.
 
         Raises:
             ValueError: If neither ``global_views`` nor ``images`` is given.
         """
         if images is not None:
-            with torch.no_grad():
-                feats = self.backbone.forward_teacher(images)
-                cls, _ = _split_cls_patches(feats, self._has_cls)
+            embedding = _teacher_embedding(self.backbone, images, self._has_cls)
             return SimDINOv2Output(
-                loss=torch.zeros((), device=cls.device, dtype=cls.dtype),
-                embedding=cls.detach(),
+                loss=torch.zeros((), device=embedding.device, dtype=embedding.dtype),
+                embedding=embedding,
             )
 
         if not global_views:
             raise ValueError("SimDINOv2.forward needs global_views or images")
 
-        global_views = list(global_views)
-        local_views = list(local_views or [])
-        n_global = len(global_views)
-        n_local = len(local_views)
-        global_imgs = torch.cat(global_views, dim=0)
-        B = global_views[0].shape[0]
-        n_rows = n_global * B
-
-        mask = self._global_mask(n_rows, global_imgs.device)
-
-        with torch.no_grad():
-            t_feats = self._encode(self.backbone.teacher, global_imgs, mask=None)
-            t_cls, t_patches = _split_cls_patches(t_feats, self._has_cls)
-            t_cls_feats = self.cls_head.forward_teacher(t_cls).view(n_global, B, -1)
-            t_patch_feats = self.patch_head.forward_teacher(t_patches.flatten(0, 1))
-
-        s_feats_g = self._encode(self.backbone.student, global_imgs, mask=mask)
-        s_cls_g, s_patches_g = _split_cls_patches(s_feats_g, self._has_cls)
-        s_cls_feats_g = self.cls_head.forward_student(s_cls_g).view(n_global, B, -1)
-        s_patch_feats = self.patch_head.forward_student(s_patches_g.flatten(0, 1))
-
-        if n_local > 0:
-            local_imgs = torch.cat(local_views, dim=0)
-            s_feats_l = self._encode(self.backbone.student, local_imgs, mask=None)
-            s_cls_l, _ = _split_cls_patches(s_feats_l, self._has_cls)
-            s_cls_feats_l = self.cls_head.forward_student(s_cls_l).view(n_local, B, -1)
-            # Locals first: ``SimDINOv2Loss`` reads ``student[:2]`` for the
-            # expansion term and the no_diag exclusion, and upstream feeds it
-            # local crops there.
-            s_cls_feats = torch.cat([s_cls_feats_l, s_cls_feats_g], dim=0)
-        else:
-            s_cls_feats = s_cls_feats_g
-
-        # ``flatten(0, 1)`` already lays patches out row-major over
-        # ``(rows, patches)``, which is the order ``mask.flatten()`` indexes in.
-        mask_flat = mask.flatten()
-        student_masked = s_patch_feats[mask_flat]
-        teacher_masked = t_patch_feats[mask_flat]
-
-        loss, metrics = self.loss_fn(
-            student_cls_feats=s_cls_feats,
-            teacher_cls_feats=t_cls_feats,
-            student_patch_feats=student_masked,
-            teacher_patch_feats=teacher_masked,
-            patch_mask=mask,
-        )
-
-        return SimDINOv2Output(
-            loss=loss,
-            loss_cls=metrics["loss_cls"],
-            loss_patch=metrics.get("loss_patch"),
-            comp_loss=metrics["comp_loss"],
-            expa_loss=metrics["expa_loss"],
-            global_comp_loss=metrics["global_comp_loss"],
-            # Teacher backbone CLS, matching DINO/DINOv2/iBOT: ``[n_global * B,
-            # embed_dim]`` with no prototype layer and no per-sample slicing.
-            embedding=t_cls.detach(),
+        return _simdinov2_step(
+            self,
+            global_views,
+            local_views or [],
+            loss_fn=self.loss_fn,
+            has_cls=self._has_cls,
+            grid_size=self.grid_size,
         )

@@ -17,7 +17,7 @@ Because the loss operates on cosine similarities, ``d_l2(a, b) = 2 - 2 cos(a, b)
 coefficient to configure.
 
 Reference:
-    Zhang et al. "Simplifying DINO via Coding Rate Regularization."
+    Wu et al. "Simplifying DINO via Coding Rate Regularization."
     arXiv:2502.10385. https://github.com/RobinWu218/SimDINO
 
 Note:
@@ -27,9 +27,15 @@ Note:
     disagrees with the paper:
 
     - the coding-rate denominator is linear in ``1/eps`` (not ``1/eps^2``);
-    - the balancing factor is ``gamma = (p + N * m) / (p * N * m)``;
-    - student views are ordered **locals first**, so ``student[:2]`` (used by both
-      ``no_diag`` and ``expa_type=1``) refers to local crops, matching upstream.
+    - the balancing factor is ``gamma = (p + N * m) / (p * N * m)``.
+
+    Student views must be ordered **global crops first**, in the same order as
+    the teacher views, then the local crops. ``student[:n_teacher]`` is
+    therefore the student's global views: the coding rate is computed on them
+    (paper footnote 3, Algorithm 2) and ``no_diag`` excludes each global view
+    paired with its own teacher counterpart. This matches upstream
+    ``ssl_meta_arch_sim.py``, which passes
+    ``student_global.chunk(2) + student_local.chunk(n_local)`` to the loss.
 """
 
 from typing import Optional, Tuple
@@ -48,12 +54,10 @@ class SimDINOv2Loss(torch.nn.Module):
             feature collapse harder. Default is 0.05 (official SimDINOv2 value).
         coeff (float): Weight on the compression (cosine similarity) term.
             Default is 1.0.
-        expa_type (int): How the expansion features are built. ``0`` uses
-            ``student[:2]`` alone, ``1`` averages those with the teacher
-            features. Default is 1 (official SimDINOv2 value), which smooths
-            early-training spikes in the coding rate. Note that
-            ``student[:2]`` are *local* crops under upstream's locals-first
-            ordering, so neither branch uses global crops here.
+        expa_type (int): How the expansion features are built. ``0`` uses the
+            student global views ``student[:n_teacher]`` alone, ``1`` averages
+            them with the teacher features. Default is 1 (official SimDINOv2
+            value), which smooths early-training spikes in the coding rate.
         reduce_cov (bool): Sum the covariance matrices across distributed ranks.
             The official implementation defaults this to ``False`` because
             per-GPU batches of 64 samples are already large enough. Default is
@@ -64,7 +68,8 @@ class SimDINOv2Loss(torch.nn.Module):
             1.0.
 
     Shape:
-        - ``student_cls_feats``: ``[n_student, B, D]``, locals ordered first
+        - ``student_cls_feats``: ``[n_student, B, D]``, global crops first (in
+          teacher order), then local crops
         - ``teacher_cls_feats``: ``[n_teacher, B, D]``
         - ``student_patch_feats`` / ``teacher_patch_feats``: ``[n_masked, D]``,
           flattened masked positions only
@@ -119,8 +124,9 @@ class SimDINOv2Loss(torch.nn.Module):
         Computes ``0.5 * mean_v logdet(I + (p / (m * N * eps)) * C_v) * gamma``
         where ``C_v`` is the uncentered covariance (second moment) matrix of view
         ``v``, ``p`` the feature dimension, ``m`` the batch size, ``N`` the world
-        size and ``gamma = (p + N * m) / (p * N * m)``. Minimizing it spreads
-        features apart; the logdet is evaluated in float32 for stability.
+        size and ``gamma = (p + N * m) / (p * N * m)``. This is a rate to be
+        *maximized*: :meth:`forward` subtracts it from the loss, so training
+        pushes features apart. The logdet is evaluated in float32 for stability.
 
         Args:
             feats: Feature tensor ``[n_views, m, p]``.
@@ -150,9 +156,9 @@ class SimDINOv2Loss(torch.nn.Module):
         """Mean cosine similarity over student/teacher view pairs.
 
         Same-index pairs (teacher view ``t`` vs student view ``t``) are excluded
-        when ``no_diag`` is set, following the official implementation. Note that
-        with the upstream locals-first ordering those excluded pairs involve the
-        first two *local* student crops.
+        when ``no_diag`` is set, following the official implementation. With
+        student views ordered globals first, these are the pairs where a global
+        view would be compared with its own teacher counterpart.
 
         Upstream scores a raw dot product, which equals this cosine because the
         head L2-normalizes its output. Normalizing here costs nothing and keeps the
@@ -199,11 +205,10 @@ class SimDINOv2Loss(torch.nn.Module):
         wrong.
 
         Args:
-            student_feats: Student features at every patch position, row-major
-                flattened over ``(rows, patches)`` as
-                ``[n_rows * n_patches, D]``. This is what gathering out of a
-                ``flatten(0, 1)``-ed token tensor yields, which is how masked
-                patches reach the loss.
+            student_feats: Student features at the masked positions only,
+                ``[n_masked, D]`` with ``n_masked = patch_mask.sum()``, in the
+                row-major order that ``tokens.flatten(0, 1)[patch_mask.flatten()]``
+                yields.
             teacher_feats: Teacher features, same shape as ``student_feats``.
             patch_mask: Boolean mask ``[n_rows, n_patches]``, 1/True where masked.
             masks_weight: Optional precomputed per-masked-patch weight, usually
@@ -237,8 +242,8 @@ class SimDINOv2Loss(torch.nn.Module):
         """Compute the SimDINOv2 loss.
 
         Args:
-            student_cls_feats: Student CLS features ``[n_student, B, D]`` with
-                locals ordered first (see the module docstring).
+            student_cls_feats: Student CLS features ``[n_student, B, D]``,
+                global crops first in teacher order (see the module docstring).
             teacher_cls_feats: Teacher CLS features ``[n_teacher, B, D]``.
             student_patch_feats: Student features at masked positions
                 ``[n_masked, D]``, or ``None`` to skip the patch term.
