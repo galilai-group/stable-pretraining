@@ -8,36 +8,17 @@ Reference:
     Weak Augmentation," NeurIPS 2021.
 """
 
-from dataclasses import dataclass
-from typing import Union
+from typing import Any, Union
 
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-from transformers.utils import ModelOutput
 
 from stable_pretraining import Module
 from stable_pretraining.backbone.ressl import ReSSLTeacherStudentWrapper
 from stable_pretraining.callbacks.queues import UnsortedQueue
+from stable_pretraining.forward import ressl
 from stable_pretraining.losses import ReSSLLoss
-from stable_pretraining.utils import gather_teacher_keys
-
-
-@dataclass
-class ReSSLOutput(ModelOutput):
-    """Output of the ReSSL forward pass.
-
-    Attributes:
-        loss: Scalar relational loss during training, or None during
-            evaluation.
-        student_embedding: Student backbone features of shape (N, D).
-        teacher_embedding: Teacher backbone features of shape (N, D),
-            or None during evaluation.
-    """
-
-    loss: torch.Tensor = None
-    student_embedding: torch.Tensor = None
-    teacher_embedding: torch.Tensor = None
 
 
 class ReSSL(Module):
@@ -133,75 +114,19 @@ class ReSSL(Module):
             temperature_teacher=temperature_teacher,
         )
 
-    def forward(
-        self,
-        weak_augmentation: torch.Tensor,
-        contrastive_augmentation: torch.Tensor,
-    ) -> ReSSLOutput:
-        """Compute ReSSL relational cross-entropy.
+    @property
+    def projector(self) -> ReSSLTeacherStudentWrapper:
+        """Expose the projection head to the shared forward function."""
+        return self.projection_head
 
-        The teacher encodes weakly augmented images and the student encodes
-        strongly augmented images. Their normalized projections are
-        compared against the current memory queue.
-
-        During training, teacher projections are gathered across
-        distributed processes and appended after loss computation.
+    def forward(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tensor]:
+        """Return student embeddings and the ReSSL loss during training.
 
         Args:
-            weak_augmentation: Teacher images of shape (N, C, H, W).
-            contrastive_augmentation: Student images of shape (N, C, H, W).
+            batch: A single image batch or two views ordered weak then strong.
+            stage: Stage name supplied by the training loop.
 
         Returns:
-            ReSSLOutput containing the loss and backbone embeddings.
-            During evaluation, only student embeddings are returned.
-
-        Notes:
-            Teacher features are computed without gradients. The memory
-            queue is updated only during training, and EMA teacher
-            parameter updates are handled externally.
+            A dictionary with embeddings and, during two-view training, loss.
         """
-        if not self.training:
-            with torch.no_grad():
-                student_h = self.backbone.forward_student(contrastive_augmentation)
-            return ReSSLOutput(
-                loss=None,
-                student_embedding=student_h,
-                teacher_embedding=None,
-            )
-
-        student_h = self.backbone.forward_student(contrastive_augmentation)
-
-        with torch.no_grad():
-            shuffle = torch.randperm(
-                weak_augmentation.shape[0],
-                device=weak_augmentation.device,
-            )
-            unshuffle = torch.argsort(shuffle)
-
-            teacher_h = self.backbone.forward_teacher(weak_augmentation[shuffle])
-            teacher_z = self.projection_head.forward_teacher(teacher_h)
-
-            teacher_h = teacher_h[unshuffle]
-            teacher_z = F.normalize(teacher_z, dim=-1)[unshuffle]
-
-        student_z = self.projection_head.forward_student(student_h)
-        student_z = F.normalize(student_z, dim=-1)
-
-        # Clone to protect autograd from the subsequent in-place queue update.
-        queue_snapshot = self.queue.get().detach().clone()
-
-        loss = self.ressl_loss(
-            student_z,
-            teacher_z,
-            queue_snapshot,
-        )
-
-        with torch.no_grad():
-            keys = gather_teacher_keys(teacher_z.detach())
-            self.queue.append(keys)
-
-        return ReSSLOutput(
-            loss=loss,
-            student_embedding=student_h,
-            teacher_embedding=teacher_h,
-        )
+        return ressl(self, batch, stage)

@@ -11,7 +11,7 @@ import stable_pretraining as spt
 from stable_pretraining import forward
 from stable_pretraining.backbone.ressl import ReSSLTeacherStudentWrapper
 from stable_pretraining.callbacks.queues import UnsortedQueue
-from stable_pretraining.methods.ressl import gather_teacher_keys
+from stable_pretraining.utils import all_gather
 from stable_pretraining.tests.distributed import _dist_harness as H
 import subprocess
 import sys
@@ -96,7 +96,7 @@ def _worker_gather_queue(rank, world_size):
 
     for step in range(5):
         local = torch.full((2, 4), float(10 * step + rank))
-        gathered = gather_teacher_keys(local)
+        gathered = torch.cat(all_gather(local), dim=0)
         expected_keys = torch.cat(
             [torch.full((2, 4), float(10 * step + r)) for r in range(world_size)]
         )
@@ -112,7 +112,7 @@ def _worker_gather_queue(rank, world_size):
 
     # An entire global batch larger than capacity must retain only its tail.
     oversized = torch.full((8, 4), float(rank))
-    gathered = gather_teacher_keys(oversized)
+    gathered = torch.cat(all_gather(oversized), dim=0)
     queue.append(gathered)
     torch.testing.assert_close(queue.out, gathered[-queue.max_length :])
     assert int(queue.pointer) == 0

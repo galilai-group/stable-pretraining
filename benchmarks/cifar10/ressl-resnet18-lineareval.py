@@ -13,6 +13,7 @@ Examples:
 
 import argparse
 import csv
+import lightning as pl
 import os
 from pathlib import Path
 
@@ -58,16 +59,18 @@ def parse_args():
     parser.add_argument(
         "--schedule",
         choices=("cosine", "step"),
-        default=os.environ.get("SCHEDULE", "cosine"),
+        default=os.environ.get("SCHEDULE", "step"),
     )
     parser.add_argument(
         "--num-workers", type=int, default=int(os.environ.get("NUM_WORKERS", "4"))
     )
+    parser.add_argument("--seed", type=int, default=42)
     return parser.parse_args()
 
 
 def main():
     args = parse_args()
+    pl.seed_everything(args.seed, workers=True)
     args.checkpoint = args.checkpoint.expanduser().resolve()
     if args.lr is None:
         args.lr = 0.2 if args.schedule == "cosine" else 30.0

@@ -42,7 +42,7 @@ from typing import Any
 import torch
 
 from .callbacks.queue import find_or_create_queue_callback, OnlineQueue
-from stable_pretraining.utils import gather_teacher_keys
+from stable_pretraining.utils import all_gather
 
 
 def _get_views_list(batch: dict):
@@ -634,7 +634,7 @@ def ressl(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tensor]:
     )
 
     with torch.no_grad():
-        keys = gather_teacher_keys(teacher_projection.detach())
+        keys = torch.cat(all_gather(teacher_projection.detach()), dim=0)
         self.queue.append(keys)
 
     self.log(

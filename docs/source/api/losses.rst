@@ -10,5 +10,6 @@ stable_pretraining.losses
 
    NTXEntLoss
    NegativeCosineSimilarity
+   ReSSLLoss
    VICRegLoss
    BarlowTwinsLoss
