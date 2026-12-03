@@ -163,9 +163,9 @@ def test_compression_drops_exactly_min_n_teacher_n_student_pairs():
 def test_compression_reports_diagnostic_over_first_n_teacher_student_views():
     """The diagnostic spans the first ``n_teacher`` student views, not just the first.
 
-    Upstream slices ``sim[:, :len(teacher_feat_list)]``, so with locals-first
-    ordering this is the pair of *local* crops, and it is read before the diagonal
-    is zeroed.
+    Upstream slices ``sim[:, :len(teacher_feat_list)]``, so with globals-first
+    ordering this covers every global/global pair, including the same-view pairs,
+    because it is read before the diagonal is zeroed.
     """
     student = _unit((4, 6, 16), seed=9)
     teacher = _unit((2, 6, 16), seed=10)
@@ -387,3 +387,75 @@ def test_forward_rejects_partial_patch_inputs():
 def test_invalid_hyperparameters_are_rejected(kwargs):
     with pytest.raises(ValueError):
         SimDINOv2Loss(**kwargs)
+
+
+# --- numerical robustness -----------------------------------------------------
+
+
+def _extreme_cls(case, shape, seed):
+    generator = torch.Generator().manual_seed(seed)
+    base = torch.randn(*shape, generator=generator)
+    if case == "collapsed":
+        # Every sample and view identical: rank-1 Gram matrix.
+        return base[:1, :1].expand(shape).clone()
+    if case == "huge":
+        return base * 1e30
+    if case == "tiny":
+        return base * 1e-30
+    if case == "zeros":
+        return torch.zeros(shape)
+    if case == "one_hot":
+        # All mass on one coordinate: the Gram matrix is maximally degenerate.
+        feats = torch.zeros(shape)
+        feats[..., 0] = 1.0
+        return feats
+    raise AssertionError(case)
+
+
+@pytest.mark.parametrize("case", ["collapsed", "huge", "tiny", "zeros", "one_hot"])
+@pytest.mark.parametrize("eps", [0.05, 1e-6])
+def test_loss_and_gradients_stay_finite_on_extreme_inputs(case, eps):
+    loss_fn = SimDINOv2Loss(eps=eps)
+    student = _extreme_cls(case, (8, 16, 32), seed=30).requires_grad_()
+    teacher = _extreme_cls(case, (2, 16, 32), seed=31)
+    patch_mask = torch.zeros(32, 9).bool()
+    patch_mask[::2, :3] = True
+    n_masked = int(patch_mask.sum())
+    s_patch = _extreme_cls(case, (n_masked, 32), seed=32).requires_grad_()
+    t_patch = _extreme_cls(case, (n_masked, 32), seed=33)
+
+    loss, metrics = loss_fn(student, teacher, s_patch, t_patch, patch_mask)
+    loss.backward()
+
+    assert torch.isfinite(loss)
+    assert all(torch.isfinite(value) for value in metrics.values())
+    assert torch.isfinite(student.grad).all()
+    assert torch.isfinite(s_patch.grad).all()
+
+
+def test_masked_patch_term_is_finite_and_zero_when_nothing_is_masked():
+    loss_fn = SimDINOv2Loss()
+    patch_mask = torch.zeros(16, 9).bool()
+    s_patch = torch.empty(0, 32, requires_grad=True)
+    t_patch = torch.empty(0, 32)
+    loss, metrics = loss_fn(
+        _unit((4, 8, 32), seed=34).requires_grad_(),
+        _unit((2, 8, 32), seed=35),
+        s_patch,
+        t_patch,
+        patch_mask,
+    )
+    loss.backward()
+    assert torch.isfinite(loss)
+    assert metrics["loss_patch"] == 0
+
+
+@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16])
+def test_expansion_is_finite_for_low_precision_features(dtype):
+    """The logdet runs in float32, so half-precision features must not overflow."""
+    loss_fn = SimDINOv2Loss()
+    feats = _unit((2, 64, 256), seed=36).to(dtype)
+    value = loss_fn.expansion_loss(feats)
+    reference = loss_fn.expansion_loss(feats.float())
+    assert torch.isfinite(value)
+    torch.testing.assert_close(value.float(), reference, rtol=1e-2, atol=1e-2)
