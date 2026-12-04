@@ -1143,12 +1143,11 @@ Core contributors (in order of joining the project):
 > tuning was performed.** Several methods (e.g. MIM-family at short
 > schedules, whitening methods at small batch) are known to need
 > longer training or larger batches to reach their headline accuracy.
-> Treat the table as a sanity-check sweep over the 27 method classes,
+> Treat the table as a sanity-check sweep over the 29 method classes,
 > not a SOTA comparison.
 
-Online linear probe and 20-NN probe top-1 accuracy on Imagenette,
-single A100, no W&B. Full details, hyperparameters per method, and
-reproduction commands:
+Best online linear-probe and 20-NN top-1 accuracy on Imagenette, no W&B.
+Full details, per-method hyperparameters, and reproduction commands:
 [`benchmarks/imagenet10/RESULTS.md`](benchmarks/imagenet10/RESULTS.md).
 
 | Method | Family | KNN top-1 | Linear top-1 |
@@ -1163,6 +1162,7 @@ reproduction commands:
 | NNCLR         | contrastive + queue            | 75.6% | 80.2% |
 | VICReg        | variance / invariance / cov.   | 75.0% | 79.4% |
 | SimCLR        | NT-Xent contrastive            | 73.3% | 74.9% |
+| SimDINOv2     | self-distill (comp + expa)     | 73.6% | 74.8% |
 | VICRegL       | VICReg + local matching        | 67.2% | 72.7% |
 | CMAE          | MAE + contrastive              | 61.9% | 72.2% |
 | MoCo v2       | momentum + queue               | 70.0% | 70.8% |
