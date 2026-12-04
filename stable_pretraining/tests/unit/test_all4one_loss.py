@@ -183,3 +183,32 @@ def test_missing_view_and_mismatched_shapes():
     inputs["predictions"] = (torch.zeros(5, 3), inputs["predictions"][1])
     with pytest.raises(ValueError, match="same"):
         All4OneLoss()(**inputs)
+
+
+@pytest.mark.parametrize("name", ["temperature", "centroid_temperature"])
+@pytest.mark.parametrize("value", [0, -1, float("nan"), float("inf")])
+def test_rejects_invalid_temperatures(name, value):
+    with pytest.raises(ValueError, match=f"{name} must be finite and positive"):
+        All4OneLoss(**{name: value})
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "neighbour_weight",
+        "centroid_weight",
+        "feature_diagonal_weight",
+        "feature_off_diagonal_weight",
+    ],
+)
+@pytest.mark.parametrize("value", [-1, float("nan"), float("inf")])
+def test_rejects_invalid_weights(name, value):
+    with pytest.raises(ValueError, match=f"{name} must be finite and nonnegative"):
+        All4OneLoss(**{name: value})
+
+
+@pytest.mark.parametrize("shape", [(3,), (0, 3), (4, 1), (2, 3, 4)])
+def test_rejects_invalid_feature_dimensions(shape):
+    inputs = {name: (torch.zeros(shape), torch.zeros(shape)) for name in _inputs()}
+    with pytest.raises(ValueError, match="N >= 1 and D >= 2"):
+        All4OneLoss()(**inputs)

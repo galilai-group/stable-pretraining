@@ -236,3 +236,81 @@ def test_combined_forward_matches_explicit_cross_view_objectives():
     expected_gradients = torch.autograd.grad(expected, parameters)
     for actual, reference in zip(actual_gradients, expected_gradients):
         torch.testing.assert_close(actual, reference, rtol=1e-4, atol=1e-5)
+
+
+@pytest.mark.parametrize(
+    "options,error,message",
+    [
+        ({"backbone": 42}, TypeError, "backbone must be a module"),
+        ({"feature_dim": None}, ValueError, "Supply feature_dim"),
+        ({"projection_dim": 1}, ValueError, "projection_dim must be at least two"),
+    ],
+)
+def test_invalid_model_configuration(options, error, message):
+    with pytest.raises(error, match=message):
+        _model(**options)
+
+
+def test_timm_backbone_factory_and_dimension_inference(monkeypatch):
+    backbone = nn.Linear(6, 8)
+    backbone.num_features = 8
+    factory = Mock(return_value=backbone)
+    monkeypatch.setattr(
+        importlib.import_module("stable_pretraining.methods.all4one"),
+        "from_timm",
+        factory,
+    )
+    model = _model(
+        backbone="custom_timm_model",
+        feature_dim=None,
+        low_resolution=True,
+        pretrained=True,
+    )
+    factory.assert_called_once_with(
+        "custom_timm_model", num_classes=0, low_resolution=True, pretrained=True
+    )
+    assert model.feature_dim == 8
+    assert model.backbone.student is backbone
+
+
+def test_low_resolution_resnet_padding_and_inplanes_inference(monkeypatch):
+    backbone = nn.Module()
+    backbone.conv1 = nn.Conv2d(3, 8, 3, padding=1)
+    backbone.inplanes = 8
+    factory = Mock(return_value=backbone)
+    monkeypatch.setattr(
+        importlib.import_module("stable_pretraining.methods.all4one"),
+        "from_torchvision",
+        factory,
+    )
+    model = _model(
+        backbone="resnet18", feature_dim=None, low_resolution=True, pretrained=True
+    )
+    factory.assert_called_once_with(
+        "resnet18", low_resolution=True, weights="DEFAULT", zero_init_residual=False
+    )
+    assert model.feature_dim == 8
+    assert model.backbone.student.conv1.padding == (2, 2)
+    assert model.backbone.teacher.conv1.padding == (2, 2)
+
+
+def test_explicit_optimizer_configuration_is_preserved():
+    optim = {"optimizer": {"name": "SGD", "lr": 0.03}}
+    assert _model(optim=optim).optim == optim
+
+
+@pytest.mark.parametrize("existing_ema", [False, True])
+def test_configure_callbacks_avoids_duplicate_ema(existing_ema):
+    from stable_pretraining.callbacks import TeacherStudentCallback
+
+    model = _model()
+    callbacks = model.configure_callbacks()
+    assert len(callbacks) == 1
+    assert isinstance(callbacks[0], TeacherStudentCallback)
+    model._trainer = Mock(callbacks=callbacks if existing_ema else [])
+    configured = model.configure_callbacks()
+    if existing_ema:
+        assert configured == []
+    else:
+        assert len(configured) == 1
+        assert isinstance(configured[0], TeacherStudentCallback)

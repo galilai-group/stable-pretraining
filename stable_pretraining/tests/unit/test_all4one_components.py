@@ -165,3 +165,78 @@ def test_mlp_builders_match_reference_outputs_gradients_and_batchnorm(kind):
         torch.testing.assert_close(parameter.grad, ref_parameter.grad)
     for buffer, ref_buffer in zip(actual.buffers(), expected.buffers(), strict=True):
         torch.testing.assert_close(buffer, ref_buffer)
+
+
+@pytest.mark.parametrize("value", [0, -1, True, 1.5])
+@pytest.mark.parametrize(
+    "factory,options,name",
+    [
+        (build_all4one_projector, {"input_dim": 6}, "input_dim"),
+        (build_all4one_projector, {"input_dim": 6}, "hidden_dim"),
+        (build_all4one_projector, {"input_dim": 6}, "projection_dim"),
+        (build_all4one_predictor, {}, "projection_dim"),
+        (build_all4one_predictor, {}, "hidden_dim"),
+        (All4OneQueue, {}, "projection_dim"),
+        (All4OneQueue, {}, "queue_size"),
+        (All4OneQueue, {}, "num_neighbours"),
+        (All4OneAttention, {}, "projection_dim"),
+        (All4OneAttention, {}, "num_neighbours"),
+        (All4OneAttention, {}, "num_heads"),
+        (All4OneAttention, {}, "num_layers"),
+    ],
+)
+def test_components_reject_invalid_dimensions(factory, options, name, value):
+    with pytest.raises(ValueError, match=f"{name} must be a positive integer"):
+        factory(**(options | {name: value}))
+
+
+def test_queue_rejects_more_neighbours_than_capacity():
+    with pytest.raises(ValueError, match="must not exceed queue_size"):
+        All4OneQueue(8, queue_size=3, num_neighbours=4)
+
+
+@pytest.mark.parametrize("operation", ["forward", "enqueue"])
+@pytest.mark.parametrize(
+    "projections,message",
+    [
+        (torch.zeros(8), "must have shape"),
+        (torch.zeros(2, 7), "must have shape"),
+        (torch.zeros(2, 1, 8), "must have shape"),
+        (torch.zeros(2, 8, dtype=torch.long), "floating-point"),
+    ],
+)
+def test_queue_rejects_invalid_inputs_without_mutation(operation, projections, message):
+    queue = All4OneQueue(8, queue_size=11)
+    state = copy.deepcopy(queue.state_dict())
+    with pytest.raises(ValueError, match=message):
+        getattr(queue, operation)(projections)
+    for name, value in queue.state_dict().items():
+        torch.testing.assert_close(value, state[name])
+
+
+@pytest.mark.parametrize(
+    "options,message",
+    [
+        ({"projection_dim": 7, "num_heads": 2}, "divisible"),
+        ({"dropout": -0.1}, "dropout"),
+        ({"dropout": 1.1}, "dropout"),
+        ({"dropout": float("nan")}, "dropout"),
+    ],
+)
+def test_attention_rejects_invalid_configuration(options, message):
+    with pytest.raises(ValueError, match=message):
+        All4OneAttention(**options)
+
+
+@pytest.mark.parametrize("shape", [(2, 8), (2, 4, 8), (2, 5, 7)])
+def test_attention_rejects_invalid_neighbour_shape(shape):
+    attention = All4OneAttention(8, num_heads=2, num_layers=1)
+    with pytest.raises(ValueError, match="neighbours must have shape"):
+        attention(torch.zeros(shape))
+
+
+@pytest.mark.parametrize("shape", [(3, 8), (2, 7), (2, 1, 8)])
+def test_attention_rejects_invalid_prediction_shape(shape):
+    attention = All4OneAttention(8, num_heads=2, num_layers=1)
+    with pytest.raises(ValueError, match="prediction must have shape"):
+        attention(torch.zeros(2, 5, 8), torch.zeros(shape))
