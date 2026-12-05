@@ -1,5 +1,7 @@
 """Unit tests for PCL clustering."""
 
+import math
+
 import pytest
 import torch
 import torch.nn.functional as F
@@ -91,6 +93,51 @@ def test_concentrations_have_correct_mean():
         phi.mean(),
         torch.tensor(0.2),
     )
+
+
+@pytest.mark.unit
+def test_concentrations_match_pcl_equation_12():
+    features = torch.tensor(
+        [
+            [-1.0, 0.0],
+            [1.0, 0.0],
+            [2.0, 0.0],
+            [5.0, 0.0],
+            [8.0, 0.0],
+            [-6.0, 9.0],
+            [0.0, 9.0],
+            [0.0, 9.0],
+            [6.0, 9.0],
+        ],
+        dtype=torch.float64,
+    )
+    assignments = torch.tensor([0, 0, 1, 1, 1, 2, 2, 2, 2])
+    centroids = torch.tensor([[0.0, 0.0], [5.0, 0.0], [0.0, 9.0]], dtype=features.dtype)
+    temperature = 0.25
+
+    # The mean Euclidean distances to the three centroids are 1, 2, and 3.
+    low, middle, high = 1 / math.log(12), 2 / math.log(13), 3 / math.log(14)
+    clipped = torch.tensor(
+        [low + 0.2 * (middle - low), middle, high - 0.2 * (high - middle)],
+        dtype=features.dtype,
+    )
+    expected = temperature * clipped / clipped.mean()
+
+    actual = estimate_concentrations(features, assignments, centroids, temperature)
+
+    torch.testing.assert_close(actual, expected)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("last_feature", [[-0.96, -0.28], [-1.0, 0.0]])
+def test_repeated_embeddings_get_positive_temperatures(last_feature):
+    features = torch.tensor(
+        [[1.0, 0.0], [1.0, 0.0], [0.0, 1.0], [0.0, 1.0], [-1.0, 0.0], last_feature]
+    )
+    _, _, concentrations = kmeans(features, num_clusters=3, seed=0, temperature=0.25)
+
+    # At most one cluster has nonzero dispersion, so all use the same temperature.
+    torch.testing.assert_close(concentrations, torch.full((3,), 0.25))
 
 
 @pytest.mark.unit

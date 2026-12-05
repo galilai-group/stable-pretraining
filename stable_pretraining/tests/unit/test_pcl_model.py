@@ -4,7 +4,8 @@ import pytest
 import torch
 import torch.nn as nn
 
-from stable_pretraining.methods.pcl import PCL
+from stable_pretraining import PCL
+from stable_pretraining.forward import pcl
 
 
 class TinyEncoder(nn.Module):
@@ -20,12 +21,13 @@ class TinyEncoder(nn.Module):
         return self.linear(x)
 
 
-def make_model():
+def make_model(num_proto_negatives=2):
     return PCL(
         encoder_name=TinyEncoder(),
         projector_dims=(32, 8),
         queue_length=16,
         temperature=0.2,
+        num_proto_negatives=num_proto_negatives,
     )
 
 
@@ -238,6 +240,11 @@ def test_pcl_dictionary_training_interface():
         for p in model.backbone.student.parameters()
     )
 
+    model.eval()
+    expected = dict(model(batch["view1"]).items())
+    torch.testing.assert_close(pcl(model, batch, stage="val"), expected)
+    torch.testing.assert_close(model(batch, stage="val"), expected)
+
 
 @pytest.mark.unit
 def test_pcl_stores_multiple_clusterings():
@@ -272,8 +279,7 @@ def test_pcl_stores_multiple_clusterings():
 def test_pcl_multiresolution_loss_average():
     torch.manual_seed(7)
 
-    model = make_model()
-    model.num_proto_negatives = 1
+    model = make_model(num_proto_negatives=1)
     model.train()
 
     model.queue.append(torch.nn.functional.normalize(torch.randn(8, 8), dim=-1))
@@ -318,9 +324,8 @@ def test_pcl_multiresolution_matches_mean_of_individual_losses():
 
     torch.manual_seed(7)
 
-    base = make_model()
+    base = make_model(num_proto_negatives=1)
     base.eval()  # Avoid queue updates during forward passes.
-    base.num_proto_negatives = 1
 
     assignments1 = torch.tensor([0, 1, 2, 3])
     assignments2 = torch.tensor([0, 2, 4, 1])

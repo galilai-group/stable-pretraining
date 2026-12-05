@@ -2,12 +2,11 @@
 
 import argparse
 
+import stable_pretraining as spt
 import torch
 import torch.nn.functional as F
 from torch.utils.data import DataLoader
 from torchvision import datasets, transforms
-
-from stable_pretraining.methods.pcl import PCL
 
 
 @torch.inference_mode()
@@ -65,11 +64,13 @@ def knn_accuracy(
 
 def main():
     parser = argparse.ArgumentParser()
+    parser.add_argument("--data-root", default="./data")
     parser.add_argument(
         "--checkpoint",
         default="checkpoints/pcl-cifar10/last.ckpt",
     )
     parser.add_argument("--batch-size", type=int, default=256)
+    parser.add_argument("--num-workers", type=int, default=4)
     parser.add_argument("--k", type=int, default=20)
     parser.add_argument("--random-baseline", action="store_true")
     parser.add_argument(
@@ -97,13 +98,13 @@ def main():
     )
 
     train_dataset = datasets.CIFAR10(
-        root="./data",
+        root=args.data_root,
         train=True,
         download=False,
         transform=transform,
     )
     test_dataset = datasets.CIFAR10(
-        root="./data",
+        root=args.data_root,
         train=False,
         download=False,
         transform=transform,
@@ -113,16 +114,16 @@ def main():
         train_dataset,
         batch_size=args.batch_size,
         shuffle=False,
-        num_workers=4,
+        num_workers=args.num_workers,
     )
     test_loader = DataLoader(
         test_dataset,
         batch_size=args.batch_size,
         shuffle=False,
-        num_workers=4,
+        num_workers=args.num_workers,
     )
 
-    model = PCL(
+    model = spt.PCL(
         encoder_name=args.backbone,
         low_resolution=True,
         projector_dims=(512, 128),

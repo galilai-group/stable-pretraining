@@ -1,16 +1,15 @@
 """Configurable CIFAR-10 training for PCL and its instance-only ablation."""
 
 import argparse
+import inspect
 import os
 
 import lightning as pl
+import stable_pretraining as spt
 import torch
 from lightning.pytorch.callbacks import Callback, ModelCheckpoint
 from torch.utils.data import DataLoader, Dataset
 from torchvision import datasets, transforms
-
-from stable_pretraining.callbacks import TeacherStudentCallback
-from stable_pretraining.methods.pcl import PCL, PCLClusteringCallback
 
 
 class IndexedCIFAR10(Dataset):
@@ -124,8 +123,15 @@ def parse_args():
     parser.add_argument("--queue-length", type=int, default=256)
     parser.add_argument("--num-proto-negatives", type=int, default=2)
     parser.add_argument("--learning-rate", type=float, default=0.01)
+    parser.add_argument("--momentum", type=float, default=0.9)
+    parser.add_argument("--weight-decay", type=float, default=1e-4)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--num-workers", type=int, default=0)
+    parser.add_argument(
+        "--cluster-num-workers",
+        type=int,
+        help="Workers for feature extraction. Defaults to --num-workers.",
+    )
     parser.add_argument(
         "--accelerator",
         default=os.environ.get("PCL_ACCELERATOR", "cpu"),
@@ -147,7 +153,10 @@ def parse_args():
         default="resnet18",
     )
 
-    return parser.parse_args()
+    args = parser.parse_args()
+    if args.cluster_num_workers is None:
+        args.cluster_num_workers = args.num_workers
+    return args
 
 
 def main():
@@ -159,8 +168,8 @@ def main():
     if not args.instance_only:
         if args.warmup_epochs < 0:
             raise ValueError("--warmup-epochs must be nonnegative")
-        if not all(1 <= k <= args.subset_size for k in args.num_clusters):
-            raise ValueError("Cluster counts must be between 1 and subset size")
+        if not all(2 <= k < args.subset_size for k in args.num_clusters):
+            raise ValueError("Cluster counts must be at least 2 and below subset size")
         if any(
             k < args.batch_size + args.num_proto_negatives for k in args.num_clusters
         ):
@@ -182,26 +191,27 @@ def main():
         num_workers=args.num_workers,
     )
 
-    model = PCL(
+    model = spt.PCL(
         encoder_name=args.backbone,
         low_resolution=True,
         projector_dims=(512, 128),
         queue_length=args.queue_length,
         temperature=0.2,
+        num_proto_negatives=args.num_proto_negatives,
     )
 
-    model.num_proto_negatives = args.num_proto_negatives
     model.optim = {
         "optimizer": {
             "type": "SGD",
             "lr": args.learning_rate,
-            "momentum": 0.9,
-            "weight_decay": 1e-4,
-        }
+            "momentum": args.momentum,
+            "weight_decay": args.weight_decay,
+        },
+        "scheduler": "CosineAnnealingLR",
     }
 
     callbacks = [
-        TeacherStudentCallback(verbose=False),
+        spt.TeacherStudentCallback(verbose=False),
     ]
 
     if not args.instance_only:
@@ -209,11 +219,11 @@ def main():
             dataset,
             batch_size=args.cluster_batch_size,
             shuffle=False,
-            num_workers=args.num_workers,
+            num_workers=args.cluster_num_workers,
         )
 
         callbacks.append(
-            PCLClusteringCallback(
+            spt.methods.PCLClusteringCallback(
                 dataloader=cluster_loader,
                 num_clusters=tuple(args.num_clusters),
                 warmup_epochs=args.warmup_epochs,
@@ -246,11 +256,15 @@ def main():
 
     print("Experiment configuration:", vars(args), flush=True)
 
+    fit_kwargs = {}
+    if args.resume and "weights_only" in inspect.signature(trainer.fit).parameters:
+        fit_kwargs["weights_only"] = False
+
     trainer.fit(
         model,
         train_dataloaders=train_loader,
         ckpt_path=args.resume,
-        weights_only=False if args.resume else None,
+        **fit_kwargs,
     )
 
     print("PCL CIFAR-10 training completed.")

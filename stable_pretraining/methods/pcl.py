@@ -4,6 +4,7 @@ Reference: https://arxiv.org/abs/2005.04966
 """
 
 import torch
+import torch.distributed as dist
 import torch.nn.functional as F
 
 from dataclasses import dataclass
@@ -17,7 +18,8 @@ from stable_pretraining import Module
 from stable_pretraining.backbone import TeacherStudentWrapper, from_timm
 from stable_pretraining.callbacks.queues import UnsortedQueue
 
-from stable_pretraining.losses.pcl import ProtoNCELoss, select_prototypes
+from stable_pretraining.forward import pcl
+from stable_pretraining.losses.pcl import ProtoNCELoss
 
 from lightning.pytorch.callbacks import Callback
 
@@ -144,7 +146,9 @@ def estimate_concentrations(
         temperature: Desired mean prototype temperature.
 
     Returns:
-        Positive prototype temperatures [K].
+        Positive prototype temperatures [K]. A cluster with zero dispersion
+        after clipping uses the smallest positive clipped value. If all
+        clipped values are zero, each cluster uses the requested temperature.
     """
     if features.ndim != 2 or raw_centroids.ndim != 2:
         raise ValueError("Expected 2D feature and centroid matrices")
@@ -195,13 +199,17 @@ def estimate_concentrations(
     else:
         raise ValueError("At least one cluster must contain two or more samples")
 
-    # Prevent degenerate zero concentrations.
-    if not torch.isfinite(phi).all().item() or phi.mean() <= 0:
+    if not torch.isfinite(phi).all().item():
         raise ValueError("Degenerate cluster concentrations")
 
     lower = torch.quantile(phi, 0.10)
     upper = torch.quantile(phi, 0.90)
     phi = phi.clamp(min=lower, max=upper)
+    if (phi == 0).any():
+        positive = phi[phi > 0]
+        if positive.numel() == 0:
+            return torch.full_like(phi, temperature)
+        phi = phi.clamp_min(positive.min())
 
     phi = temperature * phi / phi.mean()
     return phi
@@ -223,9 +231,14 @@ def extract_clustering_features(
     """
     num_samples = len(dataloader.dataset)
     output_dim = model.cluster_prototypes.shape[1]
-    device = next(model.parameters()).device
+    teacher_param = next(
+        model.backbone.teacher.parameters(), model.backbone.ema_coefficient
+    )
+    device = teacher_param.device
 
-    features = torch.empty(num_samples, output_dim, device=device)
+    features = torch.empty(
+        num_samples, output_dim, device=device, dtype=model._clustering_dtype
+    )
     visited = torch.zeros(num_samples, dtype=torch.bool, device=device)
 
     was_training = model.training
@@ -234,7 +247,7 @@ def extract_clustering_features(
         model.eval()
 
         for batch in dataloader:
-            images = batch["image"].to(device)
+            images = batch["image"].to(teacher_param)
             indices = batch["indices"].to(device=device, dtype=torch.long)
 
             if indices.ndim != 1:
@@ -250,9 +263,7 @@ def extract_clustering_features(
 
             embeddings = model.backbone.forward_teacher(images)
             projections = model.projector.forward_teacher(embeddings)
-            projections = F.normalize(projections, dim=-1)
-
-            features[indices] = projections
+            features[indices] = F.normalize(projections.to(features.dtype), dim=-1)
             visited[indices] = True
 
         if not visited.all().item():
@@ -293,9 +304,26 @@ class PCLClusteringState(nn.Module):
 
 
 class PCL(Module):
-    """PCL model: initial instance-contrastive warm-up implementation.
+    """Train with instance InfoNCE and, after warm-up, multi-resolution ProtoNCE.
 
-    Prototype clustering and ProtoNCE integration will be added next.
+    Use :class:`PCLClusteringCallback` to refresh cluster assignments and
+    :class:`~stable_pretraining.callbacks.TeacherStudentCallback` to update
+    the momentum encoder.
+
+    Args:
+        encoder_name: A timm model name or an encoder that returns
+            one embedding per image.
+        projector_dims: Hidden and output dimensions of the projection head.
+        queue_length: Maximum number of momentum keys retained in the queue.
+            Under DDP this is the capacity of the shared queue across all ranks.
+        temperature: Instance InfoNCE temperature and mean prototype temperature.
+        ema_decay: Exponential moving average coefficient for the momentum encoder
+            and projection head.
+        low_resolution: Adapt a timm backbone for small images.
+        pretrained: Initialize a timm backbone from pretrained weights.
+        num_proto_negatives: Number of distinct negative prototypes (the paper's
+            ``r``) sampled per batch and clustering resolution. Under DDP each
+            rank samples from the shared bank, excluding its own batch positives.
     """
 
     def __init__(
@@ -307,6 +335,7 @@ class PCL(Module):
         ema_decay: float = 0.999,
         low_resolution: bool = False,
         pretrained: bool = False,
+        num_proto_negatives: int = 2,
     ):
         super().__init__()
 
@@ -314,6 +343,8 @@ class PCL(Module):
             raise ValueError("temperature must be positive")
         if queue_length < 1:
             raise ValueError("queue_length must be positive")
+        if not isinstance(num_proto_negatives, int) or num_proto_negatives < 1:
+            raise ValueError("num_proto_negatives must be a positive integer")
         if len(projector_dims) != 2:
             raise ValueError("projector_dims must contain two dimensions")
 
@@ -377,8 +408,13 @@ class PCL(Module):
             torch.empty(0),
         )
 
-        self.num_proto_negatives = 2
+        self.num_proto_negatives = num_proto_negatives
         self.additional_clusterings = nn.ModuleList()
+
+    @property
+    def _clustering_dtype(self) -> torch.dtype:
+        # Distance and quantile kernels require at least FP32 on CPU.
+        return torch.promote_types(self.cluster_prototypes.dtype, torch.float32)
 
     @torch.no_grad()
     def set_clustering(
@@ -584,177 +620,21 @@ class PCL(Module):
             error_msgs,
         )
 
-    def _forward_views(
-        self,
-        view1: torch.Tensor,
-        view2: Optional[torch.Tensor] = None,
-        indices: Optional[torch.Tensor] = None,
-    ) -> PCLOutput:
-        # Representation extraction without training.
-        if view2 is None:
-            with torch.no_grad():
-                embedding = self.backbone.forward_teacher(view1)
-
-            return PCLOutput(
-                loss=embedding.new_zeros(()),
-                embedding=embedding.detach(),
-            )
-
-        # Student query.
-        embedding_student = self.backbone.forward_student(view1)
-        q = self.projector.forward_student(embedding_student)
-        q = F.normalize(q, dim=-1)
-
-        # Momentum teacher key.
-        with torch.no_grad():
-            embedding_teacher = self.backbone.forward_teacher(view2)
-            k = self.projector.forward_teacher(embedding_teacher)
-            k = F.normalize(k, dim=-1)
-
-        # Retrieve existing negatives BEFORE enqueuing current keys.
-        with torch.no_grad():
-            negatives = (
-                self.queue.get()
-                .detach()
-                .clone()
-                .to(
-                    device=q.device,
-                    dtype=q.dtype,
-                )
-            )
-
-        positive_logits = (q * k).sum(dim=-1, keepdim=True)
-
-        if negatives.shape[0] > 0:
-            negative_logits = q @ negatives.T
-            logits = torch.cat([positive_logits, negative_logits], dim=1)
-        else:
-            logits = positive_logits
-
-        logits = logits / self.temperature
-
-        targets = torch.zeros(
-            q.shape[0],
-            device=q.device,
-            dtype=torch.long,
-        )
-
-        instance_loss = F.cross_entropy(logits, targets)
-
-        prototype_loss = None
-        total_loss = instance_loss
-
-        # Enable prototype learning when clustering results exist.
-        if self.cluster_assignments.numel() > 0:
-            if indices is None:
-                raise ValueError("Dataset indices are required after clustering")
-
-            if indices.ndim != 1 or indices.shape[0] != q.shape[0]:
-                raise ValueError("Invalid batch indices shape")
-
-            if indices.dtype != torch.long:
-                raise ValueError("indices must have dtype torch.long")
-
-            indices = indices.to(self.cluster_assignments.device)
-
-            if not torch.all(
-                (indices >= 0) & (indices < self.cluster_assignments.numel())
-            ).item():
-                raise ValueError("Dataset index out of range")
-
-            # First clustering resolution plus any additional levels.
-            clusterings = [
-                (
-                    self.cluster_assignments,
-                    self.cluster_prototypes,
-                    self.cluster_concentrations,
-                )
-            ]
-
-            for state in self.additional_clusterings:
-                clusterings.append(
-                    (
-                        state.assignments,
-                        state.prototypes,
-                        state.concentrations,
-                    )
-                )
-
-            losses = []
-
-            for assignments, prototypes, concentrations in clusterings:
-                batch_assignments = assignments[indices]
-
-                pos, neg, pos_phi, neg_phi = select_prototypes(
-                    prototypes=prototypes,
-                    assignments=batch_assignments,
-                    concentrations=concentrations,
-                    num_negatives=self.num_proto_negatives,
-                )
-
-                level_loss = self.prototype_loss_fn(
-                    queries=q,
-                    positive_prototypes=pos.to(q.dtype),
-                    negative_prototypes=neg.to(q.dtype),
-                    positive_concentrations=pos_phi.to(q.dtype),
-                    negative_concentrations=neg_phi.to(q.dtype),
-                )
-
-                losses.append(level_loss)
-
-            # Average ProtoNCE across clustering resolutions.
-            prototype_loss = torch.stack(losses).mean()
-            total_loss = instance_loss + prototype_loss
-
-        # Current keys become negatives for future batches.
-        if self.training:
-            with torch.no_grad():
-                self.queue.append(k.detach().to(torch.float32))
-
-        return PCLOutput(
-            loss=total_loss,
-            instance_loss=instance_loss,
-            prototype_loss=prototype_loss,
-            embedding=embedding_student.detach(),
-            queries=q,
-            keys=k.detach(),
-        )
-
-    def forward(
-        self,
-        view1,
-        view2=None,
-        indices=None,
-        stage=None,
-    ):
-        """Support direct inference and stable-pretraining batches."""
+    def forward(self, view1, view2=None, indices=None, stage=None):
+        """Support direct tensor calls and stable-pretraining batches."""
         if isinstance(view1, dict):
-            batch = view1
+            return pcl(self, view1, stage)
 
-            if stage == "fit":
-                output = self._forward_views(
-                    view1=batch["view1"],
-                    view2=batch["view2"],
-                    indices=batch.get("indices"),
-                )
-            else:
-                output = self._forward_views(
-                    view1=batch["view1"],
-                )
-
-            return dict(output.items())
-
-        return self._forward_views(
-            view1=view1,
-            view2=view2,
-            indices=indices,
-        )
+        batch = {"view1": view1, "view2": view2, "indices": indices}
+        return PCLOutput(**pcl(self, batch, stage="fit"))
 
 
 class PCLClusteringCallback(Callback):
     """Refresh PCL clustering at configured epoch boundaries.
 
-    Initial implementation supports single-process training.
+    Under DDP, rank 0 uses the full clustering dataloader and broadcasts each
+    resolution's results to the other ranks. The loader must be unsharded and
+    visit every dataset index once, even when training uses a distributed sampler.
     """
 
     def __init__(
@@ -803,19 +683,51 @@ class PCLClusteringCallback(Callback):
         if (epoch - self.warmup_epochs) % self.refresh_every != 0:
             return
 
-        if trainer.world_size != 1:
-            raise RuntimeError(
-                "Distributed PCL clustering refresh is not yet supported"
-            )
-
-        # Extract momentum-encoder features only once per refresh.
-        features = extract_clustering_features(
-            pl_module,
-            self.dataloader,
-        )
+        if trainer.world_size == 1:
+            pl_module.set_clusterings(self._cluster(pl_module, epoch))
+            return
 
         clusterings = []
+        error = None
+        if trainer.is_global_zero:
+            try:
+                clusterings = self._cluster(pl_module, epoch)
+            except Exception as exc:
+                error = exc
 
+        # Propagate loader and clustering errors before entering tensor collectives.
+        failure = trainer.strategy.broadcast(
+            f"{type(error).__name__}: {error}" if error is not None else None,
+            src=0,
+        )
+        if failure is not None:
+            raise RuntimeError(f"PCL clustering failed on rank 0: {failure}") from error
+
+        if not trainer.is_global_zero:
+            num_samples = len(self.dataloader.dataset)
+            dim = pl_module.cluster_prototypes.shape[1]
+            device = pl_module.device
+            dtype = pl_module._clustering_dtype
+            clusterings = [
+                (
+                    torch.empty(num_samples, dtype=torch.long, device=device),
+                    torch.empty(num_clusters, dim, device=device, dtype=dtype),
+                    torch.empty(num_clusters, device=device, dtype=dtype),
+                )
+                for num_clusters in self.cluster_counts
+            ]
+
+        for clustering in clusterings:
+            for tensor in clustering:
+                dist.broadcast(tensor, src=0)
+
+        pl_module.set_clusterings(clusterings)
+
+    def _cluster(
+        self, pl_module: PCL, epoch: int
+    ) -> list[tuple[torch.Tensor, torch.Tensor, torch.Tensor]]:
+        features = extract_clustering_features(pl_module, self.dataloader)
+        clusterings = []
         for level, num_clusters in enumerate(self.cluster_counts):
             assignments, prototypes, concentrations = kmeans(
                 features,
@@ -827,5 +739,4 @@ class PCLClusteringCallback(Callback):
 
             clusterings.append((assignments, prototypes, concentrations))
 
-        # Replace all clustering resolutions together.
-        pl_module.set_clusterings(clusterings)
+        return clusterings

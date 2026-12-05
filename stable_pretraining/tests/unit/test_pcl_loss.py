@@ -39,6 +39,28 @@ def test_protonce_loss_backward():
 
 
 @pytest.mark.unit
+def test_protonce_loss_and_gradient_are_finite_for_extreme_logits():
+    queries = torch.tensor([[2048.0, -1024.0]], dtype=torch.float16, requires_grad=True)
+    positive = torch.tensor([[-0.5, 0.0]], dtype=torch.float16)
+    negative = torch.tensor([[1.0, 0.5]], dtype=torch.float16)
+    pos_phi = torch.tensor([1e-4], dtype=torch.float16)
+    neg_phi = torch.tensor([2e-4], dtype=torch.float16)
+
+    loss = ProtoNCELoss()(queries, positive, negative, pos_phi, neg_phi)
+    loss.backward()
+
+    # With this logit gap, the negative dominates the log-sum-exp.
+    expected_gradient = negative.double()[0] / neg_phi.double() - (
+        positive.double()[0] / pos_phi.double()
+    )
+    expected_loss = (queries.detach().double()[0] * expected_gradient).sum()
+    assert torch.isfinite(loss)
+    assert torch.isfinite(queries.grad).all()
+    torch.testing.assert_close(loss, expected_loss.float())
+    torch.testing.assert_close(queries.grad, expected_gradient.half().unsqueeze(0))
+
+
+@pytest.mark.unit
 def test_protonce_matches_manual_calculation():
     """Compare ProtoNCE with an independent manual calculation."""
     queries = torch.tensor([[1.0, 0.0]], requires_grad=True)
@@ -120,6 +142,7 @@ def test_select_prototypes_insufficient_negatives():
         )
 
 
+@pytest.mark.unit
 def test_protonce_uses_all_batch_positive_prototypes():
     queries = F.normalize(
         torch.tensor([[1.0, 0.0], [0.0, 1.0]]),

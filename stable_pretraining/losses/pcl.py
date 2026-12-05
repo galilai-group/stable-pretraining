@@ -6,7 +6,11 @@ import torch.nn.functional as F
 
 
 class ProtoNCELoss(nn.Module):
-    """ProtoNCE using batch positives and sampled negative prototypes."""
+    """ProtoNCE using batch positives and sampled negative prototypes.
+
+    PCL constructs the candidate set on each DDP rank from its local batch and
+    sampled negatives from the shared prototype bank.
+    """
 
     def forward(
         self,
@@ -42,11 +46,20 @@ class ProtoNCELoss(nn.Module):
             dim=0,
         )
 
-        logits = (queries @ candidates.T) / temperatures.unsqueeze(0)
-
         targets = torch.arange(batch_size, device=queries.device)
 
-        return F.cross_entropy(logits, targets)
+        # Small temperatures can overflow reduced-precision logits before
+        # cross-entropy has a chance to stabilize them.
+        dtype = torch.promote_types(
+            torch.float32,
+            torch.promote_types(
+                queries.dtype, torch.promote_types(candidates.dtype, temperatures.dtype)
+            ),
+        )
+        with torch.autocast(device_type=queries.device.type, enabled=False):
+            similarities = queries.to(dtype) @ candidates.to(dtype).T
+            logits = similarities / temperatures.to(dtype).unsqueeze(0)
+            return F.cross_entropy(logits, targets)
 
 
 @torch.no_grad()
@@ -57,7 +70,7 @@ def select_prototypes(
     num_negatives: int,
     generator: torch.Generator | None = None,
 ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
-    """Select PCL positive prototypes and batch-shared negatives.
+    """Select PCL positives and shared negatives for the rank's local batch.
 
     Args:
         prototypes: Cluster centroids with shape [K, D].

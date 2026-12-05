@@ -3,12 +3,10 @@
 import os
 
 import lightning as pl
+import stable_pretraining as spt
 import torch
-from torch.utils.data import DataLoader, Dataset, Subset
+from torch.utils.data import DataLoader, Dataset
 from torchvision import datasets, transforms
-
-from stable_pretraining.callbacks import TeacherStudentCallback
-from stable_pretraining.methods.pcl import PCL, PCLClusteringCallback
 
 
 class IndexedCIFAR10(Dataset):
@@ -88,7 +86,7 @@ def main():
         num_workers=0,
     )
 
-    model = PCL(
+    model = spt.PCL(
         encoder_name="resnet18",
         low_resolution=True,
         projector_dims=(512, 128),
@@ -96,7 +94,6 @@ def main():
         temperature=0.2,
     )
 
-    model.num_proto_negatives = 2
     model.optim = {"optimizer": {"type": "SGD", "lr": 0.01}}
 
     trainer = pl.Trainer(
@@ -107,8 +104,8 @@ def main():
         enable_checkpointing=False,
         enable_model_summary=False,
         callbacks=[
-            TeacherStudentCallback(verbose=False),
-            PCLClusteringCallback(
+            spt.TeacherStudentCallback(verbose=False),
+            spt.methods.PCLClusteringCallback(
                 dataloader=cluster_loader,
                 num_clusters=(32, 64),
                 warmup_epochs=1,
