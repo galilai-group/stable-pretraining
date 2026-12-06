@@ -120,15 +120,6 @@ subset. The 20-NN probe uses cosine similarity and unweighted votes. Both use
 deterministic image preprocessing and evaluate on the held-out subset; these
 are **frozen-probe**, not online-probe, accuracies. Labels never enter SSL training.
 
-```{figure} images/sfrik-learning-curve.svg
-:alt: Frozen linear accuracy increases from 31.66 percent to 79.50 percent for SFRIK and 73.94 percent for SimCLR over 200 epochs.
-:width: 700px
-
-Evaluations of saved encoders at epochs 0, 1, 20, 50, 100 and 200.
-Lines connect measurements; they are not per-epoch evaluations.
-
-```
-
 Both runs completed with finite losses and gradients. SFRIK's final feature
 effective rank was 269.3 (initially 341.9). Rank is a collapse diagnostic,
 not an accuracy score: random features can have higher rank than learned ones.
@@ -155,17 +146,12 @@ These commands reproduce the training recipe and initial/final evaluations;
 exact results can vary with hardware and package versions. Use `--accelerator
 cpu` or `cuda` for other devices. The script writes `results.json` with
 configuration, exact split indices, epoch losses and metrics, plus `last.ckpt`.
-The displayed intermediate measurements came from additional encoder exports
-in the experimental run; the benchmark evaluates only before and after training.
 
 For a shorter check, omit `--epochs`, `--train-size` and `--val-size`:
 defaults are 20 epochs, 10,000 training images and 2,000 held-out images.
 SFRIK's frozen linear accuracy improved from 27.20% to 44.55% for seed 42 and
 27.40% to 45.20% for seed 7. These use different data sizes and schedules from
-the primary experiment and are not points on its learning curve.
-
-{download}`Download the compact results <../../../benchmarks/cifar10/sfrik-results.json>`
-for both protocols, including the plotted measurements and evaluation settings.
+the primary experiment.
 
 ## Tests
 
