@@ -1,8 +1,83 @@
 import gymnasium as gym
-import torch
+import lightning as pl
 import numpy as np
-from probabilistic_ensembles import ReplayBuffer, ProbabilisticEnsemble
+import torch
+from torch.utils.data import DataLoader, Dataset
+
+import stable_pretraining as spt
 from cem_optim import CEMOptimizer
+from stable_pretraining.methods.pets import PETS
+
+
+class ReplayBuffer:
+    """Stores (s, a, s') transitions."""
+
+    def __init__(self, state_dim, action_dim, max_size=100000):
+        self.states = np.zeros((max_size, state_dim), dtype=np.float32)
+        self.actions = np.zeros((max_size, action_dim), dtype=np.float32)
+        self.next_states = np.zeros((max_size, state_dim), dtype=np.float32)
+        self.ptr, self.size, self.max_size = 0, 0, max_size
+
+    def add(self, state, action, next_state):
+        self.states[self.ptr] = state
+        self.actions[self.ptr] = action
+        self.next_states[self.ptr] = next_state
+        self.ptr = (self.ptr + 1) % self.max_size
+        self.size = min(self.size + 1, self.max_size)
+
+
+class TransitionDataset(Dataset):
+    """Serves the replay buffer's (s, a, s') transitions as dict samples."""
+
+    def __init__(self, buffer):
+        n = buffer.size
+        self.state = torch.from_numpy(buffer.states[:n])
+        self.action = torch.from_numpy(buffer.actions[:n])
+        self.next_state = torch.from_numpy(buffer.next_states[:n])
+
+    def __len__(self):
+        return len(self.state)
+
+    def __getitem__(self, i):
+        return {
+            "state": self.state[i],
+            "action": self.action[i],
+            "next_state": self.next_state[i],
+        }
+
+
+class TransitionData(pl.LightningDataModule):
+    """DataModule that wraps the replay buffer for Manager training."""
+
+    def __init__(self, buffer, batch_size):
+        super().__init__()
+        self.buffer, self.batch_size = buffer, batch_size
+
+    def train_dataloader(self):
+        return DataLoader(
+            TransitionDataset(self.buffer), batch_size=self.batch_size, shuffle=True
+        )
+
+
+def train_dynamics(pets, buffer, batch_size, epochs, seed, device):
+    """Fit the dynamics ensemble on everything in the buffer."""
+    trainer = pl.Trainer(
+        max_epochs=epochs,
+        accelerator="auto",
+        devices=1,
+        logger=False,
+        enable_checkpointing=False,
+        enable_progress_bar=False,
+        enable_model_summary=False,
+        num_sanity_val_steps=0,
+    )
+    spt.Manager(
+        trainer=trainer,
+        module=pets,
+        data=TransitionData(buffer, batch_size),
+        seed=seed,
+    )()
+    pets.to(device)  # Lightning can move the module back to CPU after fit
 
 
 def run_pets_pendulum():
@@ -24,17 +99,18 @@ def run_pets_pendulum():
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(f"Using device: {device}")
 
-    buffer = ReplayBuffer(
-        state_dim, action_dim, max_size=50000, device=torch.device("cuda")
-    )
-    ensemble = ProbabilisticEnsemble(
-        num_models,
+    buffer = ReplayBuffer(state_dim, action_dim, max_size=50000)
+    pets = PETS(
         state_dim,
         action_dim,
+        num_models=num_models,
         hidden_dim=200,
-        lr=1e-3,
-        device=torch.device("cuda"),
-    )
+        optim={
+            # AdamW with no weight decay is plain Adam, which the old code used
+            "optimizer": {"type": "AdamW", "lr": 1e-3, "weight_decay": 0.0},
+            "scheduler": {"type": "ConstantLR", "factor": 1.0},  # UNSURE
+        },
+    ).to(device)
     cem = CEMOptimizer(
         action_dim, action_high, action_low, horizon, num_samples, num_elites, num_iters
     )
@@ -60,11 +136,13 @@ def run_pets_pendulum():
 
     # Main Online Training & MPC Loop
     num_episodes = 15
+    batch_size = 256
+    returns = []
     for ep in range(num_episodes):
         print(f"\n--- Starting Episode {ep + 1}/{num_episodes} ---")
 
         print("Retraining probabilistic ensemble...")
-        ensemble.train_ensemble(buffer, batch_size=256, epochs=50)
+        train_dynamics(pets, buffer, batch_size, epochs=50, seed=ep, device=device)
 
         state, _ = env.reset(seed=1000 + ep % 5)
         print(f"start theta = {np.arctan2(state[1], state[0]):.2f}")
@@ -77,7 +155,7 @@ def run_pets_pendulum():
 
             # Plan next action using CEM + TS_inf Particle Propagation
             action_tensor = cem.optimize(
-                state_tensor, ensemble, pendulum_reward_fn, num_particles=num_particles
+                state_tensor, pets, pendulum_reward_fn, num_particles=num_particles
             )
             action_np = action_tensor.detach().cpu().numpy()
 
@@ -91,10 +169,11 @@ def run_pets_pendulum():
             state = next_state
             episode_reward += reward
             step_count += 1
-
+        returns.append(episode_reward)
         print(
             f"Episode {ep + 1} Completed | Steps: {step_count} | Total Reward: {episode_reward:.2f}"
         )
+        print(f"Returns per episode: {np.round(returns, 1).tolist()}")
 
 
 if __name__ == "__main__":

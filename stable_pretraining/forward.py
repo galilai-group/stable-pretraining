@@ -1261,3 +1261,50 @@ def dinov2(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tensor]:
     )
 
     return out
+
+
+def pets(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tensor]:
+    """Forward function for PETS dynamics-ensemble training.
+
+    Trains a probabilistic ensemble to predict state deltas with Gaussian NLL.
+    Each member sees its own bootstrap resample of the batch during training.
+
+    Args:
+        self: Module instance with required attributes:
+            - models: ``nn.ModuleList`` of ensemble members, each returning
+              ``(mean, log_var)`` and exposing ``max_log_var`` / ``min_log_var``
+            - nll_loss: Gaussian NLL loss (e.g., ``spt.losses.GaussianNLLLoss()``)
+        batch: Dict with ``"state"`` [B, S], ``"action"`` [B, A] and
+            ``"next_state"`` [B, S].
+        stage: Training stage ('train', 'val', or 'test')
+
+    Returns:
+        Dictionary containing:
+            - 'loss': NLL summed over ensemble members
+
+    Note:
+        Introduced in the PETS paper :cite:`chua2018deep`.
+    """
+    state, action = batch["state"], batch["action"]
+    delta = batch["next_state"] - state  # models predict s_{t+1} - s_t
+    x = torch.cat([state, action], dim=-1)
+    B = x.shape[0]
+
+    losses = []
+    for member in self.models:
+        if self.training:
+            idx = torch.randint(B, (B,), device=x.device)  # bootstrap per member
+        else:
+            idx = torch.arange(B, device=x.device)
+        mean, log_var = member(x[idx])
+        losses.append(
+            self.nll_loss(
+                mean, log_var, delta[idx], member.max_log_var, member.min_log_var
+            )
+        )
+    loss = torch.stack(losses).sum()
+
+    self.log(
+        f"{stage}/loss", loss, on_step=True, on_epoch=True, sync_dist=True, batch_size=B
+    )
+    return {"loss": loss}

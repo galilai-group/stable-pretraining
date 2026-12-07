@@ -17,6 +17,16 @@ Unreleased
   mix ``(1 - lamb) * invariance + lamb * visreg``. Registered in
   ``stable_pretraining.methods`` and ``METHODS.md``, with an Imagenette
   ViT-S/16 benchmark under ``benchmarks/imagenet10/visreg-vit-small.py``.
+- ``PETS`` (Probabilistic Ensembles with Trajectory Sampling): a probabilistic
+  dynamics ensemble for model-based RL, per Chua et al., "Deep Reinforcement
+  Learning in a Handful of Trials using Probabilistic Dynamics Models" (NeurIPS
+  2018). Each member predicts the mean and log-variance of the state delta and
+  is trained with a Gaussian NLL loss on its own bootstrap resample of every
+  batch; ``PETS.rollout`` propagates particles through the ensemble (TS-inf) to
+  produce the trajectories a planner scores. Adds the ``pets`` forward function
+  in ``stable_pretraining.forward`` and ``GaussianNLLLoss`` (NLL plus a
+  log-variance bound penalty) in ``stable_pretraining.losses``. Registered in
+  ``stable_pretraining.methods``, the top-level package and ``METHODS.md``.
 
 **Discoverability improvements**
 
@@ -179,12 +189,3 @@ Version 0.1
 - RankMe, LiDAR metrics to monitor training.
 - Examples of extracting run data from WandB and utilizing it to create figures.
 - Fixed a bug in the logging functionality.
-
-
-* **Added PETS (Probabilistic Ensembles with Trajectory Sampling)**:
-  Implemented a model-based reinforcement learning planner in `stable-pretraining`, featuring:
-
-  - A probabilistic ensemble dynamics model (`probabilistic_ensembles.py`) with bootstrapped Gaussian MLPs and learnable variance bounds.
-  - Trajectory sampling particle propagation (`propogation_ts.py`).
-  - A Cross-Entropy Method (CEM) MPC optimizer (`cem_optim.py`).
-  - Training and experiment scripts for Cartpole, HalfCheetah, and Pusher.

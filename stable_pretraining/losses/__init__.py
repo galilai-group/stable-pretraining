@@ -25,6 +25,9 @@ from .multimodal import CLIPLoss
 # Reconstruction losses
 from .reconstruction import mae, MAELoss
 
+# Dynamics loss
+from .dynamics import GaussianNLLLoss
+
 # Utilities
 from .utils import (
     sinkhorn_knopp,
@@ -48,6 +51,8 @@ __all__ = [
     # Reconstruction
     "mae",
     "MAELoss",
+    # Dynamics loss
+    "GaussianNLLLoss",
     # Utils
     "sinkhorn_knopp",
     "off_diagonal",

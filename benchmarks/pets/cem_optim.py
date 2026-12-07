@@ -1,5 +1,4 @@
 import torch
-from propogation_ts import propagate_particles
 
 
 class CEMOptimizer:
@@ -14,6 +13,7 @@ class CEMOptimizer:
         num_samples=500,
         num_elites=50,
         num_iters=5,
+        scalar_var_init=1.0,
     ):
         self.action_dim = action_dim
         self.action_high = torch.tensor(action_high, dtype=torch.float32)
@@ -25,6 +25,7 @@ class CEMOptimizer:
         )
         self.M = num_elites  # Number of top elite sequences kept
         self.K = num_iters  # Number of CEM refinement iterations
+        self.scalar_var_init = scalar_var_init
 
     def optimize(self, initial_state, ensemble, reward_fn, num_particles=20):
         """Optimizes an action sequence over horizon H using CEM.
@@ -64,9 +65,7 @@ class CEMOptimizer:
             # 3. Evaluate all N action sequences using particle propagation
             # We evaluate each candidate sequence across our particle swarm
 
-            trajectory = propagate_particles(
-                initial_state, action_samples, ensemble, num_particles
-            )
+            trajectory = ensemble.rollout(initial_state, action_samples, num_particles)
             batch_rewards = reward_fn(trajectory, action_samples)  # (N,)
 
             # 4. Select the top M "elite" action sequences

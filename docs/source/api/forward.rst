@@ -275,6 +275,26 @@ Supervised
         in_features: 2048
         out_features: 1000
 
+PETS
+~~~~
+
+.. autofunction:: pets
+
+**Required Module Attributes:**
+
+- ``models``: ``torch.nn.ModuleList`` of ensemble members. Each member maps a
+  concatenated state-action input to ``(mean, log_var)`` of the state delta and
+  exposes ``max_log_var`` and ``min_log_var`` parameters
+- ``nll_loss``: Gaussian NLL loss (e.g., ``stable_pretraining.losses.GaussianNLLLoss``)
+
+**Key Features:**
+
+- Predicts the state delta ``s_{t+1} - s_t`` instead of the next state
+- Each ensemble member trains on its own bootstrap resample of the batch
+- Loss is summed over members; members share no parameters
+- Expects a batch dict with ``state``, ``action`` and ``next_state``
+
+
 Custom Forward Functions
 ------------------------
 
