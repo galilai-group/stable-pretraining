@@ -247,6 +247,36 @@ Barlow Twins
         _target_: stable_pretraining.losses.BarlowTwinsLoss
         lambda_: 0.005
 
+CluMuT
+~~~~~~
+
+.. autofunction:: clumut
+
+**Required Module Attributes:**
+
+- ``backbone``: Feature extraction network
+- ``projector``: Projection head used to produce cluster assignments
+- ``_assign``: Assignment function returning embeddings and probabilities
+- ``clumut_loss``: CluMuT loss with correlation, mutual-targeting, and
+  identitization loss methods
+
+**Key Features:**
+
+- Computes mutual-targeting and identitization losses from two augmented views
+- Returns embeddings and intermediate assignments for callbacks
+- Supports single-view batches for validation embedding extraction
+
+**Example Config:**
+
+.. code-block:: yaml
+
+    module:
+      forward: stable_pretraining.forward.clumut
+      backbone: ...
+      projector: ...
+      _assign: ...
+      clumut_loss: ...
+
 Supervised
 ~~~~~~~~~~
 
@@ -359,7 +389,7 @@ The forward function becomes the ``forward`` method of the Module:
 
         def training_step(self, batch, batch_idx):
             # Forward function is called here
-            state = self(batch, stage="train")
+            state = self(batch, stage="fit")
             return state["loss"]
 
 This design allows maximum flexibility while keeping the implementation clean and modular.

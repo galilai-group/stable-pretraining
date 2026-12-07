@@ -71,6 +71,7 @@ online clustering to learn representations without negative pairs.
    iBOT
    SwAV
    MSN
+   CluMuT
    Data2Vec
 
 Masked Image Modeling

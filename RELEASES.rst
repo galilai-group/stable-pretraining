@@ -4,6 +4,12 @@ Unreleased
 
 **New method**
 
+- ``CluMuT`` (Clustering-based Mutual Targeting): adds the method class,
+  composable ``stable_pretraining.forward.clumut`` function, and
+  ``CluMuTLoss``. The identitization correlation is computed over each GPU's
+  local batch under DDP. See ``METHODS.md`` and the CIFAR-10 benchmark under
+  ``benchmarks/cifar10/``.
+
 - ``PMSN`` (Prior Matching for Siamese Networks): extends ``MSN`` by replacing
   its uniform-prior mean-entropy regulariser with a KL-divergence term against
   an arbitrary prior distribution over prototypes (power-law by default,
