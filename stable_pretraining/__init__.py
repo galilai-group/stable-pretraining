@@ -492,6 +492,7 @@ __all__ = [
     "SimCLR",
     "SwAV",
     "VICReg",
+    "log",
     "PETS",
     "log_dict",
     # Loggers
