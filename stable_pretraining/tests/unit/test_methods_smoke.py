@@ -42,7 +42,7 @@ def _two_views() -> Tuple[torch.Tensor, torch.Tensor]:
 
 def _assert_loss_and_backward(model: torch.nn.Module, output) -> None:
     """Loss must be a finite scalar with a working ``.backward()``."""
-    loss = output.loss
+    loss = output["loss"] if isinstance(output, dict) else output.loss
     assert loss is not None, "method returned None loss"
     assert loss.ndim == 0, f"loss must be scalar, got shape {tuple(loss.shape)}"
     assert torch.isfinite(loss), f"loss must be finite, got {loss.item()}"
@@ -123,6 +123,7 @@ MULTICROP_METHODS = [
     ("DINO", {"n_prototypes": 256, "encoder_kwargs": {"dynamic_img_size": True}}),
     ("iBOT", {"n_cls_prototypes": 256, "n_patch_prototypes": 64, "mask_ratio": 0.3}),
     ("DINOv2", {"n_cls_prototypes": 256, "n_patch_prototypes": 64, "mask_ratio": 0.3}),
+    ("SimDINOv2", {}),
     (
         "DINOv3",
         {
@@ -136,13 +137,27 @@ MULTICROP_METHODS = [
 
 
 @pytest.mark.parametrize("method_name,kwargs", MULTICROP_METHODS)
+@pytest.mark.filterwarnings("ignore:.*self.log.*")
 def test_multicrop_method_forward_backward(method_name: str, kwargs: dict) -> None:
     cls = getattr(M, method_name)
     model = cls(encoder_name=TINY_VIT, **kwargs)
     model.train()
     v1, v2 = _two_views()
-    output = model(global_views=[v1, v2])
+    if method_name == "SimDINOv2":
+        batch = {
+            "global_0": {"image": v1},
+            "global_1": {"image": v2},
+        }
+        output = model(batch, stage="fit")
+    else:
+        output = model(global_views=[v1, v2])
     _assert_loss_and_backward(model, output)
+    # Every multi-crop method emits teacher backbone CLS flattened over views,
+    # i.e. ``(n_global_views * B, embed_dim)``. Guards against indexing a batch
+    # dimension away or leaking the projector width instead.
+    embed_dim = model.backbone.student.embed_dim
+    embedding = output["embedding"] if isinstance(output, dict) else output.embedding
+    assert embedding.shape == (2 * B, embed_dim)
 
 
 # --- methods needing a custom call signature -----------------------------
