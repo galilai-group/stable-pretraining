@@ -74,7 +74,7 @@ class PETS(Module):
         num_models: int = 5,
         hidden_dim: int = 200,
         bound_coef: float = 0.01,
-        **kwargs,  # ASSUMPTION: forwarded so optim={...} works, see note below
+        **kwargs,
     ):
         super().__init__(**kwargs)
         self.models = nn.ModuleList(

@@ -121,7 +121,7 @@ def train_dynamics(pets, buffer, batch_size, epochs, seed, device):
         data=TransitionData(buffer, batch_size),
         seed=seed,
     )()
-    pets.to(device)  # Lightning can move the module back to CPU after fit
+    pets.to(device)
 
 
 def run_pets_pusher():
@@ -148,9 +148,8 @@ def run_pets_pusher():
         num_models=num_models,
         hidden_dim=200,
         optim={
-            # AdamW with no weight decay is plain Adam, which the old code used
             "optimizer": {"type": "AdamW", "lr": 1e-3, "weight_decay": 0.0},
-            "scheduler": {"type": "ConstantLR", "factor": 1.0},  # UNSURE
+            "scheduler": {"type": "ConstantLR", "factor": 1.0},
         },
     ).to(device)
     cem = CEMOptimizer(
