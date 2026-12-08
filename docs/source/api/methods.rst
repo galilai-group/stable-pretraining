@@ -95,6 +95,7 @@ input, either in pixel space or in a latent feature space.
    VISReg
    SALT
 
+
 Other
 -----
 
@@ -103,3 +104,4 @@ Other
    :template: myclass_template.rst
 
    NEPA
+   PETS

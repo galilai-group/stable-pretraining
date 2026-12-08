@@ -49,7 +49,7 @@ Methods come in two forms:
 | VICRegL | — | `VICRegL` | `VICRegLoss` | — | [Bardes et al., 2022](https://arxiv.org/abs/2210.01571) |
 | VISReg | — | `VISReg` | — | — | [Wu et al., 2026](https://arxiv.org/abs/2606.02572) |
 | WMSE | — | `WMSE` | — | — | [Ermolov et al., 2021](https://arxiv.org/abs/2007.06346) |
-
+| PETS | `pets` | `PETS` | `GaussianNLLLoss` | — | [Chua et al., 2018](https://arxiv.org/abs/1805.12114) |
 ---
 
 ## Using Forward Functions
@@ -114,3 +114,4 @@ All loss classes are importable from `stable_pretraining.losses`:
 | `MAELoss` | MAE |
 | `CLIPLoss` | Multimodal CLIP-style objectives |
 | `NegativeCosineSimilarity` | SimSiam, general use |
+| `GaussianNLLLoss` | PETS |

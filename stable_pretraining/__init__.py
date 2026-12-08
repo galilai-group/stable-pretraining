@@ -188,6 +188,7 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "SimCLR": ("stable_pretraining.methods.simclr", "SimCLR"),
     "SwAV": ("stable_pretraining.methods.swav", "SwAV"),
     "VICReg": ("stable_pretraining.methods.vicreg", "VICReg"),
+    "PETS": ("stable_pretraining.methods.pets", "PETS"),
 }
 
 # Sub-packages exposed as attributes of `stable_pretraining`.
@@ -492,6 +493,7 @@ __all__ = [
     "SwAV",
     "VICReg",
     "log",
+    "PETS",
     "log_dict",
     # Loggers
     "loggers",
