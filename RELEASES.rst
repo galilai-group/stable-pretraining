@@ -4,6 +4,11 @@ Unreleased
 
 **New method**
 
+- ``LeVLJEPA``: adds bidirectional vision-language prediction with
+  stop-gradient targets and per-modality SIGReg. Supports custom image and
+  text encoders and includes a Flickr8k training example with a CLIP control
+  and an ADE20K frozen-feature segmentation example. Paired CC12M benchmark
+  recipes cover segmentation, classification and image-text retrieval.
 - ``PMSN`` (Prior Matching for Siamese Networks): extends ``MSN`` by replacing
   its uniform-prior mean-entropy regulariser with a KL-divergence term against
   an arbitrary prior distribution over prototypes (power-law by default,
