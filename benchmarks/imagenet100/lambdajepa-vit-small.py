@@ -17,7 +17,7 @@ import torchmetrics
 
 import stable_pretraining as spt
 from stable_pretraining.data import transforms
-from stable_pretraining.methods.lambda_jepa import LambdaJEPA, LambdaJEPAOutput
+from stable_pretraining.methods.lambda_jepa import LambdaJEPA
 
 
 def _view_transform():
@@ -33,58 +33,6 @@ def _view_transform():
         transforms.RandomHorizontalFlip(p=0.5),
         transforms.ToImage(**spt.data.static.ImageNet),
     )
-
-
-def lambdajepa_forward(self, batch, stage):
-    """λ-JEPA forward: multi-view invariance + SACReg.
-
-    Expects ``self`` to have attributes:
-        - ``model``: :class:`LambdaJEPA` module
-
-    Batch format:
-        - Training: dict of named views (``"view_0"``, ``"view_1"``, etc.)
-        - Eval: single dict with ``"image"`` key
-
-    Args:
-        self: Module instance (automatically bound).
-        batch: Named view dict or single-image dict.
-        stage: Training stage ('train', 'val', or 'test').
-
-    Returns:
-        Dictionary with ``"loss"``, ``"embedding"``, and optionally ``"label"``.
-    """
-    out = {}
-    if stage == "fit":
-        views = [batch[key]["image"] for key in batch if key.startswith("view")]
-        labels = next(batch[key]["label"] for key in batch if key.startswith("view"))
-        output: LambdaJEPAOutput = self.model.forward(global_views=views)
-        out["label"] = labels.repeat(len(views))
-    else:
-        output: LambdaJEPAOutput = self.model.forward(images=batch["image"])
-        out["label"] = batch["label"].long()
-
-    out["loss"] = output.loss
-    out["embedding"] = output.embedding
-
-    self.log(
-        f"{stage}/inv", output.inv_loss, on_step=True, on_epoch=True, sync_dist=True
-    )
-    self.log(
-        f"{stage}/sacreg_z",
-        output.sacreg_z_loss,
-        on_step=True,
-        on_epoch=True,
-        sync_dist=True,
-    )
-    self.log(
-        f"{stage}/sacreg_h",
-        output.sacreg_h_loss,
-        on_step=True,
-        on_epoch=True,
-        sync_dist=True,
-    )
-    self.log(f"{stage}/loss", output.loss, on_step=True, on_epoch=True, sync_dist=True)
-    return out
 
 
 def main():
@@ -105,7 +53,7 @@ def main():
     data_dir = str(get_data_dir("imagenet100"))
 
     train_transform = transforms.MultiViewTransform(
-        {f"view_{i}": _view_transform() for i in range(num_views)}
+        [_view_transform() for _ in range(num_views)]
     )
     val_transform = transforms.Compose(
         transforms.RGB(),
@@ -143,7 +91,7 @@ def main():
 
     # λ-JEPA paper recipe (ImageNet-100, ViT-S/16): loss weights 32.8 / 157.8 /
     # 1.894, slices of 128 and queues of 3 steps, pairwise invariance.
-    model = LambdaJEPA(
+    module = LambdaJEPA(
         encoder_name="vit_small_patch16_224",
         w_inv=32.8,
         beta_z=157.8,
@@ -153,11 +101,6 @@ def main():
         z_queue_length=3 * 128,
         h_queue_length=3 * 128,
         ema_target=False,
-    )
-
-    module = spt.Module(
-        model=model,
-        forward=lambdajepa_forward,
         optim={
             "optimizer": {
                 "type": "AdamW",
@@ -185,7 +128,7 @@ def main():
                 name="linear_probe",
                 input="embedding",
                 target="label",
-                probe=nn.Linear(model.embed_dim, num_classes),
+                probe=nn.Linear(module.embed_dim, num_classes),
                 loss=nn.CrossEntropyLoss(),
                 metrics={
                     "top1": torchmetrics.classification.MulticlassAccuracy(num_classes),
@@ -203,14 +146,14 @@ def main():
                 metrics={
                     "top1": torchmetrics.classification.MulticlassAccuracy(num_classes)
                 },
-                input_dim=model.embed_dim,
+                input_dim=module.embed_dim,
                 k=20,
             ),
             spt.callbacks.RankMe(
                 name="rankme",
                 target="embedding",
                 queue_length=1000,
-                target_shape=model.embed_dim,
+                target_shape=module.embed_dim,
             ),
             pl.pytorch.callbacks.LearningRateMonitor(logging_interval="step"),
         ],

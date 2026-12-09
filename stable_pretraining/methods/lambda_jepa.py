@@ -11,111 +11,30 @@ References:
 
 Example::
 
-    from stable_pretraining.methods import LambdaJEPA
+    import stable_pretraining as spt
 
-    model = LambdaJEPA("vit_small_patch16_224")
+    model = spt.LambdaJEPA("vit_small_patch16_224")
 
-    global_images = [torch.randn(4, 3, 224, 224)] * 4
+    views = [{"image": torch.randn(4, 3, 224, 224)} for _ in range(4)]
     model.train()
-    output = model(global_images)
-    output.loss.backward()
+    outputs = model({"views": views}, stage="fit")
+    outputs["loss"].backward()
 
     model.eval()
-    output = model(images=torch.randn(4, 3, 224, 224))
-    features = output.embedding  # [N, D]
+    outputs = model({"image": torch.randn(4, 3, 224, 224)}, stage="validate")
+    features = outputs["embedding"]  # [N, D]
 """
 
-from dataclasses import dataclass
-from typing import Optional
+from typing import Any, Optional
 
 import timm
 import torch
 import torch.nn as nn
-from transformers.utils import ModelOutput
 
 from stable_pretraining import Module
 from stable_pretraining.backbone import MLP, TeacherStudentWrapper
-from stable_pretraining.callbacks.queues import UnsortedQueue
-from stable_pretraining.utils import all_gather, is_dist_avail_and_initialized
-
-
-class SACRegLoss(nn.Module):
-    """SACReg sliced Gaussian moment regularizer.
-
-    The batch of embeddings is projected onto a random orthonormal slice
-    of width ``d'`` and its mean ``μ`` and covariance ``Σ`` (normalized by
-    ``B - 1``) are regularized toward a standard Gaussian via::
-
-        SACReg = ½ (‖μ‖² + tr(Σ + εI) - log det(Σ + εI) - d') / d'
-
-    :param slice_dim: Slice width ``d'`` (default: 128).
-    :param eps: Ridge added to the slice covariance (default: 1e-4).
-    :param queue_length: Number of previous (detached) inputs kept in a FIFO
-        queue and concatenated with the current batch (default: 0, no queue).
-
-    Note:
-        Statistics are computed in float32 over the batch gathered from all
-        ranks. Pass the same ``generator`` on every rank so that all ranks
-        draw the same slice.
-    """
-
-    def __init__(self, slice_dim: int = 128, eps: float = 1e-4, queue_length: int = 0):
-        super().__init__()
-        self.slice_dim = slice_dim
-        self.eps = eps
-        self.queue = UnsortedQueue(max_length=queue_length) if queue_length else None
-
-    def forward(
-        self, x: torch.Tensor, generator: Optional[torch.Generator] = None
-    ) -> torch.Tensor:
-        """:param x: Embeddings [B, D].
-
-        :param generator: Random generator for the slice (default: global RNG).
-        :return: Scalar SACReg loss.
-        """
-        with torch.autocast(device_type=x.device.type, enabled=False):
-            x = torch.cat(all_gather(x.float()))
-
-            samples = x
-            if self.training and self.queue is not None:
-                queued = self.queue.get()
-                if len(queued):
-                    samples = torch.cat([x, queued])
-                self.queue.append(x.detach())
-
-            gauss = torch.randn(
-                samples.size(1),
-                self.slice_dim,
-                device=samples.device,
-                generator=generator,
-            )
-            q, _ = torch.linalg.qr(gauss)
-            p = samples @ q
-            d = p.size(1)
-            mu = p.mean(0)
-            centered = p - mu
-            cov = centered.T @ centered / (p.size(0) - 1)
-            cov = cov + self.eps * torch.eye(d, device=p.device)
-            logdet = 2 * torch.linalg.cholesky(cov).diagonal().log().sum()
-            return 0.5 * (mu.square().sum() + cov.diagonal().sum() - logdet - d) / d
-
-
-@dataclass
-class LambdaJEPAOutput(ModelOutput):
-    """Output from LambdaJEPA forward pass.
-
-    :ivar loss: Combined invariance + SACReg loss (0 in eval mode).
-    :ivar embedding: Backbone embeddings [V*N, D] (train) or [N, D] (eval).
-    :ivar inv_loss: Invariance component.
-    :ivar sacreg_z_loss: Projector SACReg component.
-    :ivar sacreg_h_loss: Backbone SACReg component.
-    """
-
-    loss: torch.Tensor = None
-    embedding: torch.Tensor = None
-    inv_loss: torch.Tensor = None
-    sacreg_z_loss: torch.Tensor = None
-    sacreg_h_loss: torch.Tensor = None
+from stable_pretraining.forward import lambda_jepa
+from stable_pretraining.losses import SACRegLoss
 
 
 class LambdaJEPA(Module):
@@ -152,6 +71,8 @@ class LambdaJEPA(Module):
     :param ema_decay_end: Final EMA decay when ``ema_target`` (default: 1.0)
     :param pretrained: Load pretrained timm weights
     :param drop_path_rate: Stochastic depth rate for the backbone (default: 0.1)
+    :param kwargs: Passed to :class:`~stable_pretraining.Module`, including
+        ``optim`` and ``hparams``.
 
     Note:
         - The defaults are the paper's ImageNet-1k ViT-B/16 setting (6 global
@@ -159,8 +80,10 @@ class LambdaJEPA(Module):
           ``beta_z=225.50``, ``beta_h=1.671``, ``h_slice_dim=128`` and
           ``h_queue_length=384``; on ImageNet-100 it uses the pairwise
           invariance (``ema_target=False``).
-        - Use :class:`~stable_pretraining.callbacks.TeacherStudentCallback`
-          to drive teacher EMA updates during training.
+        - The forward pass is :func:`stable_pretraining.forward.lambda_jepa`.
+          With ``ema_target``, :class:`~stable_pretraining.Manager` adds
+          :class:`~stable_pretraining.callbacks.TeacherStudentCallback` to
+          drive the teacher EMA updates.
 
     Example::
 
@@ -168,32 +91,20 @@ class LambdaJEPA(Module):
         images = torch.randn(4, 3, 224, 224)
 
         model.train()
-        output = model(global_views=[images] * 4)
-        output.loss.backward()
+        outputs = model({"views": [{"image": images}] * 4}, stage="fit")
+        outputs["loss"].backward()
 
         model.eval()
-        output = model(images=images)
-        features = output.embedding  # [4, 768]
+        outputs = model({"image": images}, stage="validate")
+        features = outputs["embedding"]  # [4, 768]
 
-    Example with Lightning::
+    Example with :class:`~stable_pretraining.Manager`::
 
-        import lightning as pl
-        from stable_pretraining.methods import LambdaJEPA
-
-
-        class LambdaJEPALightning(pl.LightningModule):
-            def __init__(self):
-                super().__init__()
-                self.model = LambdaJEPA("vit_base_patch16_224")
-
-            def training_step(self, batch, batch_idx):
-                views = [v["image"] for v in batch["views"]]
-                output = self.model(global_views=views)
-                self.log("loss", output.loss)
-                return output.loss
-
-            def configure_optimizers(self):
-                return torch.optim.AdamW(self.parameters(), lr=1e-3)
+        model = LambdaJEPA(
+            "vit_base_patch16_224",
+            optim={"optimizer": {"type": "AdamW", "lr": 1e-3, "weight_decay": 0.05}},
+        )
+        spt.Manager(trainer=trainer, module=model, data=data)()
     """
 
     def __init__(
@@ -213,8 +124,9 @@ class LambdaJEPA(Module):
         ema_decay_end: float = 1.0,
         pretrained: bool = False,
         drop_path_rate: float = 0.1,
+        **kwargs: Any,
     ):
-        super().__init__()
+        super().__init__(**kwargs)
 
         self.backbone = timm.create_model(
             encoder_name,
@@ -264,92 +176,18 @@ class LambdaJEPA(Module):
         self.beta_h = beta_h
         self.embed_dim = embed_dim
 
-    @staticmethod
-    def _invariance(
-        z: torch.Tensor, target: Optional[torch.Tensor] = None
-    ) -> torch.Tensor:
-        """Compute the invariance loss.
-
-        The pairwise MSE over views equals ``2V / (V - 1)`` times the MSE to
-        the view center; with ``target`` the center is replaced by it.
-
-        :param z: View projections [V, N, K].
-        :param target: Optional per-image target [N, K].
-        :return: Scalar invariance loss.
-        """
-        V = z.size(0)
-        center = z.mean(0, keepdim=True) if target is None else target.unsqueeze(0)
-        return (z - center).square().mean() * (2 * V / (V - 1))
-
-    def _slice_generator(self, device: torch.device) -> torch.Generator:
-        """Return a generator seeded with the training step for the SACReg slices.
-
-        :param device: Device of the embeddings.
-        :return: Generator shared by all ranks.
-        """
-        with torch.no_grad():
-            step = self.slice_step.clone()
-            if is_dist_avail_and_initialized():
-                torch.distributed.broadcast(step, src=0)
-            self.slice_step.add_(1)
-        return torch.Generator(device=device).manual_seed(step.item())
-
     def forward(
-        self,
-        global_views: Optional[list[torch.Tensor]] = None,
-        images: Optional[torch.Tensor] = None,
-    ) -> LambdaJEPAOutput:
-        if self.training:
-            assert global_views is not None and len(global_views) >= 2, (
-                "at least two global_views must be provided in training mode"
-            )
+        self, batch: dict[str, Any], stage: str = "fit"
+    ) -> dict[str, torch.Tensor]:
+        """Run :func:`stable_pretraining.forward.lambda_jepa` on a batch.
 
-            bs = global_views[0].shape[0]
-            n_views = len(global_views)
+        Args:
+            batch: ``{"views": [view dicts]}`` in training, or a dict with
+                ``"image"`` for single-view evaluation.
+            stage: Training stage ('fit', 'validate', 'test' or 'predict').
 
-            images = torch.cat(global_views)
-            if self.ema_target:
-                features = self.backbone.forward_student(images)
-                projected = self.projector.forward_student(features)
-                teacher_features = self.backbone.forward_teacher(images)
-                target = self.projector.forward_teacher(teacher_features)
-                target = target.view(n_views, bs, -1).mean(0)
-            else:
-                features = self.backbone(images)
-                projected = self.projector(features)
-                target = None
-
-            h = features.view(n_views, bs, -1)
-            z = projected.view(n_views, bs, -1)
-
-            inv_loss = self._invariance(z, target)
-            generator = self._slice_generator(z.device)
-            sacreg_z_loss = self.sacreg_z(z.mean(0), generator)
-            sacreg_h_loss = self.sacreg_h(h.mean(0), generator)
-
-            loss = (
-                self.w_inv * inv_loss
-                + self.beta_z * sacreg_z_loss
-                + self.beta_h * sacreg_h_loss
-            )
-            return LambdaJEPAOutput(
-                loss=loss,
-                embedding=features.detach(),
-                inv_loss=inv_loss,
-                sacreg_z_loss=sacreg_z_loss,
-                sacreg_h_loss=sacreg_h_loss,
-            )
-        else:
-            assert images is not None, "images must be provided in eval mode"
-            if self.ema_target:
-                embedding = self.backbone.forward_student(images)
-            else:
-                embedding = self.backbone(images)
-            zero = torch.tensor(0.0, device=images.device)
-            return LambdaJEPAOutput(
-                loss=zero,
-                embedding=embedding,
-                inv_loss=zero,
-                sacreg_z_loss=zero,
-                sacreg_h_loss=zero,
-            )
+        Returns:
+            Dictionary with ``"embedding"``, ``"label"`` when present and, in
+            training, ``"loss"`` and its terms.
+        """
+        return lambda_jepa(self, batch, stage)

@@ -23,8 +23,10 @@ Unreleased
   random orthonormal slice) applied to the per-image view centers of both the
   projections and the backbone embeddings, per Demirel et al., "λ-JEPA:
   Spectral Anti-Collapse Regularization for Self-Supervised Learning" (2026).
-  Registered in ``stable_pretraining.methods`` and ``METHODS.md``, with an
-  ImageNet-100 ViT-S/16 benchmark under
+  ``SACRegLoss`` is in ``stable_pretraining.losses`` and the composable form is
+  ``stable_pretraining.forward.lambda_jepa``. Registered in
+  ``stable_pretraining.methods`` (also exported as ``spt.LambdaJEPA``) and
+  ``METHODS.md``, with an ImageNet-100 ViT-S/16 benchmark under
   ``benchmarks/imagenet100/lambdajepa-vit-small.py`` and an ImageNet-1k ViT-B/16
   benchmark under ``benchmarks/imagenet1k/lambdajepa-vit-base.py``.
 
