@@ -42,7 +42,7 @@ def _two_views() -> Tuple[torch.Tensor, torch.Tensor]:
 
 def _assert_loss_and_backward(model: torch.nn.Module, output) -> None:
     """Loss must be a finite scalar with a working ``.backward()``."""
-    loss = output.loss
+    loss = output["loss"] if isinstance(output, dict) else output.loss
     assert loss is not None, "method returned None loss"
     assert loss.ndim == 0, f"loss must be scalar, got shape {tuple(loss.shape)}"
     assert torch.isfinite(loss), f"loss must be finite, got {loss.item()}"
@@ -254,6 +254,19 @@ def test_visreg_forward_backward():
     g = torch.Generator().manual_seed(2)
     local1 = torch.randn(B, C, 96, 96, generator=g)
     output = model.forward(global_views=[v1, v2], local_views=[local1])
+    _assert_loss_and_backward(model, output)
+
+
+def test_lambda_jepa_forward_backward():
+    model = M.LambdaJEPA(
+        encoder_name=TINY_VIT,
+        h_slice_dim=128,
+        z_queue_length=0,
+        h_queue_length=0,
+    )
+    model.train()
+    v1, v2 = _two_views()
+    output = model({"views": [{"image": v1}, {"image": v2}]}, stage="fit")
     _assert_loss_and_backward(model, output)
 
 
