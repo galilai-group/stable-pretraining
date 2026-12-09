@@ -3,6 +3,8 @@
 import lightning as pl
 import pytest
 import torch
+from torch import nn
+from torch.utils.data import DataLoader
 
 import stable_pretraining as spt
 from stable_pretraining.callbacks.queue import OnlineQueue
@@ -81,3 +83,93 @@ def test_restart_restores_model_optimizers_schedulers_teacher_and_callbacks(
         _assert_tree_close(
             resumed_trainer.callback_metrics[key], full_trainer.callback_metrics[key]
         )
+
+
+# ---------------------------------------------------------------------------
+# Method-specific tests: a real method class trained through spt.Manager.
+# The tests above use a toy module to check the general resume machinery.
+# ---------------------------------------------------------------------------
+
+# PolyView: 3 steps per epoch, _PV_VIEWS * _PV_BATCH = 12 rows per step.
+_PV_VIEWS, _PV_SAMPLES, _PV_BATCH = 3, 12, 4
+
+
+def _poly_view_data() -> spt.data.DataModule:
+    generator = torch.Generator().manual_seed(23)
+    images = torch.randn(_PV_SAMPLES, _PV_VIEWS, 3, 8, 8, generator=generator)
+    labels = torch.arange(_PV_SAMPLES) % 2
+    train = [
+        {
+            "views": [
+                {"image": images[i, v], "label": labels[i]} for v in range(_PV_VIEWS)
+            ]
+        }
+        for i in range(_PV_SAMPLES)
+    ]
+    val = [{"image": images[i, 0], "label": labels[i]} for i in range(_PV_BATCH)]
+    return spt.data.DataModule(
+        train=DataLoader(train, batch_size=_PV_BATCH, shuffle=False),
+        val=DataLoader(val, batch_size=_PV_BATCH, shuffle=False),
+    )
+
+
+def _poly_view() -> spt.PolyView:
+    with torch.random.fork_rng(devices=[]):
+        torch.manual_seed(31)
+        # BatchNorm in the backbone so training goes through the one-call
+        # encoding path where its statistics span all views.
+        backbone = nn.Sequential(
+            nn.Conv2d(3, 4, 3, padding=1),
+            nn.BatchNorm2d(4),
+            nn.ReLU(),
+            nn.AdaptiveAvgPool2d(1),
+            nn.Flatten(),
+        )
+        module = spt.PolyView(
+            encoder_name=backbone, projector_dims=(8, 4), temperature=0.5
+        )
+    module.optim = {
+        "optimizer": {"type": "SGD", "lr": 0.05, "momentum": 0.9},
+        "scheduler": {"type": "ExponentialLR", "gamma": 0.9},
+        "interval": "step",
+    }
+    return module
+
+
+def test_poly_view_resume_matches_uninterrupted(tmp_path):
+    # Reference: train 2 epochs without interruption.
+    steps_per_epoch = _PV_SAMPLES // _PV_BATCH
+    reference, expected = _poly_view(), _Trace()
+    full_trainer = _run(reference, [expected], max_epochs=2, data=_poly_view_data())
+    assert full_trainer.global_step == 2 * steps_per_epoch
+    full_loss = full_trainer.callback_metrics["fit/loss_epoch"]
+    assert torch.isfinite(full_loss)
+
+    # First leg: stop after 1 epoch, check it matches the reference, and save.
+    interrupted, first = _poly_view(), _Trace()
+    first_trainer = _run(
+        interrupted, [first, _StopAfterEpoch()], max_epochs=2, data=_poly_view_data()
+    )
+    assert first_trainer.global_step == steps_per_epoch
+    _assert_tree_close(first.epochs[0], expected.epochs[0])
+    checkpoint = tmp_path / "poly_view.ckpt"
+    first_trainer.save_checkpoint(checkpoint)
+
+    # Resume a perturbed fresh model, so matching proves the checkpoint loaded.
+    resumed, second = _poly_view(), _Trace()
+    with torch.no_grad():
+        for parameter in resumed.backbone.parameters():
+            parameter.add_(10)
+    resumed_trainer = _run(
+        resumed, [second], max_epochs=2, ckpt_path=checkpoint, data=_poly_view_data()
+    )
+
+    # Resumed run starts at the checkpoint and ends where the reference ends.
+    _assert_tree_close(second.start, first.epochs[0])
+    _assert_tree_close(
+        _snapshot(resumed_trainer, resumed), _snapshot(full_trainer, reference)
+    )
+    assert resumed_trainer.global_step == full_trainer.global_step
+    torch.testing.assert_close(
+        resumed_trainer.callback_metrics["fit/loss_epoch"], full_loss
+    )
