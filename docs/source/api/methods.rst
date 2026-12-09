@@ -69,6 +69,7 @@ online clustering to learn representations without negative pairs.
    DINOv2
    DINOv3
    iBOT
+   ReSSL
    SwAV
    MSN
    Data2Vec
