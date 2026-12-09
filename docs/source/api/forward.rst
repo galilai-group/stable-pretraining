@@ -224,7 +224,7 @@ ReSSL
       ressl_loss:
         _target_: stable_pretraining.losses.ReSSLLoss
         temperature_student: 0.1
-        temperature_teacher: 0.04
+        temperature_teacher: 0.05
 
 VICReg
 ~~~~~~

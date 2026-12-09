@@ -177,7 +177,7 @@ def main():
         forward=forward.ressl,
         ressl_loss=spt.losses.ReSSLLoss(
             temperature_student=0.1,
-            temperature_teacher=0.04,
+            temperature_teacher=0.05,
         ),
         queue=queue,
         optim={
