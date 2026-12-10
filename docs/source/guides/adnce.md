@@ -75,10 +75,10 @@ callbacks to evaluate features without changing the encoder's gradients.
 From a checkout with the package installed, run the default CIFAR-10 experiment:
 
 ```bash
-python examples/adnce_cifar10.py --method adnce --download \
+python benchmarks/adnce_cifar10.py --method adnce --download \
     --data-dir ~/data --output-dir outputs/adnce --accelerator gpu \
     --epochs 50 --seed 0
-python examples/adnce_cifar10.py --method simclr \
+python benchmarks/adnce_cifar10.py --method simclr \
     --data-dir ~/data --output-dir outputs/simclr --accelerator gpu \
     --epochs 50 --seed 0
 ```
@@ -90,16 +90,16 @@ claiming a reliable improvement. Hyperparameter comparisons should give the
 baseline a comparable tuning budget, including its temperature.
 
 For CIFAR-100, add `--dataset cifar100`. The online probe then predicts 100
-classes, and the example keeps the same fixed 45,000/5,000 training-only split.
+classes, and the benchmark keeps the same fixed 45,000/5,000 training-only split.
 The authors' [CIFAR-100 recipe](https://github.com/junkangwu/ADNCE/blob/cdd110f85402641d52762ba63aa2a17ba907a6f9/image/README.md)
 uses temperature `0.3`, `mu=0.5`, and `sigma=1.0`; select these explicitly because
 the CLI retains its CIFAR-10 loss defaults:
 
 ```bash
-python examples/adnce_cifar10.py --dataset cifar100 --method adnce --download \
+python benchmarks/adnce_cifar10.py --dataset cifar100 --method adnce --download \
     --temperature 0.3 --mu 0.5 --sigma 1.0 --epochs 50 --seed 0 \
     --data-dir ~/data --output-dir outputs/adnce-cifar100 --accelerator gpu
-python examples/adnce_cifar10.py --dataset cifar100 --method simclr \
+python benchmarks/adnce_cifar10.py --dataset cifar100 --method simclr \
     --temperature 0.3 --epochs 50 --seed 0 \
     --data-dir ~/data --output-dir outputs/simclr-cifar100 --accelerator gpu
 ```
@@ -113,7 +113,7 @@ CIFAR-100 as well; this option does not reproduce the paper's test protocol.
 The defaults use the reference architecture and optimizer: low-resolution
 ResNet-50 (3-by-3 first convolution, no max-pool), a `2048 → 512 → 128` projector
 with batch normalization and ReLU in the hidden layer, Adam at constant learning
-rate `1e-3`, weight decay `1e-6`, batch size 256, and 400 epochs. The example's
+rate `1e-3`, weight decay `1e-6`, batch size 256, and 400 epochs. The benchmark's
 Gaussian blur uses the existing torchvision-based transform with the same
 kernel size, probability, and sigma range as the authors' OpenCV blur; those
 backends need not produce pixel-identical results. `--backbone resnet18` is a
@@ -142,7 +142,7 @@ controlled loss-only experiment.
 For a bounded debugging run after downloading the data:
 
 ```bash
-python examples/adnce_cifar10.py --backbone resnet18 --accelerator cpu \
+python benchmarks/adnce_cifar10.py --backbone resnet18 --accelerator cpu \
     --epochs 1 --max-steps 2 --batch-size 16 --num-workers 0 \
     --train-samples 128 --val-size 100 --probe-samples 100 \
     --output-dir outputs/adnce-smoke
@@ -174,12 +174,12 @@ Resume a **trusted** local checkpoint with the same dataset, architecture, loss
 settings, split, and batch configuration, setting the desired total epoch count:
 
 ```bash
-python examples/adnce_cifar10.py --method adnce --accelerator gpu \
+python benchmarks/adnce_cifar10.py --method adnce --accelerator gpu \
     --epochs 50 --resume /absolute/path/to/checkpoints/last.ckpt \
     --data-dir ~/data --output-dir outputs/adnce-resumed --seed 0
 ```
 
-Resume restores optimizer and callback state through `Manager`. The example's
+Resume restores optimizer and callback state through `Manager`. The benchmark's
 seeded data loader restarts its random stream after a fresh invocation; resume
 is not promised to reproduce the exact uninterrupted minibatch/augmentation
 sequence, especially for a checkpoint saved partway through an epoch. The JSON
@@ -194,5 +194,5 @@ Use `spt web outputs/` to inspect locally recorded training curves.
 
 Record each run's actual schedule, split, model, global batch size, seed, software
 version, code revision, validation accuracy, elapsed time, and memory use. Report
-unfinished, skipped, or failed checks explicitly. This example contains no
+unfinished, skipped, or failed checks explicitly. This benchmark contains no
 pre-filled accuracy claims; fill an experiment table only after runs finish.
