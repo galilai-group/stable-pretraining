@@ -47,6 +47,12 @@ python benchmarks/cifar10/barlow-resnet18.py
 python benchmarks/cifar10/nnclr-resnet18.py
 ```
 
+### CIFAR-10 and CIFAR-100 ADNCE benchmarks
+
+Run `python benchmarks/adnce_cifar10.py --help` for options. The
+[ADNCE guide](../docs/source/guides/adnce.md) provides paired ADNCE and SimCLR
+commands for both datasets.
+
 ## Notes
 
 - The data directory will be created automatically if it doesn't exist
