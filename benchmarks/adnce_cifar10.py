@@ -1,7 +1,7 @@
 """ADNCE on CIFAR
 ==============
 
-Run ``python examples/adnce_cifar10.py --help`` for options. This development
+Run ``python benchmarks/adnce_cifar10.py --help`` for options. This development
 benchmark holds out part of the *training* set and never reads the official
 CIFAR test set. CIFAR-10 is the default; select CIFAR-100 with
 ``--dataset cifar100``. See ``docs/source/guides/adnce.md`` for the evaluation
