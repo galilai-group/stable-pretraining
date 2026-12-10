@@ -1,4 +1,4 @@
-"""Data-isolation and frozen-evaluation checks for the ADNCE example."""
+"""Data-isolation and frozen-evaluation checks for the ADNCE benchmark."""
 
 import importlib.util
 from pathlib import Path
@@ -13,7 +13,7 @@ from torch.utils.data import DataLoader
 
 @pytest.fixture
 def example():
-    path = Path(__file__).resolve().parents[3] / "examples" / "adnce_cifar10.py"
+    path = Path(__file__).resolve().parents[3] / "benchmarks" / "adnce_cifar10.py"
     spec = importlib.util.spec_from_file_location("adnce_cifar10", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
