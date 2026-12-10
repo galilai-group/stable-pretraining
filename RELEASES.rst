@@ -7,7 +7,7 @@ Unreleased
 - ``ADNCE``: adaptive negative weighting for contrastive learning, following
   Wu et al., "Understanding Contrastive Learning via Distributionally Robust
   Optimization" (NeurIPS 2023). Adds ``ADNCELoss``, a composable ``adnce`` forward
-  function, a dictionary-based ``ADNCE`` method class, and a CIFAR-10/CIFAR-100 example
+  function, a dictionary-based ``ADNCE`` method class, and a CIFAR-10/CIFAR-100 benchmark
   with a matched SimCLR baseline and held-out frozen-feature evaluation. The
   loss uses stable logarithmic calculations and gradient-preserving distributed
   gathering while retaining the authors' image-loss stop-gradient convention.
