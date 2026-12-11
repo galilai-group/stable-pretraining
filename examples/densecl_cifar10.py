@@ -178,10 +178,10 @@ logger = CSVLogger(
 # )
 
 trainer = pl.Trainer(
-    max_epochs=1,
+    max_epochs=2,
     accelerator="gpu",
     devices=1,
-    limit_train_batches=5,
+    limit_train_batches=1,
     limit_val_batches=1,
     callbacks=[linear_probe, knn_probe],
     fast_dev_run=False,
@@ -189,7 +189,7 @@ trainer = pl.Trainer(
     logger=logger,
 )
 
-ckpt_path = None
+ckpt_path = "/oscar/home/eslin/.cache/stable-pretraining/runs/20261211/144453/f039a30cd035/checkpoints/last.ckpt"
 
 manager = Manager(
     trainer=trainer,
