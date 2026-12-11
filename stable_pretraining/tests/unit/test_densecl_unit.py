@@ -235,9 +235,7 @@ class _Host(nn.Module):
         self.register_buffer("queue_ptr", torch.zeros(1, dtype=torch.long))
         self.logged = {}  # records whatever densecl logs
 
-    # Reuse the real implementations so these tests cover the PR code.
-    update_momentum_encoder = DenseCL.update_momentum_encoder
-    dequeue_and_enqueue = DenseCL.dequeue_and_enqueue
+    # EMA updates and queue insertion are exercised through densecl().
 
     def log(self, name, value, *args, **kwargs):
         """Stand-in for LightningModule.log (a plain nn.Module has no `log`)."""
