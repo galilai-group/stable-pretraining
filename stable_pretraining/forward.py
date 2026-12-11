@@ -787,12 +787,12 @@ def dino(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tensor]:
             backbone = spt.TeacherStudentWrapper(
                 spt.backbone.vit_hf("google/vit-base-patch16-224")
             )
-            projector = spt.TeacherStudentWrapper(spt.backbone.MLP(768, [2048], 65536))
+            projector = spt.TeacherStudentWrapper(spt.backbone.MLP(768, [2048], 4096))
             module = spt.Module(
                 forward=dino,
                 backbone=backbone,
                 projector=projector,
-                dino_loss=spt.losses.DINOv1Loss(out_dim=65536),
+                dino_loss=spt.losses.DINOv1Loss(out_dim=4096),
                 warmup_temperature_teacher=0.04,
                 temperature_teacher=0.07,
                 warmup_epochs_temperature_teacher=30,
@@ -1002,16 +1002,16 @@ def dinov2(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tensor]:
                 "google/vit-base-patch16-224", use_mask_token=True
             )
             backbone = spt.TeacherStudentWrapper(vit)
-            projector = spt.TeacherStudentWrapper(spt.backbone.MLP(768, [2048], 65536))
+            projector = spt.TeacherStudentWrapper(spt.backbone.MLP(768, [2048], 4096))
             patch_projector = spt.TeacherStudentWrapper(
-                spt.backbone.MLP(768, [2048], 65536)
+                spt.backbone.MLP(768, [2048], 4096)
             )
             module = spt.Module(
                 forward=dinov2,
                 backbone=backbone,
                 projector=projector,
                 patch_projector=patch_projector,
-                dinov2_loss=spt.losses.DINOv2Loss(out_dim=65536),
+                dinov2_loss=spt.losses.DINOv2Loss(out_dim=4096),
                 warmup_temperature_teacher=0.04,
                 temperature_teacher=0.07,
                 warmup_epochs_temperature_teacher=30,
@@ -1276,28 +1276,7 @@ def densecl(
     batch: dict,
     stage: str = "fit",
 ) -> dict:
-    """Run DenseCL with momentum targets and historical feature dictionaries.
-
-    The query encoder is the backbone plus global and local projectors.
-    The target encoder is their momentum-updated copy.
-
-    Both global and dense contrastive losses use historical keys from their
-    respective queues once those queues contain entries. Until then, they
-    use negatives from the current local batch, excluding each query's
-    matching positive.
-
-    Under DDP, historical keys are gathered across all ranks before queue
-    insertion, so every rank maintains the same global dictionaries. During
-    warm-up, in-batch negatives are local to each rank.
-
-    Args:
-        self: Module containing online/target encoders, the loss, and queues.
-        batch: Input batch containing two augmented views.
-        stage: Stage name used for metric logging.
-
-    Returns:
-        Dictionary containing embeddings, optional labels, and training loss.
-    """
+    """Run DenseCL with EMA target encoders and global/dense feature queues."""
     out = {}
     views = _get_views_list(batch)
 
@@ -1319,8 +1298,23 @@ def densecl(
     def pool(feature_map: torch.Tensor) -> torch.Tensor:
         return feature_map.mean(dim=(-2, -1))
 
+    def shuffle_batch(images: torch.Tensor):
+        """Shuffle a batch and return the inverse permutation."""
+        batch_size = images.shape[0]
+        permutation = torch.randperm(batch_size, device=images.device)
+        inverse_permutation = torch.argsort(permutation)
+
+        return images[permutation], inverse_permutation
+
+    def unshuffle_batch(
+        feature_maps: torch.Tensor,
+        inverse_permutation: torch.Tensor,
+    ):
+        return feature_maps[inverse_permutation]
+
     # Online/query encoder.
     q_maps = [self.backbone(image) for image in images]
+
     out["embedding"] = torch.cat(
         [pool(feature_map) for feature_map in q_maps], dim=0
     ).detach()
@@ -1331,13 +1325,10 @@ def densecl(
     if not self.training:
         return out
 
-    # Query projections retain gradient flow.
+    # Online projections retain gradient flow.
     q = [self.global_projector(pool(feature_map)) for feature_map in q_maps]
     r = [self.local_projector(feature_map) for feature_map in q_maps]
 
-    # Update all target-network parameters using EMA. Copy buffers (such as
-    # BatchNorm running statistics) from the online modules rather than
-    # averaging integer counters.
     online_modules = (
         self.backbone,
         self.global_projector,
@@ -1349,10 +1340,10 @@ def densecl(
         self.momentum_local_projector,
     )
 
+    # EMA-update parameters only.
+
     with torch.no_grad():
         for online, target in zip(online_modules, target_modules):
-            target.eval()
-
             online_parameters = dict(online.named_parameters())
             target_parameters = dict(target.named_parameters())
 
@@ -1367,38 +1358,34 @@ def densecl(
                     alpha=1.0 - self.momentum,
                 )
 
-            online_buffers = dict(online.named_buffers())
-            target_buffers = dict(target.named_buffers())
+        shuffled_images_1, inverse_1 = shuffle_batch(images[1])
+        shuffled_images_0, inverse_0 = shuffle_batch(images[0])
 
-            if online_buffers.keys() != target_buffers.keys():
-                raise RuntimeError(
-                    "Online and momentum encoders have different buffer structures."
-                )
+        shuffled_k_maps_1 = self.momentum_backbone(shuffled_images_1)
+        shuffled_k_maps_0 = self.momentum_backbone(shuffled_images_0)
 
-            for name, target_buffer in target_buffers.items():
-                target_buffer.copy_(online_buffers[name])
-
-        # Keys are generated from the opposite view for each query view.
+        # Restore the original sample order so queries and keys match.
         k_maps = [
-            self.momentum_backbone(images[1]),
-            self.momentum_backbone(images[0]),
+            unshuffle_batch(shuffled_k_maps_1, inverse_1),
+            unshuffle_batch(shuffled_k_maps_0, inverse_0),
         ]
+
         k = [
             self.momentum_global_projector(pool(feature_map)) for feature_map in k_maps
         ]
+
         t = [self.momentum_local_projector(feature_map) for feature_map in k_maps]
 
-    # Both queues are registered modules under callbacks_modules.
+    # Read historical keys before inserting this batch's keys.
     global_queue = self.callbacks_modules["densecl_global_queue"]
     dense_queue = self.callbacks_modules["densecl_dense_queue"]
 
-    # Read historical keys BEFORE inserting keys from this batch.
     queue_global = global_queue.get()
     queue_dense = dense_queue.get()
 
-    # An empty queue uses the loss's in-batch negative fallback.
     if queue_global.shape[0] == 0:
         queue_global = None
+
     if queue_dense.shape[0] == 0:
         queue_dense = None
 
@@ -1412,6 +1399,7 @@ def densecl(
         queue_global=queue_global,
         queue_dense=queue_dense,
     )
+
     loss_21 = self.densecl_loss(
         q[1],
         k[1],
@@ -1425,10 +1413,10 @@ def densecl(
 
     out["loss"] = (loss_12 + loss_21) / 2
 
-    # Gather detached keys across ranks before inserting them. Every rank
-    # receives tensors in rank order and therefore builds identical queues.
+    # Gather detached keys across ranks before queue insertion.
     with torch.no_grad():
         current_global_keys = torch.cat(k, dim=0).detach()
+
         current_dense_keys = torch.cat(
             [pool(feature_map) for feature_map in t], dim=0
         ).detach()
@@ -1439,22 +1427,25 @@ def densecl(
             gathered_global = [
                 torch.empty_like(current_global_keys) for _ in range(world_size)
             ]
+
             gathered_dense = [
                 torch.empty_like(current_dense_keys) for _ in range(world_size)
             ]
 
             torch.distributed.all_gather(
-                gathered_global, current_global_keys.contiguous()
+                gathered_global,
+                current_global_keys.contiguous(),
             )
+
             torch.distributed.all_gather(
-                gathered_dense, current_dense_keys.contiguous()
+                gathered_dense,
+                current_dense_keys.contiguous(),
             )
 
             current_global_keys = torch.cat(gathered_global, dim=0)
             current_dense_keys = torch.cat(gathered_dense, dim=0)
 
-        # Insert only after both directional losses have consumed the old
-        # queues. The two queues receive matching entries in matching order.
+        # Insert only after both directional losses have used the old queues.
         global_queue.append(current_global_keys)
         dense_queue.append(current_dense_keys)
 

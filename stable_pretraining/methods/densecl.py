@@ -28,6 +28,10 @@ class DenseCL(Module):
         weight_decay: Optimizer weight decay.
         queue_size: Number of historical projected keys retained per queue.
 
+    The momentum backbone maintains its own BatchNorm running statistics.
+    Its parameters are updated using EMA, but its BatchNorm buffers are not
+    copied from the online backbone.
+
     Under DDP, keys from all ranks are gathered before being added to the
     queues. During queue warm-up, negatives come from each rank's local
     batch; afterward, historical negatives are identical across ranks.
@@ -43,39 +47,44 @@ class DenseCL(Module):
         learning_rate: float = 1e-3,
         momentum: float = 0.999,
         weight_decay: float = 1e-4,
-        queue_size: int = 65536,
+        queue_size: int = 4096,
     ) -> None:
         super().__init__()
 
         if queue_size < 0:
             raise ValueError(f"queue_size must be non-negative, got {queue_size}")
+
         if not 0.0 <= momentum < 1.0:
             raise ValueError(f"momentum must be in [0, 1), got {momentum}")
 
         self.backbone = backbone
+
         self.global_projector = nn.Sequential(
             nn.Linear(feature_dim, feature_dim),
             nn.ReLU(inplace=True),
             nn.Linear(feature_dim, projection_dim),
         )
+
         self.local_projector = nn.Sequential(
             nn.Conv2d(feature_dim, feature_dim, kernel_size=1),
             nn.ReLU(inplace=True),
             nn.Conv2d(feature_dim, projection_dim, kernel_size=1),
         )
 
-        # Target encoder: momentum copies of the entire query encoder.
+        # Target encoder: momentum copies of the complete online encoder.
         self.momentum_backbone = copy.deepcopy(self.backbone)
+
         self.momentum_global_projector = copy.deepcopy(self.global_projector)
+
         self.momentum_local_projector = copy.deepcopy(self.local_projector)
 
+        # Target networks never receive gradients.
         for target in (
             self.momentum_backbone,
             self.momentum_global_projector,
             self.momentum_local_projector,
         ):
             target.requires_grad_(False)
-            target.eval()
 
         self.densecl_loss = DenseCLLoss(
             temperature=temperature,
@@ -87,13 +96,18 @@ class DenseCL(Module):
         self.weight_decay = weight_decay
         self.queue_size = queue_size
 
-        # Register queues before Trainer.fit() so their buffers are included
-        # in the model state from the beginning and can be restored on resume.
+        # Register queues before Trainer.fit() so their buffers are part
+        # of the model state and can be restored when resuming.
         self.callbacks_modules["densecl_global_queue"] = OrderedQueue(
-            queue_size, shape=(projection_dim,), dtype=torch.float32
+            queue_size,
+            shape=(projection_dim,),
+            dtype=torch.float32,
         )
+
         self.callbacks_modules["densecl_dense_queue"] = OrderedQueue(
-            queue_size, shape=(projection_dim,), dtype=torch.float32
+            queue_size,
+            shape=(projection_dim,),
+            dtype=torch.float32,
         )
 
         self.optim = {
@@ -104,12 +118,34 @@ class DenseCL(Module):
             }
         }
 
+        # Set the target networks' initial modes consistently.
+        self.train(self.training)
+
     def train(self, mode: bool = True):
-        """Keep target networks in evaluation mode."""
+        """Set online and momentum network modes.
+
+        During training, the momentum backbone must remain in train mode
+        so its BatchNorm layers update their own running statistics.
+
+        During validation/evaluation, both online and momentum networks
+        use evaluation mode.
+        """
         super().train(mode)
-        self.momentum_backbone.eval()
-        self.momentum_global_projector.eval()
-        self.momentum_local_projector.eval()
+
+        # Unlike the previous implementation, do not force the momentum
+        # backbone into eval mode during training.
+        self.momentum_backbone.train(mode)
+        self.momentum_global_projector.train(mode)
+        self.momentum_local_projector.train(mode)
+
+        # Keep target parameters frozen regardless of mode.
+        for target in (
+            self.momentum_backbone,
+            self.momentum_global_projector,
+            self.momentum_local_projector,
+        ):
+            target.requires_grad_(False)
+
         return self
 
     def forward(self, batch: dict, stage: str = "fit") -> dict:

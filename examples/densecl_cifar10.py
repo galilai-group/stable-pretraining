@@ -3,6 +3,7 @@ import torch.nn as nn
 import torchmetrics
 import lightning.pytorch as pl
 import stable_pretraining as spt
+import torch.nn.functional as F
 
 from pathlib import Path
 from typing import Optional
@@ -16,6 +17,78 @@ from lightning.pytorch.loggers import CSVLogger
 
 SMOKE_TEST = False  # True = one tiny CPU pass to check wiring. Will set to False when running true training.
 FEATURE_DIM = 512  # ResNet-18 output channels (2048 for ResNet-50)
+
+
+class SplitBatchNorm2d(nn.BatchNorm2d):
+    def __init__(self, num_features, num_splits=8, **kwargs):
+        super().__init__(num_features, **kwargs)
+        self.num_splits = num_splits
+
+    def forward(self, x):
+        if not self.training or not self.track_running_stats:
+            return super().forward(x)
+
+        N, C, H, W = x.shape
+
+        if N % self.num_splits != 0:
+            raise ValueError(
+                f"Batch size {N} must be divisible by num_splits={self.num_splits}"
+            )
+
+        x = x.reshape(-1, self.num_splits, C, H, W)
+        x = x.transpose(0, 1).reshape(-1, C, H, W)
+
+        if self.affine:
+            weight = self.weight.repeat(self.num_splits)
+            bias = self.bias.repeat(self.num_splits)
+        else:
+            weight = None
+            bias = None
+
+        running_mean = self.running_mean.repeat(self.num_splits)
+        running_var = self.running_var.repeat(self.num_splits)
+
+        if self.num_batches_tracked is not None:
+            self.num_batches_tracked.add_(1)
+
+        x = F.batch_norm(
+            x,
+            running_mean,
+            running_var,
+            weight,
+            bias,
+            True,
+            self.momentum,
+            self.eps,
+        )
+
+        self.running_mean.copy_(running_mean.reshape(self.num_splits, C).mean(dim=0))
+        self.running_var.copy_(running_var.reshape(self.num_splits, C).mean(dim=0))
+
+        x = x.reshape(self.num_splits, -1, C, H, W)
+        x = x.transpose(0, 1).reshape(N, C, H, W)
+
+        return x
+
+
+def convert_split_batchnorm(module, num_splits=8):
+    for name, child in module.named_children():
+        if isinstance(child, nn.BatchNorm2d):
+            split_bn = SplitBatchNorm2d(
+                child.num_features,
+                num_splits=num_splits,
+                eps=child.eps,
+                momentum=child.momentum,
+                affine=child.affine,
+                track_running_stats=child.track_running_stats,
+            )
+
+            split_bn.load_state_dict(child.state_dict())
+            setattr(module, name, split_bn)
+        else:
+            convert_split_batchnorm(child, num_splits)
+
+    return module
 
 
 def make_densecl_cifar10(
@@ -117,10 +190,14 @@ train_dataloader, val_dataloader = make_densecl_cifar10()
 datamodule = spt.data.DataModule(train=train_dataloader, val=val_dataloader)
 
 resnet = spt.backbone.from_torchvision("resnet18", low_resolution=True)
-backbone = nn.Sequential(*list(resnet.children())[:-2])  # drop avgpool + fc
+backbone = convert_split_batchnorm(
+    nn.Sequential(*list(resnet.children())[:-2]), num_splits=8
+)
+
+backbone.eval()
 
 with torch.no_grad():
-    dummy = backbone(torch.zeros(2, 3, 32, 32))
+    dummy = backbone(torch.zeros(8, 3, 32, 32))
 assert dummy.ndim == 4 and dummy.shape[1] == FEATURE_DIM, (
     dummy.shape
 )  # expect (2, 512, 4, 4)
@@ -135,6 +212,7 @@ module = DenseCL(
     learning_rate=1e-3,
     momentum=0.999,
     weight_decay=1e-4,
+    queue_size=4096,
 )
 
 linear_probe = spt.callbacks.OnlineProbe(
@@ -173,7 +251,7 @@ trainer = pl.Trainer(
     devices=1,
     callbacks=[linear_probe, knn_probe],
     fast_dev_run=False,
-    precision="16-mixed",
+    precision="bf16-mixed",
     logger=logger,
 )
 
