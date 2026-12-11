@@ -108,7 +108,7 @@ def main():
     assert not result.unexpected_keys, result
     print("Loaded pretrained DenseCL backbone.", flush=True)
 
-    # spatial feature maps for detector.
+    # Produce spatial feature maps for the detector, not class logits.
     backbone = nn.Sequential(
         resnet.conv1,
         resnet.bn1,

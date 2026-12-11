@@ -17,6 +17,17 @@ Unreleased
   mix ``(1 - lamb) * invariance + lamb * visreg``. Registered in
   ``stable_pretraining.methods`` and ``METHODS.md``, with an Imagenette
   ViT-S/16 benchmark under ``benchmarks/imagenet10/visreg-vit-small.py``.
+- ``DenseCL`` (Dense Contrastive Learning): MoCo-style global contrastive
+  loss combined with a dense, per-location contrastive loss between
+  best-matching spatial features of two views, per Wang et al., "Dense
+  Contrastive Learning for Self-Supervised Visual Pre-Training" (CVPR 2021).
+  The key encoder is a momentum (EMA) copy of the backbone and both
+  projection heads, and negatives come from queues of past keys that are
+  all-gathered across GPUs under DDP. Adds the ``DenseCL`` method class, the
+  ``densecl`` forward function and ``DenseCLLoss``, registered in
+  ``stable_pretraining.methods``, ``stable_pretraining.forward``,
+  ``stable_pretraining.losses`` and ``METHODS.md``, with a CIFAR-10 ResNet-18
+  benchmark under ``benchmarks/cifar10/densecl-resnet18.py``.
 
 **Discoverability improvements**
 

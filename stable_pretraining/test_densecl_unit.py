@@ -42,7 +42,7 @@ def _loss_inputs(with_grad=False):
     return t
 
 
-# tets for dense correspondence
+# Dense correspondence
 def test_correspondence_identity_for_identical_maps():
     feat = torch.randn(B, K, H, W)
     idx = dense_correspondence(feat, feat)
@@ -67,7 +67,7 @@ def test_correspondence_is_integer_and_detached():
     assert not idx.requires_grad
 
 
-# tests for global loss
+# Global loss
 def test_global_loss_in_batch_matches_manual():
     q, k = torch.randn(2, D), torch.randn(2, D)
     qn, kn = F.normalize(q, dim=-1), F.normalize(k, dim=-1)
@@ -92,7 +92,7 @@ def test_global_loss_with_queue_matches_manual():
     assert torch.allclose(got, expected, atol=1e-5)
 
 
-# Test for dense loss
+# Dense loss
 def _manual_dense(r, t_all, idx, t_neg, exclude_self):
     r, t_all, t_neg = (F.normalize(x, dim=-1) for x in (r, t_all, t_neg))
     terms = []
@@ -168,7 +168,7 @@ def test_gradients_reach_queries_but_not_keys():
         assert inputs[name].grad is None
 
 
-# forward function tests
+# Forward function
 class _Host(nn.Module):
     """Minimal stand-in exposing exactly what `densecl` expects from its module."""
 
@@ -184,6 +184,15 @@ class _Host(nn.Module):
         self.local_projector = nn.Conv2d(k, d, kernel_size=1)
         self.densecl_loss = DenseCLLoss(TEMP, 0.5)
         self.momentum = momentum
+        self.logged = {}  # records whatever densecl logs
+
+    def log(self, name, value, *args, **kwargs):
+        """Stand-in for LightningModule.log (a plain nn.Module has no `log`)."""
+        self.logged[name] = value
+
+    def log_dict(self, metrics, *args, **kwargs):
+        """Stand-in for LightningModule.log_dict."""
+        self.logged.update(metrics)
 
     @torch.no_grad()
     def update_momentum_encoder(self):
@@ -210,6 +219,7 @@ def test_forward_train_returns_loss_embedding_label():
     assert out["embedding"].shape == (2 * B, K)
     assert not out["embedding"].requires_grad
     assert out["label"].shape == (2 * B,)
+    assert host.logged  # densecl logged something during training
 
 
 def test_forward_train_without_labels_omits_label():

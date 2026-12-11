@@ -38,13 +38,11 @@ Example:
 """
 
 from typing import Any
-
 import torch
-
 from .callbacks.queue import find_or_create_queue_callback, OnlineQueue
 
 
-def _get_views_list(batch: dict):
+def _get_views_list(batch: dict[str, Any]) -> list[Any] | None:
     """Convert multi-view batch to list of views."""
     if "views" in batch:
         return batch["views"]
@@ -57,20 +55,23 @@ def _get_views_list(batch: dict):
 
 
 def _get_views_by_prefix(
-    batch: dict, global_prefix: str = "global", local_prefix: str = "local"
-):
+    batch: dict[str, Any],
+    global_prefix: str = "global",
+    local_prefix: str = "local",
+) -> tuple[list[Any] | None, list[Any] | None, list[Any] | None]:
     """Separate views by key prefix into global and local views.
 
     Args:
         batch: Input batch, either:
             - {"views": {"global_1": ..., "local_1": ...}}
             - {"global_1": ..., "local_1": ...} (direct dict)
-            - {"image": ...} (single view, returns (None, None))
+            - {"image": ...} (single view, returns (None, None, None))
         global_prefix: Prefix for global view keys (default: "global")
         local_prefix: Prefix for local view keys (default: "local")
 
     Returns:
-        Tuple of (global_views_list, local_views_list, all_views_list), or (None, None, None) for single view.
+        Tuple of (global_views, local_views, all_views), or
+        (None, None, None) for single-view input.
 
     Raises:
         ValueError: If views are in list format or if no keys with global_prefix are found
@@ -611,8 +612,19 @@ def swav(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tensor]:
     return out
 
 
-def _find_nearest_neighbors(query, support_set):
-    """Find the nearest neighbor for each query embedding in the support set."""
+def _find_nearest_neighbors(
+    query: torch.Tensor,
+    support_set: torch.Tensor,
+) -> torch.Tensor:
+    """Find the nearest support-set embedding for each query embedding.
+
+    Args:
+        query: Query embeddings, shape [B, D].
+        support_set: Support-set embeddings, shape [N, D].
+
+    Returns:
+        Nearest support-set embeddings, shape [B, D].
+    """
     query_norm = torch.nn.functional.normalize(query, dim=1)
     support_norm = torch.nn.functional.normalize(support_set, dim=1)
     similarity = torch.mm(query_norm, support_norm.t())
@@ -1070,8 +1082,6 @@ def dinov2(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tensor]:
     teacher_backbone = getattr(self.backbone, "teacher", self.backbone)
     student_backbone = getattr(self.backbone, "student", self.backbone)
 
-    # ===== Extract tokens ONCE from teacher (used for both CLS and patches) =====
-
     with torch.no_grad():
         # Extract teacher tokens for global views
         # Support both HuggingFace ViT (returns dict with last_hidden_state) and timm ViT
@@ -1150,8 +1160,6 @@ def dinov2(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tensor]:
 
     # Concatenate student CLS logits along the view dimension
     student_cls_logits = torch.cat(student_logits_list, dim=0)
-
-    # ===== Patch Processing (iBOT) =====
 
     if hasattr(self, "patch_projector"):
         mask_ratio = getattr(self, "mask_ratio", 0.3)
@@ -1263,146 +1271,39 @@ def dinov2(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tensor]:
     return out
 
 
-def densecl(self, batch, stage):
-    """DenseCL forward pass.
+def densecl(
+    self: torch.nn.Module,
+    batch: dict,
+    stage: str = "fit",
+) -> dict:
+    """Run DenseCL with momentum targets and historical feature dictionaries.
 
-    Expected batch:
-        batch["views"]: two augmented image batches, each [B, C, H, W]
+    The query encoder is the backbone plus global and local projectors.
+    The target encoder is their momentum-updated copy.
 
-    The backbone must return spatial feature maps [B, C, H, W].
+    Both global and dense contrastive losses use historical keys from their
+    respective queues once those queues contain entries. Until then, they
+    use negatives from the current local batch, excluding each query's
+    matching positive.
+
+    Under DDP, historical keys are gathered across all ranks before queue
+    insertion, so every rank maintains the same global dictionaries. During
+    warm-up, in-batch negatives are local to each rank.
+
+    Args:
+        self: Module containing online/target encoders, the loss, and queues.
+        batch: Input batch containing two augmented views.
+        stage: Stage name used for metric logging.
+
+    Returns:
+        Dictionary containing embeddings, optional labels, and training loss.
     """
-    # global loss and dense loss difer in implemntauiton by what is passed in
-    # def dense_loss(r, t_all, idx, t_negative, temp, exclude_self=False):
-    #     # r, t_all:   (B, S², D)   dense queries / dense keys
-    #     # idx:        (B, S²)      Eq. 4 correspondence
-    #     # t_negative: (N, D)       pooled dense keys of other images (queue or the batch)
-    #     r = F.normalize(r, dim=-1)
-    #     t_all = F.normalize(t_all, dim=-1).detach()
-    #     t_negative = F.normalize(t_negative, dim=-1).detach()
-
-    #     # positive key for each query location comes from the correspondence
-    #     t_positive = torch.gather(t_all, 1, idx.unsqueeze(-1).expand(-1, -1, t_all.size(-1)))  # (B, S², D)
-
-    #     neg_logits = torch.einsum("bsd,nd->bsn", r, t_negative)                                # (B, S², N)
-    #     if exclude_self:
-    #         own_image = torch.eye(r.size(0), dtype=torch.bool, device=r.device)                # (B, B)
-    #         neg_logits = neg_logits.masked_fill(own_image[:, None, :], float("-inf"))
-
-    #     positive_correspondence = torch.exp((r * t_positive).sum(dim=-1) / temp)               # (B, S²)
-    #     negative_correspondence = torch.exp(neg_logits / temp).sum(dim=-1)                     # (B, S²)
-
-    #     loss = -torch.log(positive_correspondence / (positive_correspondence + negative_correspondence))
-
-    #     return loss.mean()  # (1/S²) Σ_s, averaged over the batch
-
-    # def global_loss(q, k_positive, k_negative, temp, exclude_self=False):
-    #     # q, k_positive: (B, D);  k_negative: (N, D)
-    #     q = F.normalize(q, dim=-1)
-    #     k_positive = F.normalize(k_positive, dim=-1).detach()  # detach because they come from the momentum encoder
-    #     k_negative = F.normalize(k_negative, dim=-1).detach()
-
-    #     neg_logits = torch.einsum("bd,nd->bn", q, k_negative)                                  # (B, N)
-    #     if exclude_self:
-    #         own_image = torch.eye(q.size(0), dtype=torch.bool, device=q.device)                # (B, B)
-    #         neg_logits = neg_logits.masked_fill(own_image, float("-inf"))
-
-    #     positive_correspondence = torch.exp((q * k_positive).sum(dim=-1) / temp)                    # (B,)
-    #     negative_correspondence = torch.exp(neg_logits / temp).sum(dim=-1)  # (B,)
-
-    #     loss = -torch.log(positive_correspondence / (positive_correspondence + negative_correspondence))
-
-    #     return loss.mean()  # mean over batch
-
-    # @torch.no_grad()
-    # def dense_correspondence(feat_q, feat_k):
-    #     # feat_q, feat_k: (B, K, S, S) backbone maps, adaptive-avg-pooled to S x S
-    #     fq = F.normalize(feat_q.flatten(2), dim=1)       # (B, K, S²)
-    #     fk = F.normalize(feat_k.flatten(2), dim=1)       # (B, K, S²)
-    #     sim = torch.bmm(fq.transpose(1, 2), fk)          # (B, S², S²) cosine similarity
-    #     return sim.argmax(dim=2)                         # (B, S²)
-
-    # def total_loss(q, k_global, r, t_all, feat_q, feat_k,
-    #            queue_global=None, queue_dense=None, lam=0.5, temp=0.2):
-    #     idx = dense_correspondence(feat_q, feat_k)                     # Eq. 4
-    #     in_batch = queue_global is None or queue_dense is None
-    #     if in_batch:
-    #         queue_global = k_global                                        # (B, D) other images' global keys
-    #         queue_dense = t_all.mean(dim=1)
-    #     loss_q = global_loss(q, k_global, queue_global, temp, exclude_self=in_batch)          # Eq. 1
-    #     loss_r = dense_loss(r, t_all, idx, queue_dense, temp, exclude_self=in_batch)          # Eq. 2
-    #     return (1 - lam) * loss_q + lam * loss_r                       # Eq. 3
-
-    # view1, view2 = batch["views"]
-
-    # # Online encoder: gradients flow through this branch.
-    # q_map = self.backbone(view1)    # dense feature map
-    # q_map2 = self.backbone(view2)
-
-    # q_global = F.normalize(self.global_projector(q_map.mean(dim=(-2, -1))), dim=1) # global feature
-    # q_global2 = F.normalize(self.global_projector(q_map2.mean(dim=(-2, -1))), dim=1)
-
-    # q_dense = F.normalize(self.local_projector(q_map), dim=1)
-    # q_dense2 = F.normalize(self.local_projector(q_map2), dim=1)
-
-    # # Momentum encoder supplies stop-gradient targets.
-    # with torch.no_grad():
-    #     k_map = self.momentum_backbone(view2)
-    #     k_map2 = self.momentum_backbone(view1)
-
-    #     k_global = F.normalize(self.global_projector(k_map.mean(dim=(-2, -1))), dim=1)
-    #     k_global2 = F.normalize(self.global_projector(k_map2.mean(dim=(-2, -1))), dim=1)
-
-    #     k_dense = F.normalize(self.local_projector(k_map), dim=1)
-    #     k_dense2 = F.normalize(self.local_projector(k_map2), dim=1)
-
-    # temperature = self.temperature
-    # to_tokens = lambda x: x.flatten(2).transpose(1, 2)
-
-    # loss_12 = total_loss(q_global, k_global, to_tokens(q_dense), to_tokens(k_dense),
-    #                      q_map, k_map, lam=self.dense_loss_weight, temp=temperature)
-    # loss_21 = total_loss(q_global2, k_global2, to_tokens(q_dense2), to_tokens(k_dense2),
-    #                      q_map2, k_map2, lam=self.dense_loss_weight, temp=temperature)
-    # loss = (loss_12 + loss_21) / 2
-
-    # # Project each spatial location into a local embedding.
-
-    # # Match each online spatial feature to the most similar target
-    # # spatial feature in the corresponding image.
-    # # b, d, h, w = q_dense.shape
-    # # q_flat = q_dense.flatten(2).transpose(1, 2)  # [B, HW, D]
-    # # k_flat = k_dense.flatten(2).transpose(1, 2)  # [B, HW, D]
-
-    # # Dense contrastive logits: matched locations are positives;
-    # # other spatial locations in the minibatch act as negatives.
-    # # q_all = q_flat.reshape(b * h * w, d)
-    # # k_all = k_flat.reshape(b * h * w, d)
-
-    # result = {"loss": loss}
-    # if stage != "train":
-    #     result["embedding"] = q_global.detach()
-    # # matched_indices = (
-    # #     torch.arange(b, device=view1.device)[:, None] * (h * w) + matches
-    # # ).reshape(-1)
-
-    # # dense_logits = q_all @ k_all.T / temperature
-    # # dense_loss = F.cross_entropy(dense_logits, matched_indices)
-
-    # # loss = global_loss + self.dense_loss_weight * dense_loss
-
-    # # # Scalar loss is the required training contract.
-    # # result = {"loss": loss}
-
-    # # # Expose representations for downstream evaluation callbacks.
-    # # if stage != "train":
-    # #     result["embedding"] = q_global.detach()
-
-    # return result
     out = {}
-
     views = _get_views_list(batch)
+
     if views is None:
-        # Single-view validation
-        out["embedding"] = self.backbone(batch["image"]).mean(dim=(-2, -1))
+        features = self.backbone(batch["image"])
+        out["embedding"] = features.mean(dim=(-2, -1))
         if "label" in batch:
             out["label"] = batch["label"]
         return out
@@ -1413,34 +1314,150 @@ def densecl(self, batch, stage):
             "For other configurations, please implement a custom forward function."
         )
 
-    if self.training:
-        self.update_momentum_encoder()
-
     images = [view["image"] for view in views]
-    pool = lambda m: m.mean(dim=(-2, -1))  # noqa: E731
 
-    # Online encoder gradient flow).
-    q_maps = [self.backbone(img) for img in images]
-    out["embedding"] = torch.cat([pool(m) for m in q_maps], dim=0).detach()
+    def pool(feature_map: torch.Tensor) -> torch.Tensor:
+        return feature_map.mean(dim=(-2, -1))
+
+    # Online/query encoder.
+    q_maps = [self.backbone(image) for image in images]
+    out["embedding"] = torch.cat(
+        [pool(feature_map) for feature_map in q_maps], dim=0
+    ).detach()
+
     if "label" in views[0]:
         out["label"] = torch.cat([view["label"] for view in views], dim=0)
 
     if not self.training:
         return out
 
-    q = [self.global_projector(pool(m)) for m in q_maps]
-    r = [self.local_projector(m) for m in q_maps]
+    # Query projections retain gradient flow.
+    q = [self.global_projector(pool(feature_map)) for feature_map in q_maps]
+    r = [self.local_projector(feature_map) for feature_map in q_maps]
 
-    # Momentum encoder (stop-gradient targets), views swapped.
+    # Update all target-network parameters using EMA. Copy buffers (such as
+    # BatchNorm running statistics) from the online modules rather than
+    # averaging integer counters.
+    online_modules = (
+        self.backbone,
+        self.global_projector,
+        self.local_projector,
+    )
+    target_modules = (
+        self.momentum_backbone,
+        self.momentum_global_projector,
+        self.momentum_local_projector,
+    )
+
     with torch.no_grad():
-        k_maps = [self.momentum_backbone(images[1]), self.momentum_backbone(images[0])]
-        k = [self.global_projector(pool(m)) for m in k_maps]
-        t = [self.local_projector(m) for m in k_maps]
+        for online, target in zip(online_modules, target_modules):
+            target.eval()
 
-    loss_12 = self.densecl_loss(q[0], k[0], r[0], t[0], q_maps[0], k_maps[0])
-    loss_21 = self.densecl_loss(q[1], k[1], r[1], t[1], q_maps[1], k_maps[1])
+            online_parameters = dict(online.named_parameters())
+            target_parameters = dict(target.named_parameters())
+
+            if online_parameters.keys() != target_parameters.keys():
+                raise RuntimeError(
+                    "Online and momentum encoders have different parameter structures."
+                )
+
+            for name, target_parameter in target_parameters.items():
+                target_parameter.mul_(self.momentum).add_(
+                    online_parameters[name],
+                    alpha=1.0 - self.momentum,
+                )
+
+            online_buffers = dict(online.named_buffers())
+            target_buffers = dict(target.named_buffers())
+
+            if online_buffers.keys() != target_buffers.keys():
+                raise RuntimeError(
+                    "Online and momentum encoders have different buffer structures."
+                )
+
+            for name, target_buffer in target_buffers.items():
+                target_buffer.copy_(online_buffers[name])
+
+        # Keys are generated from the opposite view for each query view.
+        k_maps = [
+            self.momentum_backbone(images[1]),
+            self.momentum_backbone(images[0]),
+        ]
+        k = [
+            self.momentum_global_projector(pool(feature_map)) for feature_map in k_maps
+        ]
+        t = [self.momentum_local_projector(feature_map) for feature_map in k_maps]
+
+    # Both queues are registered modules under callbacks_modules.
+    global_queue = self.callbacks_modules["densecl_global_queue"]
+    dense_queue = self.callbacks_modules["densecl_dense_queue"]
+
+    # Read historical keys BEFORE inserting keys from this batch.
+    queue_global = global_queue.get()
+    queue_dense = dense_queue.get()
+
+    # An empty queue uses the loss's in-batch negative fallback.
+    if queue_global.shape[0] == 0:
+        queue_global = None
+    if queue_dense.shape[0] == 0:
+        queue_dense = None
+
+    loss_12 = self.densecl_loss(
+        q[0],
+        k[0],
+        r[0],
+        t[0],
+        q_maps[0],
+        k_maps[0],
+        queue_global=queue_global,
+        queue_dense=queue_dense,
+    )
+    loss_21 = self.densecl_loss(
+        q[1],
+        k[1],
+        r[1],
+        t[1],
+        q_maps[1],
+        k_maps[1],
+        queue_global=queue_global,
+        queue_dense=queue_dense,
+    )
 
     out["loss"] = (loss_12 + loss_21) / 2
+
+    # Gather detached keys across ranks before inserting them. Every rank
+    # receives tensors in rank order and therefore builds identical queues.
+    with torch.no_grad():
+        current_global_keys = torch.cat(k, dim=0).detach()
+        current_dense_keys = torch.cat(
+            [pool(feature_map) for feature_map in t], dim=0
+        ).detach()
+
+        if torch.distributed.is_available() and torch.distributed.is_initialized():
+            world_size = torch.distributed.get_world_size()
+
+            gathered_global = [
+                torch.empty_like(current_global_keys) for _ in range(world_size)
+            ]
+            gathered_dense = [
+                torch.empty_like(current_dense_keys) for _ in range(world_size)
+            ]
+
+            torch.distributed.all_gather(
+                gathered_global, current_global_keys.contiguous()
+            )
+            torch.distributed.all_gather(
+                gathered_dense, current_dense_keys.contiguous()
+            )
+
+            current_global_keys = torch.cat(gathered_global, dim=0)
+            current_dense_keys = torch.cat(gathered_dense, dim=0)
+
+        # Insert only after both directional losses have consumed the old
+        # queues. The two queues receive matching entries in matching order.
+        global_queue.append(current_global_keys)
+        dense_queue.append(current_dense_keys)
+
     self.log(
         f"{stage}/loss",
         out["loss"],
@@ -1448,4 +1465,5 @@ def densecl(self, batch, stage):
         on_epoch=True,
         sync_dist=True,
     )
+
     return out

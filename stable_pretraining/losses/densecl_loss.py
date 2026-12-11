@@ -3,74 +3,19 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 
-# class DenseCL(L.LightningModule): # lightning module to organize training.
-#     """Dense Contrastive Learning for self-supervised representation learning."""
+def info_nce(
+    pos_similarity_score: torch.Tensor,
+    neg_similarity_score: torch.Tensor,
+) -> torch.Tensor:
+    """Compute InfoNCE loss from positive and negative similarity scores.
 
-#     def __init__(
-#         self,
-#         backbone,
-#         feature_dim,
-#         projection_dim=128,
-#         temperature=0.2,
-#         dense_loss_weight=0.5,
-#         learning_rate=1e-3,
-#         momentum=0.999, # for how weights are updated
-#         weight_decay=1e-4, # regualarizer
-#     ):
-#         super().__init__()
+    Args:
+        pos_similarity_score: Positive similarity scores, shape [B].
+        neg_similarity_score: Negative similarity scores, shape [B, N].
 
-#         self.backbone = backbone
-#         self.momentum_backbone = copy.deepcopy(backbone)
-
-#         # Freeze the target encoder; update it by EMA.
-#         for parameter in self.momentum_backbone.parameters():
-#             parameter.requires_grad = False
-
-#         self.global_projector = nn.Sequential(
-#             nn.Linear(feature_dim, feature_dim),
-#             nn.ReLU(inplace=True),
-#             nn.Linear(feature_dim, projection_dim),
-#         )
-
-#         self.local_projector = nn.Sequential(
-#             nn.Conv2d(feature_dim, feature_dim, kernel_size=1),
-#             nn.ReLU(inplace=True),
-#             nn.Conv2d(feature_dim, projection_dim, kernel_size=1),
-#         )
-
-#         self.temperature = temperature
-#         self.dense_loss_weight = dense_loss_weight
-#         self.momentum = momentum
-#         self.learning_rate = learning_rate
-#         self.weight_decay = weight_decay
-
-#     @torch.no_grad()
-#     def update_momentum_encoder(self):
-#         """Exponential moving average update of the target backbone."""
-#         for online, target in zip(
-#             self.backbone.parameters(),
-#             self.momentum_backbone.parameters(),
-#         ):
-#             target.data.mul_(self.momentum).add_(online.data, alpha=1 - self.momentum)
-
-#     def forward(self, batch, stage="train"):
-#         if stage == "train":
-#             self.update_momentum_encoder()
-
-#         return densecl(self, batch, stage)
-
-#     def configure_optimizers(self):
-#         return torch.optim.AdamW(
-#             (parameter for parameter in self.parameters() if parameter.requires_grad),
-#             lr=self.learning_rate,
-#             weight_decay=self.weight_decay,
-#         )
-
-# Helper functions for forward pass:
-
-
-def info_nce(pos_similarity_score, neg_similarity_score):
-    # Contrastive loss function
+    Returns:
+        Per-example contrastive loss, shape [B].
+    """
     all_logits = torch.cat(
         [pos_similarity_score.unsqueeze(-1), neg_similarity_score], dim=-1
     )  # put positive and negative similarity score into a tensor / torch.cat concatenates vectors
@@ -79,15 +24,44 @@ def info_nce(pos_similarity_score, neg_similarity_score):
 
 
 @torch.no_grad()
-def dense_correspondence(q, k):
-    # find spatial feature (k) that best matches with q (the view corresponding with best positive correspondence)
+def dense_correspondence(
+    q: torch.Tensor,
+    k: torch.Tensor,
+) -> torch.Tensor:
+    """Find the best matching spatial location between two feature maps.
+
+    Args:
+        q: Query feature maps, shape [B, C, H, W].
+        k: Key feature maps, shape [B, C, H, W].
+
+    Returns:
+        Indices of the most similar key locations for each query location.
+    """
     fq = F.normalize(q.flatten(2), dim=1)
     fk = F.normalize(k.flatten(2), dim=1)
     sim = torch.bmm(fq.transpose(1, 2), fk)
     return sim.argmax(dim=2)
 
 
-def global_contrastive_loss(q, k_positive, k_negative, temperature, exclude_self=False):
+def global_contrastive_loss(
+    q: torch.Tensor,
+    k_positive: torch.Tensor,
+    k_negative: torch.Tensor,
+    temperature: float,
+    exclude_self: bool = False,
+) -> torch.Tensor:
+    """Compute global contrastive loss using positive and negative keys.
+
+    Args:
+        q: Global query representations, shape [B, D].
+        k_positive: Corresponding positive key representations, shape [B, D].
+        k_negative: Negative key representations, shape [N, D].
+        temperature: Temperature used to scale similarity logits.
+        exclude_self: Whether to mask each query's corresponding in-batch key.
+
+    Returns:
+        Mean global contrastive loss.
+    """
     q = F.normalize(q, dim=-1)
     k_positive = F.normalize(k_positive, dim=-1).detach()
     k_negative = F.normalize(k_negative, dim=-1).detach()
@@ -126,9 +100,15 @@ def dense_contrastive_loss(r, t_all, idx, t_negative, temperature, exclude_self=
     ).mean()
 
 
-def feature_map_to_feature_vector(x):
-    # Role/purpose: convert feature map into feature vector
-    # input will be a feature map with dimensions B, D, H, W. We need dimensions B, HW, D to compare similarity of spatial locations
+def feature_map_to_feature_vector(x: torch.Tensor) -> torch.Tensor:
+    """Convert spatial feature maps into sequences of feature vectors.
+
+    Args:
+        x: Feature maps, shape [B, D, H, W].
+
+    Returns:
+        Flattened feature vectors, shape [B, H*W, D].
+    """
     return x.flatten(
         2
     ).transpose(
@@ -137,28 +117,74 @@ def feature_map_to_feature_vector(x):
 
 
 class DenseCLLoss(nn.Module):
-    """Compute global and dense contrastive losses for densecl."""
+    """Combine global and dense contrastive objectives.
 
-    def __init__(self, temperature: float = 0.2, dense_loss_weight: float = 0.5):
+    Computes global image-level contrastive loss and spatially
+    matched dense contrastive loss, optionally using queued
+    representations as additional negative examples.
+
+    With queues - the negatives are the keys stored in the queues, i.e. keys
+    from *previous* steps. Under DDP these are keys gathered from *all* GPUs
+    (``DenseCL`` all-gathers keys before enqueueing), and the queues are
+    identical on every rank. The current batch's other images are not used as
+    negatives.
+
+    Without queues - (fallback): the negatives are the other images in the
+    *local* batch of each GPU only. Nothing is gathered across GPUs, so under
+    DDP each process contrasts against its own per-GPU batch. Each query's own
+    image is masked out.
+
+    Positives always come from the momentum branch for the same image: the
+    global key for the global loss, and the best-matching key location for the
+    dense loss.
+
+    Args:
+        temperature: Temperature used for contrastive similarity logits.
+        dense_loss_weight: Weight assigned to the dense loss.
+    """
+
+    def __init__(
+        self, temperature: float = 0.2, dense_loss_weight: float = 0.5
+    ) -> None:
+        """Initialize the DenseCL loss.
+
+        Args:
+            temperature: Temperature for contrastive logits.
+            dense_loss_weight: Relative contribution of the dense loss.
+        """
         super().__init__()
         self.temperature = temperature
         self.dense_loss_weight = dense_loss_weight
 
     def forward(
         self,
-        q,
-        k,
-        r,
-        t,
-        feat_q,
-        feat_k,
-        queue_global=None,
-        queue_dense=None,
-        return_parts=False,
-    ):
-        # q = global query
-        # r = dense query
+        q: torch.Tensor,
+        k: torch.Tensor,
+        r: torch.Tensor,
+        t: torch.Tensor,
+        feat_q: torch.Tensor,
+        feat_k: torch.Tensor,
+        queue_global: torch.Tensor | None = None,
+        queue_dense: torch.Tensor | None = None,
+        return_parts: bool = False,
+    ) -> torch.Tensor | tuple[torch.Tensor, dict[str, torch.Tensor]]:
+        """Compute combined global and dense contrastive loss.
 
+        Args:
+            q: Online global query representations.
+            k: Momentum global key representations.
+            r: Online dense query feature maps.
+            t: Momentum dense key feature maps.
+            feat_q: Online feature maps used for spatial correspondence.
+            feat_k: Momentum feature maps used for spatial correspondence.
+            queue_global: Previously stored global negative representations.
+            queue_dense: Previously stored dense negative representations.
+            return_parts: Whether to return individual global and dense losses.
+
+        Returns:
+            Combined contrastive loss, or a tuple containing the combined
+            loss and a dictionary of individual loss components.
+        """
         idx = dense_correspondence(feat_q, feat_k)
         t_all = feature_map_to_feature_vector(t)
 
