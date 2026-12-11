@@ -35,6 +35,7 @@ or by bootstrapping without explicit negatives.
    BYOL
    NNCLR
    MoCov2
+   SCE
    MoCov3
    SimSiam
    PIRL

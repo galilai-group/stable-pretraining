@@ -9,6 +9,7 @@ Available forward functions:
     - ``simclr`` — SimCLR contrastive learning
     - ``byol`` — BYOL momentum self-distillation
     - ``vicreg`` — VICReg variance-invariance-covariance regularization
+    - ``sce`` — SCE similarity contrastive estimation
     - ``barlow_twins`` — Barlow Twins cross-correlation alignment
     - ``swav`` — SwAV online clustering
     - ``nnclr`` — NNCLR nearest-neighbor contrastive learning
@@ -40,8 +41,10 @@ Example:
 from typing import Any
 
 import torch
+import torch.nn.functional as F
 
 from .callbacks.queue import find_or_create_queue_callback, OnlineQueue
+from .utils.distributed import all_gather
 
 
 def _get_views_list(batch: dict):
@@ -373,6 +376,103 @@ def byol(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tensor]:
         with torch.no_grad():
             target_only_features = self.backbone.forward_teacher(images)
         out["embedding"] = target_only_features.detach()
+
+    return out
+
+
+def sce(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tensor]:
+    """Forward function for Similarity Contrastive Estimation.
+
+    Args:
+        self: Module with student/teacher backbone and projector,
+            an SCELoss instance, and an embedding queue.
+        batch: Two augmented views for training, or a single
+            image for evaluation. Labels are optional.
+        stage: Training stage, such as "fit" or "validate".
+
+    Returns:
+        Dictionary containing embeddings, optional labels,
+        and SCE loss, queries, and keys during training.
+
+    Note:
+        The queue is read before inserting current keys.
+        Under DDP, teacher keys are gathered from all ranks
+        and inserted in rank order, so all ranks maintain
+        the same queue. Equal per-rank batch sizes are required.
+    """
+    # 1. Read the images and optional labels
+    if "views" in batch:
+        views = batch["views"]
+
+        if len(views) != 2:
+            raise ValueError("SCE requires exactly two augmented views.")
+
+        view1 = views[0]["image"]
+        view2 = views[1]["image"]
+        label = batch.get("label", views[0].get("label"))
+
+    elif "view1" in batch:
+        view1 = batch["view1"]
+        view2 = batch.get("view2")
+        label = batch.get("label")
+
+    elif "image" in batch:
+        view1 = batch["image"]
+        view2 = None
+        label = batch.get("label")
+
+    else:
+        raise ValueError("SCE received an unsupported batch format.")
+
+    # 2. Extract features for probes and evaluation
+    with torch.no_grad():
+        embedding = self.backbone.forward_teacher(view1).detach()
+
+    out = {"embedding": embedding}
+
+    if label is not None:
+        out["label"] = label
+
+    # 3. Evaluation never modifies the queue
+    is_training = self.training and stage in ("fit", "train", None)
+
+    if not is_training:
+        return out
+
+    if view2 is None:
+        raise ValueError("SCE training requires two augmented views.")
+
+    # 4. Student representations
+    q = self.projector.forward_student(self.backbone.forward_student(view1))
+    q = F.normalize(q, dim=-1)
+
+    # 5. Momentum teacher representations
+    with torch.no_grad():
+        k = self.projector.forward_teacher(self.backbone.forward_teacher(view2))
+        k = F.normalize(k, dim=-1)
+
+    # 6. Use only previously stored teacher keys
+    queue_keys = (
+        self.queue.get()
+        .detach()
+        .clone()
+        .to(
+            device=q.device,
+            dtype=q.dtype,
+        )
+    )
+
+    # 7. Calculate the SCE objective
+    loss = self.sce_loss(q, k, queue_keys)
+
+    # 8. Gather teacher keys from all ranks before updating the queue.
+    with torch.no_grad():
+        global_keys = torch.cat(all_gather(k.detach()), dim=0)
+        self.queue.append(global_keys.to(dtype=torch.float32))
+
+    out["loss"] = loss
+    out["queries"] = q
+    out["keys"] = k
 
     return out
 
