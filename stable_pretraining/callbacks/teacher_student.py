@@ -1,5 +1,7 @@
 """Callback for automatic TeacherStudentWrapper EMA updates."""
 
+from collections.abc import Iterator
+
 import lightning as pl
 import torch
 from lightning.pytorch.callbacks import Callback
@@ -67,7 +69,7 @@ class TeacherStudentCallback(Callback):
         """Log if TeacherStudentWrapper instances are found."""
         # Reset counters at the start of fit
         self._last_global_step = trainer.global_step
-        wrapper_count = self._count_teacher_student_wrappers(pl_module)
+        wrapper_count = sum(1 for _ in self._managed_wrappers(pl_module))
         self._wrapper_found = wrapper_count > 0
         if self._wrapper_found:
             log_header("TeacherStudentCallback")
@@ -140,37 +142,28 @@ class TeacherStudentCallback(Callback):
         if not self._wrapper_found:
             return
 
-        for module in pl_module.modules():
-            # Use duck typing to support any module with these methods
-            if hasattr(module, "update_teacher") and callable(
-                getattr(module, "update_teacher")
-            ):
-                # Update EMA coefficient first (use current epoch's value), then update teacher parameters via EMA
-                if hasattr(module, "update_ema_coefficient") and callable(
-                    getattr(module, "update_ema_coefficient")
-                ):
-                    module.update_ema_coefficient(
-                        trainer.current_epoch, trainer.max_epochs
-                    )
-                module.update_teacher()
+        for module in self._managed_wrappers(pl_module):
+            if callable(getattr(module, "update_ema_coefficient", None)):
+                module.update_ema_coefficient(trainer.current_epoch, trainer.max_epochs)
+            module.update_teacher()
 
-                # Log EMA coefficient if available
-                if self.verbose and hasattr(module, "ema_coefficient"):
-                    _spt_log(
-                        f"teacher_student/{getattr(module, 'name', 'ema')}_coefficient",
-                        float(module.ema_coefficient),
-                        on_step=True,
-                        on_epoch=False,
-                    )
+            if self.verbose and hasattr(module, "ema_coefficient"):
+                _spt_log(
+                    f"teacher_student/{getattr(module, 'name', 'ema')}_coefficient",
+                    float(module.ema_coefficient),
+                    on_step=True,
+                    on_epoch=False,
+                )
 
-                # Mark that updates are happening (for warning system)
-                if hasattr(module, "_mark_updated"):
-                    module._mark_updated()
+            if hasattr(module, "_mark_updated"):
+                module._mark_updated()
 
-    def _count_teacher_student_wrappers(self, pl_module: pl.LightningModule) -> int:
-        """Count the number of TeacherStudentWrapper instances in the model."""
-        count = 0
-        for module in pl_module.modules():
-            if hasattr(module, "update_teacher") and hasattr(module, "teacher"):
-                count += 1
-        return count
+    @staticmethod
+    def _managed_wrappers(pl_module: pl.LightningModule) -> Iterator[torch.nn.Module]:
+        return (
+            module
+            for module in pl_module.modules()
+            if hasattr(module, "teacher")
+            and callable(getattr(module, "update_teacher", None))
+            and getattr(module, "update_with_callback", True)
+        )

@@ -355,9 +355,9 @@ class TeacherStudentWrapper(nn.Module):
     forward_student() and forward_teacher() methods in your custom forward function.
 
     The teacher model is updated by taking a running average of the student's
-    parameters and buffers. When `ema_coefficient == 0.0`, the teacher and student
-    are literally the same object, saving memory but forward passes through the teacher
-    will not produce any gradients.
+    parameters and buffers. With ``share_at_zero`` enabled and both EMA schedule
+    endpoints at zero, the teacher and student share weights. Teacher forwards
+    run without gradients.
 
     Usage example::
 
@@ -382,6 +382,10 @@ class TeacherStudentWrapper(nn.Module):
             Default is 0.996.
         final_ema_coefficient (float, optional): EMA decay factor at the end of training.
             Default is 1.
+        share_at_zero: Share the student when both EMA coefficients are zero.
+            Set to ``False`` to keep a separate teacher until the next update.
+        update_with_callback: Let ``TeacherStudentCallback`` update this wrapper.
+            Set to ``False`` when another hook owns the updates.
     """
 
     def __init__(
@@ -390,6 +394,9 @@ class TeacherStudentWrapper(nn.Module):
         warm_init: bool = True,
         base_ema_coefficient: float = 0.996,
         final_ema_coefficient: float = 1,
+        *,
+        share_at_zero: bool = True,
+        update_with_callback: bool = True,
     ):
         if not (0.0 <= base_ema_coefficient <= 1.0) or not (
             0.0 <= final_ema_coefficient <= 1.0
@@ -404,13 +411,14 @@ class TeacherStudentWrapper(nn.Module):
 
         super().__init__()
         self.student = student
+        self.update_with_callback = update_with_callback
         # Register EMA coefficients as buffers so they persist through checkpointing
         self.register_buffer("base_ema_coefficient", torch.tensor(base_ema_coefficient))
         self.register_buffer(
             "final_ema_coefficient", torch.tensor(final_ema_coefficient)
         )
 
-        if self.base_ema_coefficient == 0.0 and self.final_ema_coefficient == 0.0:
+        if share_at_zero and base_ema_coefficient == final_ema_coefficient == 0.0:
             # No need to create a teacher network if the EMA coefficient is 0.0.
             self.teacher = student
             # Even when teacher == student, register the buffer for consistency
@@ -432,7 +440,7 @@ class TeacherStudentWrapper(nn.Module):
                 )
 
     @torch.no_grad
-    def update_teacher(self):
+    def update_teacher(self, ema_coefficient: float | None = None) -> None:
         """Perform one EMA update step on the teacher’s parameters.
 
         The update rule is:
@@ -443,13 +451,18 @@ class TeacherStudentWrapper(nn.Module):
         not accumulate gradients, but the student remains fully trainable.
 
         Everything is updated, including buffers (e.g. batch norm running averages).
+
+        Args:
+            ema_coefficient: Optional fixed decay. Without an override, use the
+                current scheduled EMA coefficient.
         """
-        if not self.training:
-            return  # We don't update in eval
-        elif self.teacher is self.student:
-            return  # Nothing to update when the teacher is the student.
-        elif self.ema_coefficient.item() == 1.0:
-            return  # No need to update when the teacher is fixed.
+        if not self.training or self.teacher is self.student:
+            return
+        decay = (
+            self.ema_coefficient.item() if ema_coefficient is None else ema_coefficient
+        )
+        if decay == 1.0:
+            return
 
         for teacher_group, student_group in [
             (self.teacher.parameters(), self.student.parameters()),
@@ -457,8 +470,7 @@ class TeacherStudentWrapper(nn.Module):
         ]:
             for t, s in zip(teacher_group, student_group):
                 if t.is_floating_point() or t.is_complex():
-                    t.mul_(self.ema_coefficient.to(dtype=t.dtype))
-                    t.add_((1.0 - self.ema_coefficient).to(dtype=t.dtype) * s)
+                    t.lerp_(s, 1.0 - decay)
                 else:
                     # Counters and boolean state have no fractional EMA value.
                     t.copy_(s)

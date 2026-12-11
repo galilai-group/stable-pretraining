@@ -2025,13 +2025,8 @@ class Manager(submitit.helpers.Checkpointable):
         # This runs AFTER trainer is set up, regardless of how it was created
         from .callbacks.teacher_student import TeacherStudentCallback
 
-        needs_teacher_student = False
-        for module in self.instantiated_module.modules():
-            if hasattr(module, "update_teacher") and hasattr(module, "teacher"):
-                needs_teacher_student = True
-                break
-
-        if needs_teacher_student:
+        wrappers = TeacherStudentCallback._managed_wrappers(self.instantiated_module)
+        if next(wrappers, None) is not None:
             # Check if TeacherStudentCallback is already in the list
             has_ts_callback = any(
                 isinstance(cb, TeacherStudentCallback) for cb in self._trainer.callbacks
