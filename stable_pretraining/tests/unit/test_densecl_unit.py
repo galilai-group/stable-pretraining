@@ -15,6 +15,7 @@ from stable_pretraining.losses.densecl_loss import (
     global_contrastive_loss,
 )
 from stable_pretraining.methods.densecl import DenseCL
+from stable_pretraining.callbacks.queues import OrderedQueue
 
 pytestmark = pytest.mark.unit
 
@@ -217,6 +218,7 @@ class _Host(nn.Module):
         self.local_projector = nn.Conv2d(k, d, kernel_size=1)
         self.momentum_global_projector = copy.deepcopy(self.global_projector)
         self.momentum_local_projector = copy.deepcopy(self.local_projector)
+
         for module in (
             self.momentum_backbone,
             self.momentum_global_projector,
@@ -224,21 +226,26 @@ class _Host(nn.Module):
         ):
             for p in module.parameters():
                 p.requires_grad = False
+            module.eval()
 
         self.densecl_loss = DenseCLLoss(TEMP, 0.5)
         self.momentum = momentum
         self.queue_size = queue_size
-        self.register_buffer("queue", F.normalize(torch.randn(d, queue_size), dim=0))
-        self.register_buffer(
-            "queue_dense", F.normalize(torch.randn(d, queue_size), dim=0)
-        )
-        self.register_buffer("queue_ptr", torch.zeros(1, dtype=torch.long))
-        self.logged = {}  # records whatever densecl logs
 
-    # EMA updates and queue insertion are exercised through densecl().
+        self.callbacks_modules = nn.ModuleDict(
+            {
+                "densecl_global_queue": OrderedQueue(
+                    queue_size, shape=(d,), dtype=torch.float32
+                ),
+                "densecl_dense_queue": OrderedQueue(
+                    queue_size, shape=(d,), dtype=torch.float32
+                ),
+            }
+        )
+        self.logged = {}
 
     def log(self, name, value, *args, **kwargs):
-        """Stand-in for LightningModule.log (a plain nn.Module has no `log`)."""
+        """Stand-in for LightningModule.log."""
         self.logged[name] = value
 
     def log_dict(self, metrics, *args, **kwargs):
@@ -334,29 +341,47 @@ def test_momentum_heads_follow_ema():
 
 def test_forward_enqueues_keys_and_advances_pointer():
     host = _Host().train()
-    queue_before = host.queue.clone()
+    queue = host.callbacks_modules["densecl_global_queue"]
+    queue_before = queue.get().clone()
+
     densecl(host, _two_views(), "fit")
 
     n = 2 * B
-    assert int(host.queue_ptr) == n
-    assert not torch.equal(host.queue[:, :n], queue_before[:, :n])
-    assert torch.equal(host.queue[:, n:], queue_before[:, n:])  # rest untouched
-    assert torch.allclose(host.queue[:, :n].norm(dim=0), torch.ones(n), atol=1e-5)
+    queued = queue.get()
+
+    assert int(queue.pointer) == n
+    assert queued.shape == (n, 16)
+    assert not torch.equal(queued, queue_before)
+    assert torch.isfinite(queued).all()
+    assert queued.abs().sum() > 0
 
 
 def test_queue_pointer_wraps_around():
     host = _Host(queue_size=16).train()
+    queue = host.callbacks_modules["densecl_global_queue"]
+
     for _ in range(3):  # 3 * 8 = 24 keys into a 16-slot queue
         densecl(host, _two_views(), "fit")
-    assert int(host.queue_ptr) == 8
+
+    assert int(queue.pointer) == 8
+    assert bool(queue.filled)
+    assert queue.get().shape == (16, 16)
 
 
 def test_eval_leaves_queue_untouched():
     host = _Host().eval()
-    queue_before = host.queue.clone()
+    global_queue = host.callbacks_modules["densecl_global_queue"]
+    dense_queue = host.callbacks_modules["densecl_dense_queue"]
+
+    global_before = global_queue.get().clone()
+    dense_before = dense_queue.get().clone()
+
     densecl(host, _two_views(), "validate")
-    assert int(host.queue_ptr) == 0
-    assert torch.equal(host.queue, queue_before)
+
+    assert int(global_queue.pointer) == 0
+    assert int(dense_queue.pointer) == 0
+    assert torch.equal(global_queue.get(), global_before)
+    assert torch.equal(dense_queue.get(), dense_before)
 
 
 # The real DenseCL module
@@ -396,7 +421,11 @@ def test_real_model_loss_stays_finite_over_steps():
         assert torch.isfinite(loss)
         loss.backward()
         opt.step()
-    assert int(model.queue_ptr) == (5 * 2 * B) % model.queue_size
+    global_queue = model.callbacks_modules["densecl_global_queue"]
+    dense_queue = model.callbacks_modules["densecl_dense_queue"]
+
+    assert int(global_queue.pointer) == (5 * 2 * B) % model.queue_size
+    assert int(dense_queue.pointer) == (5 * 2 * B) % model.queue_size
 
 
 def test_real_model_checkpoint_roundtrip(tmp_path):
@@ -415,8 +444,9 @@ def test_real_model_checkpoint_roundtrip(tmp_path):
 
     for name, tensor in model.state_dict().items():
         assert torch.equal(tensor, restored.state_dict()[name]), name
-    for key in ("queue", "queue_dense", "queue_ptr"):
-        assert key in model.state_dict()
+    state = model.state_dict()
+    assert any(k.startswith("callbacks_modules.densecl_global_queue.") for k in state)
+    assert any(k.startswith("callbacks_modules.densecl_dense_queue.") for k in state)
     assert any(k.startswith("momentum_global_projector") for k in model.state_dict())
 
     # Training must continue from the restored state.
