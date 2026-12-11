@@ -14,7 +14,7 @@ from stable_pretraining.methods.densecl import DenseCL
 from stable_pretraining.manager import Manager
 from lightning.pytorch.loggers import CSVLogger
 
-SMOKE_TEST = False  # True = one tiny CPU pass to check wiring. Will set to False when running true training.
+SMOKE_TEST = True  # True = one tiny CPU pass to check wiring. Will set to False when running true training.
 FEATURE_DIM = 512  # ResNet-18 output channels (2048 for ResNet-50)
 
 
@@ -177,10 +177,7 @@ trainer = pl.Trainer(
     logger=logger,
 )
 
-ckpt_path = (
-    "/oscar/home/eslin/.cache/stable-pretraining/runs/"
-    "20261023/200045/94a9a7998594/checkpoints/last.ckpt"
-)
+ckpt_path = None
 
 manager = Manager(
     trainer=trainer,
