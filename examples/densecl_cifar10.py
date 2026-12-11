@@ -167,29 +167,17 @@ logger = CSVLogger(
     name="densecl_cifar10",
 )
 
-# trainer = pl.Trainer(
-#     max_epochs=100,
-#     accelerator="gpu",
-#     devices=1,
-#     callbacks=[linear_probe, knn_probe],
-#     fast_dev_run=SMOKE_TEST,
-#     precision="16-mixed",
-#     logger=logger,
-# )
-
 trainer = pl.Trainer(
-    max_epochs=2,
+    max_epochs=100,
     accelerator="gpu",
     devices=1,
-    limit_train_batches=1,
-    limit_val_batches=1,
     callbacks=[linear_probe, knn_probe],
     fast_dev_run=False,
     precision="16-mixed",
     logger=logger,
 )
 
-ckpt_path = "/oscar/home/eslin/.cache/stable-pretraining/runs/20261211/144453/f039a30cd035/checkpoints/last.ckpt"
+ckpt_path = None
 
 manager = Manager(
     trainer=trainer,
