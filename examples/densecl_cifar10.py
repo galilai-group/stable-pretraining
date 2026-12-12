@@ -29,24 +29,20 @@ class SplitBatchNorm2d(nn.BatchNorm2d):
             return super().forward(x)
 
         N, C, H, W = x.shape
+        S = self.num_splits
 
-        if N % self.num_splits != 0:
-            raise ValueError(
-                f"Batch size {N} must be divisible by num_splits={self.num_splits}"
-            )
+        if N % S != 0:
+            raise ValueError(f"Batch size {N} must be divisible by num_splits={S}")
 
-        x = x.reshape(-1, self.num_splits, C, H, W)
-        x = x.transpose(0, 1).reshape(-1, C, H, W)
+        # Reshape so each split gets its own set of C channels.
+        x = x.reshape(N // S, S, C, H, W)
+        x = x.transpose(0, 1).reshape(N // S, S * C, H, W)
 
-        if self.affine:
-            weight = self.weight.repeat(self.num_splits)
-            bias = self.bias.repeat(self.num_splits)
-        else:
-            weight = None
-            bias = None
+        weight = self.weight.repeat(S) if self.affine else None
+        bias = self.bias.repeat(S) if self.affine else None
 
-        running_mean = self.running_mean.repeat(self.num_splits)
-        running_var = self.running_var.repeat(self.num_splits)
+        running_mean = self.running_mean.repeat(S)
+        running_var = self.running_var.repeat(S)
 
         if self.num_batches_tracked is not None:
             self.num_batches_tracked.add_(1)
@@ -62,10 +58,12 @@ class SplitBatchNorm2d(nn.BatchNorm2d):
             self.eps,
         )
 
-        self.running_mean.copy_(running_mean.reshape(self.num_splits, C).mean(dim=0))
-        self.running_var.copy_(running_var.reshape(self.num_splits, C).mean(dim=0))
+        # Average the split-specific running statistics.
+        self.running_mean.copy_(running_mean.reshape(S, C).mean(dim=0))
+        self.running_var.copy_(running_var.reshape(S, C).mean(dim=0))
 
-        x = x.reshape(self.num_splits, -1, C, H, W)
+        # Restore the original N,C,H,W layout.
+        x = x.reshape(S, N // S, C, H, W)
         x = x.transpose(0, 1).reshape(N, C, H, W)
 
         return x

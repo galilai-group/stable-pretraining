@@ -1,4 +1,4 @@
-"""Unit tests for DenseCL: CPU onlyy, no downloads, tiny tensors, each runs in well under a second."""
+"""Unit tests for DenseCL: CPU only, no downloads, tiny tensors, each runs in well under a second."""
 
 import copy
 
@@ -75,7 +75,7 @@ def test_global_loss_in_batch_matches_manual():
     qn, kn = F.normalize(q, dim=-1), F.normalize(k, dim=-1)
     expected = []
     for i in range(2):
-        j = 1 - i  # the onlyy negative once the own image is excluded
+        j = 1 - i  # the only negative once the own image is excluded
         pos = torch.exp((qn[i] @ kn[i]) / TEMP)
         neg = torch.exp((qn[i] @ kn[j]) / TEMP)
         expected.append(-torch.log(pos / (pos + neg)))
@@ -194,7 +194,7 @@ def test_loss_and_grads_finite_on_extreme_inputs(scale, use_queue):
 
 
 def test_loss_finite_with_single_image_batch():
-    # In-batch mode masks the onlyy negative, so every negative logit is -inf.
+    # In-batch mode masks the only negative, so every negative logit is -inf.
     inputs = {
         name: v[:1].clone().requires_grad_() for name, v in _loss_inputs().items()
     }
@@ -278,10 +278,10 @@ def test_forward_train_without_labels_omits_label():
     assert "label" not in out
 
 
-def test_forward_backward_updates_onlyine_onlyy():
+def test_forward_backward_updates_online_only():
     host = _Host().train()
     densecl(host, _two_views(), "fit")["loss"].backward()
-    onlyine = [
+    online = [
         *host.backbone.parameters(),
         *host.global_projector.parameters(),
         *host.local_projector.parameters(),
@@ -291,29 +291,29 @@ def test_forward_backward_updates_onlyine_onlyy():
         *host.momentum_global_projector.parameters(),
         *host.momentum_local_projector.parameters(),
     ]
-    assert all(p.grad is not None for p in onlyine)
+    assert all(p.grad is not None for p in online)
     assert all(p.grad is None for p in momentum)
 
 
-def test_forward_eval_single_view_returns_embedding_onlyy():
+def test_forward_eval_single_view_returns_embedding_only():
     host = _Host().eval()
     out = densecl(host, {"image": torch.randn(B, 3, 16, 16)}, "validate")
     assert "loss" not in out
     assert out["embedding"].shape == (B, K)
 
 
-def test_momentum_encoder_updates_in_training_onlyy():
+def test_momentum_encoder_updates_in_training_only():
     host = _Host(momentum=0.9).train()
     with torch.no_grad():
         for p in host.backbone.parameters():
-            p.add_(1.0)  # make onlyine and target differ
+            p.add_(1.0)  # make online and target differ
     before = [p.clone() for p in host.momentum_backbone.parameters()]
 
     densecl(host, _two_views(), "fit")  # self.training is True -> EMA step
-    for old, target, onlyine in zip(
+    for old, target, online in zip(
         before, host.momentum_backbone.parameters(), host.backbone.parameters()
     ):
-        assert torch.allclose(target, 0.9 * old + 0.1 * onlyine, atol=1e-6)
+        assert torch.allclose(target, 0.9 * old + 0.1 * online, atol=1e-6)
 
     host.eval()
     frozen = [p.clone() for p in host.momentum_backbone.parameters()]
@@ -324,18 +324,18 @@ def test_momentum_encoder_updates_in_training_onlyy():
 
 def test_momentum_heads_follow_ema():
     host = _Host(momentum=0.9).train()
-    onlyine = [*host.global_projector.parameters(), *host.local_projector.parameters()]
+    online = [*host.global_projector.parameters(), *host.local_projector.parameters()]
     target = [
         *host.momentum_global_projector.parameters(),
         *host.momentum_local_projector.parameters(),
     ]
     with torch.no_grad():
-        for p in onlyine:
-            p.add_(1.0)  # make onlyine and target differ
+        for p in online:
+            p.add_(1.0)  # make online and target differ
     before = [p.clone() for p in target]
 
     densecl(host, _two_views(), "fit")
-    for old, tgt, only in zip(before, target, onlyine):
+    for old, tgt, only in zip(before, target, online):
         assert torch.allclose(tgt, 0.9 * old + 0.1 * only, atol=1e-6)
 
 
@@ -402,8 +402,15 @@ def test_real_model_forward_backward():
     assert torch.isfinite(out["loss"])
     out["loss"].backward()
 
-    for p in model.backbone.parameters():
-        assert p.grad is not None and p.grad.abs().sum() > 0
+    for module in (
+        model.backbone,
+        model.global_projector,
+        model.local_projector,
+    ):
+        grads = [p.grad for p in module.parameters() if p.requires_grad]
+        assert grads
+        assert all(g is not None for g in grads)
+        assert sum(g.abs().sum().item() for g in grads) > 0
     for module in (
         model.momentum_backbone,
         model.momentum_global_projector,
@@ -447,7 +454,9 @@ def test_real_model_checkpoint_roundtrip(tmp_path):
     state = model.state_dict()
     assert any(k.startswith("callbacks_modules.densecl_global_queue.") for k in state)
     assert any(k.startswith("callbacks_modules.densecl_dense_queue.") for k in state)
-    assert any(k.startswith("momentum_global_projector") for k in model.state_dict())
+    assert any(k.startswith("momentum_backbone.") for k in state)
+    assert any(k.startswith("momentum_global_projector.") for k in state)
+    assert any(k.startswith("momentum_local_projector.") for k in state)
 
     # Training must continue from the restored state.
     assert torch.isfinite(restored(_two_views())["loss"])
