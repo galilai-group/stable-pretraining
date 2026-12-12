@@ -71,7 +71,7 @@ size used in this sweep. Key choices:
 | iGPT (AIM-style) | AdamW, causal ViT | 1e-3 | classical pixel-cluster iGPT not impl. |
 | iBOT | AdamW + masked patch | 5e-4 | paper exact |
 | IJEPA | AdamW, predictor depth 12 | 1e-3 | paper exact |
-| IWM | AdamW, predictor depth 12, action-conditioned | 1e-3 | I-JEPA recipe (paper: betas 0.999, wd 0.04→0.4) |
+| IWM | AdamW, predictor depth 12, action-conditioned | 1e-3 | I-JEPA recipe (paper: betas 0.999, wd 0.04→0.4); batch 64 on 1 GPU, where an I-JEPA re-run reaches 50.8% kNN / 69.9% linear |
 | TiCO | LARS                         | 0.3 · bs/256 | paper exact |
 | W-MSE | AdamW, ZCA whitening | 2e-3 | paper exact |
 | PIRL | AdamW + jigsaw + memory bank | 5e-4 | paper SGD; jigsaw incompatible w/ ViT pos-embed |
