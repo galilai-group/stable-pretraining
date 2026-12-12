@@ -384,6 +384,25 @@ def test_eval_leaves_queue_untouched():
     assert torch.equal(dense_queue.get(), dense_before)
 
 
+def test_negative_queue_size_raises():
+    with pytest.raises(ValueError, match="queue_size must be non-negative"):
+        DenseCL(
+            backbone=nn.Identity(),
+            feature_dim=4,
+            queue_size=-1,
+        )
+
+
+@pytest.mark.parametrize("momentum", [-0.1, 1.0, 1.1])
+def test_invalid_momentum_raises(momentum):
+    with pytest.raises(ValueError, match="momentum must be in"):
+        DenseCL(
+            backbone=nn.Identity(),
+            feature_dim=4,
+            momentum=momentum,
+        )
+
+
 # The real DenseCL module
 def _make_model(queue_size=16):
     backbone = nn.Sequential(nn.Conv2d(3, K, kernel_size=4, stride=4), nn.ReLU())
