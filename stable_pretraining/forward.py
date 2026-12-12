@@ -14,6 +14,7 @@ Available forward functions:
     - ``nnclr`` — NNCLR nearest-neighbor contrastive learning
     - ``dino`` — DINO self-distillation with multi-crop
     - ``dinov2`` — DINOv2 with iBOT masked patch prediction
+    - ``iwm`` — IWM action-conditioned latent prediction across views
 
 These are the lightweight composable form of each method. For full
 ``LightningModule`` implementations of 30+ SSL methods (BYOL, DINO, MAE,
@@ -1260,4 +1261,148 @@ def dinov2(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tensor]:
         prog_bar=True,
     )
 
+    return out
+
+
+def _iwm_encode(
+    patches: torch.Tensor,
+    indices: torch.Tensor,
+    grid_h: int,
+    grid_w: int,
+    encoder: torch.nn.Module,
+) -> torch.Tensor:
+    """Encode the patches at ``indices`` through a ``MaskedEncoder``.
+
+    Args:
+        patches: All patch embeddings [B, N, D]
+        indices: Indices of the patches to encode [B, K]
+        grid_h: Patch grid height
+        grid_w: Patch grid width
+        encoder: Student or teacher ``MaskedEncoder``
+
+    Returns:
+        Encoded representations [B, K, D]
+    """
+    B, _, D = patches.shape
+    # patch -> posemb -> mask -> block -> norm
+    _, pos = encoder._get_pos_embed(grid_h, grid_w)
+    x = patches + pos.expand(B, -1, -1)
+    x = torch.gather(x, 1, indices.unsqueeze(-1).expand(-1, -1, D))
+    x = encoder.vit.pos_drop(x)
+    x = encoder.vit.blocks(x)
+    return encoder.vit.norm(x)
+
+
+def iwm(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tensor]:
+    """Forward function for IWM (Image World Models).
+
+    IWM extends I-JEPA so the predictor learns to apply photometric
+    transformations in latent space: from the visible patches of a masked,
+    corrupted source view, it predicts the EMA teacher's representation of a
+    target view at the masked positions, conditioned on the action mapping the
+    source to the target. The loss is the mean squared error to the
+    layer-normed teacher representation.
+
+    Args:
+        self: Module instance with required attributes:
+            - encoder: TeacherStudentWrapper around a MaskedEncoder
+            - predictor: FlexibleTransformer whose mask tokens are conditioned
+              on the action through ``query_cond_net``
+            - masking: IJEPAMasking sampling the masked blocks
+            - embed_dim: Encoder embedding dimension
+        batch: Either ``{"source": view, "target": view, "action": [B, A]}``
+            (from MultiViewTransform followed by IWMAction) for training, or a
+            single dict with ``"image"`` (for validation/single-view)
+        stage: Training stage ('fit', 'validate', 'test' or 'predict')
+
+    Returns:
+        Dictionary containing:
+            - 'embedding': Mean-pooled student patch features [B, D], of the
+              target view during training and of ``"image"`` otherwise
+            - 'loss': MSE between predictions and targets (during training)
+            - 'predictions', 'targets': Predicted and teacher representations
+              at the masked positions [B, N_tgt, D] (during training)
+            - 'label': Labels if present (for probes/callbacks)
+
+    Note:
+        Introduced in the IWM paper :cite:`garrido2024learning`.
+
+    Example:
+        ::
+
+            from stable_pretraining.methods import IWM
+
+            # IWM wires the required attributes and calls this function
+            model = IWM("vit_small_patch16_224")
+            batch = {
+                "source": {"image": source},
+                "target": {"image": target},
+                "action": action,
+            }
+            out = model(batch, stage="fit")
+            out["loss"].backward()
+    """
+    out = {}
+    student = self.encoder.student
+    view = batch["source"] if self.training else batch
+    if "label" in view:
+        out["label"] = view["label"]
+
+    images = view["image"]
+    B = images.shape[0]
+    grid_h, grid_w = student._get_grid_size(images)
+    all_idx = (
+        torch.arange(grid_h * grid_w, device=images.device).unsqueeze(0).expand(B, -1)
+    )
+    patches = student.patch_embed(images)
+
+    if not self.training:
+        with torch.no_grad():
+            embedding = _iwm_encode(patches, all_idx, grid_h, grid_w, student)
+        out["embedding"] = embedding.mean(dim=1)
+        return out
+
+    target = batch["target"]["image"]
+    mask_out = self.masking(patches, grid_h, grid_w)
+    context = _iwm_encode(patches, mask_out.context_idx, grid_h, grid_w, student)
+
+    with torch.no_grad():
+        # Teacher: full forward on the target, then select masked positions
+        teacher = self.encoder.teacher
+        teacher_full = _iwm_encode(
+            teacher.patch_embed(target), all_idx, grid_h, grid_w, teacher
+        )
+        teacher_full = torch.nn.functional.layer_norm(
+            teacher_full, [teacher_full.size(-1)]
+        )  # extra norm on targets, as in I-JEPA
+        D = teacher_full.size(-1)
+        targets = torch.gather(
+            teacher_full, 1, mask_out.target_idx.unsqueeze(-1).expand(-1, -1, D)
+        )
+
+        # Embedding: the target view, which has no destructive augmentations
+        embedding = _iwm_encode(
+            student.patch_embed(target), all_idx, grid_h, grid_w, student
+        )
+
+    N_tgt = mask_out.target_idx.shape[1]
+    queries = torch.zeros(
+        B, N_tgt, self.embed_dim, device=images.device, dtype=context.dtype
+    )
+    query_mask = torch.ones(B, N_tgt, device=images.device, dtype=torch.bool)
+    predictions = self.predictor(
+        context=context,
+        queries=queries,
+        context_idx=mask_out.context_idx,
+        query_idx=mask_out.target_idx,
+        query_mask=query_mask,
+        query_cond=batch["action"],
+    )
+
+    # Squared L2 of the paper, averaged over masked patches as in I-JEPA
+    out["loss"] = torch.nn.functional.mse_loss(predictions, targets)
+    out["embedding"] = embedding.mean(dim=1)
+    out["predictions"] = predictions
+    out["targets"] = targets
+    self.log(f"{stage}/loss", out["loss"], on_step=True, on_epoch=True, sync_dist=True)
     return out
