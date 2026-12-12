@@ -17,24 +17,22 @@ Example::
     # Default predictor (18 x 384) is the paper's IWM^Equi_{18,384} configuration
     model = IWM("vit_base_patch16_224")
 
-    # source/target views and the action between them come from the data
-    # pipeline: MultiViewTransform({"source": ..., "target": ...}) followed by
-    # transforms.IWMAction(). For a full training script (batch adapter,
-    # TeacherStudentCallback, Manager), see benchmarks/imagenet10/iwm-vit-small.py.
-    output = model(source, target, action)
-    output.loss.backward()
+    # Batches come from MultiViewTransform({"source": ..., "target": ...})
+    # followed by transforms.IWMAction(). For a full training script
+    # (TeacherStudentCallback, Manager), see benchmarks/imagenet10/iwm-vit-small.py.
+    batch = {"source": {"image": source}, "target": {"image": target}, "action": action}
+    output = model(batch, stage="fit")
+    output["loss"].backward()
 
     # Get encoder for downstream tasks
     encoder = model.encoder.student
 """
 
-from dataclasses import dataclass
-from typing import Tuple, Union
+from typing import Any, Tuple, Union
 
 import math
 import torch
 import torch.nn as nn
-import torch.nn.functional as F
 
 from stable_pretraining.backbone import (
     FlexibleTransformer,
@@ -43,23 +41,7 @@ from stable_pretraining.backbone import (
     TeacherStudentWrapper,
 )
 from stable_pretraining import Module
-from transformers.utils import ModelOutput
-
-
-@dataclass
-class IWMOutput(ModelOutput):
-    """Output from IWM forward pass.
-
-    :ivar loss: Prediction loss (0 in eval mode)
-    :ivar embedding: Patch embeddings [B, N, D] for downstream use
-    :ivar predictions: Predicted target representations [B, N_tgt, D] (None in eval)
-    :ivar targets: Target representations [B, N_tgt, D] (None in eval)
-    """
-
-    loss: torch.Tensor = None
-    embedding: torch.Tensor = None
-    predictions: torch.Tensor = None
-    targets: torch.Tensor = None
+from stable_pretraining.forward import iwm
 
 
 class IWM(Module):
@@ -100,12 +82,17 @@ class IWM(Module):
 
         # Training mode: predicts the target at the masked source positions
         model.train()
-        output = model(source, target, action)
-        output.loss.backward()
+        batch = {
+            "source": {"image": source},
+            "target": {"image": target},
+            "action": action,
+        }
+        output = model(batch, stage="fit")
+        output["loss"].backward()
 
         # Eval mode: encodes all patches (no masking)
         model.eval()
-        features = model(source).embedding  # [B, N, D]
+        features = model({"image": source}, stage="validate")["embedding"]  # [B, D]
 
     Note:
         - Use :class:`TeacherStudentCallback` to handle EMA updates automatically
@@ -180,147 +167,21 @@ class IWM(Module):
         self.embed_dim = embed_dim
         self._fix_init_weight()
 
-    def _encode(
-        self,
-        patches: torch.Tensor,
-        indices: torch.Tensor,
-        grid_h: int,
-        grid_w: int,
-        encoder: MaskedEncoder,
-    ) -> torch.Tensor:
-        """Encode patches at specified indices.
-
-        :param patches: All patch embeddings [B, N, D]
-        :param indices: Indices to encode [B, K]
-        :param grid_h: Patch grid height
-        :param grid_w: Patch grid width
-        :param encoder: Encoder to use (student or teacher)
-        :return: Encoded representations [B, K, D]
-        """
-        B, _, D = patches.shape
-        # patch -> posemb -> mask -> block -> norm
-        _, pos = encoder._get_pos_embed(grid_h, grid_w)
-        x = patches + pos.expand(B, -1, -1)
-        x = torch.gather(x, 1, indices.unsqueeze(-1).expand(-1, -1, D))
-        x = encoder.vit.pos_drop(x)
-        x = encoder.vit.blocks(x)
-        return encoder.vit.norm(x)
-
     def forward(
-        self,
-        source: torch.Tensor,
-        target: torch.Tensor = None,
-        action: torch.Tensor = None,
-        embedding_source: str = "teacher",
-    ) -> IWMOutput:
-        """Forward pass.
+        self, batch: dict[str, Any], stage: str = "fit"
+    ) -> dict[str, torch.Tensor]:
+        """Run :func:`stable_pretraining.forward.iwm` on a batch.
 
-        In training mode:
-            - Masks the source via :class:`IJEPAMasking` and encodes the visible
-              patches through the student
-            - Encodes the full target through the teacher (EMA)
-            - Predicts the target representation at the masked positions,
-              conditioned on the action
-            - Returns the mean squared error between predictions and targets
+        Args:
+            batch: ``{"source": view, "target": view, "action": [B, A]}`` in
+                training, or a dict with ``"image"`` for single-view evaluation.
+            stage: Training stage ('fit', 'validate', 'test' or 'predict').
 
-        In eval mode:
-            - No masking, encodes all source patches through the student
-            - Returns encoded features with zero loss
-
-        :param source: Source views [B, C, H, W] (or images to embed in eval)
-        :param target: Target views [B, C, H, W] (training only)
-        :param action: Action mapping source to target [B, action_dim] (training only)
-        :param embedding_source: Which encoder embeds the target view for the
-            embedding output: ``"teacher"`` (default) or ``"student"``. Only
-            affects training mode; eval mode always uses the student.
-        :return: :class:`IWMOutput` with loss and representations
+        Returns:
+            Dictionary with ``"embedding"``, ``"label"`` when present and, in
+            training, ``"loss"``, ``"predictions"`` and ``"targets"``.
         """
-        if embedding_source not in ("teacher", "student"):
-            raise ValueError(
-                f"embedding_source must be 'teacher' or 'student', got '{embedding_source}'"
-            )
-
-        B = source.shape[0]
-        grid_h, grid_w = self.encoder.student._get_grid_size(source)
-        all_idx = (
-            torch.arange(grid_h * grid_w, device=source.device)
-            .unsqueeze(0)
-            .expand(B, -1)
-        )
-        student_patches = self.encoder.student.patch_embed(source)
-
-        if not self.training:
-            with torch.no_grad():
-                embedding = self._encode(
-                    student_patches, all_idx, grid_h, grid_w, self.encoder.student
-                )
-            return IWMOutput(
-                loss=torch.tensor(0.0, device=source.device), embedding=embedding
-            )
-
-        if target is None or action is None:
-            raise ValueError("IWM training requires target and action")
-
-        mask_out = self.masking(student_patches, grid_h, grid_w)
-        context = self._encode(
-            student_patches,
-            mask_out.context_idx,
-            grid_h,
-            grid_w,
-            self.encoder.student,
-        )
-
-        with torch.no_grad():
-            # Teacher: full forward on the target, then select masked positions
-            teacher_patches = self.encoder.teacher.patch_embed(target)
-            teacher_full = self._encode(
-                teacher_patches, all_idx, grid_h, grid_w, self.encoder.teacher
-            )
-            teacher_full_normed = F.layer_norm(
-                teacher_full, [teacher_full.size(-1)]
-            )  # extra norm on targets, as in I-JEPA
-            D = teacher_full.size(-1)
-            targets = torch.gather(
-                teacher_full_normed,
-                1,
-                mask_out.target_idx.unsqueeze(-1).expand(-1, -1, D),
-            )
-
-            # Embedding: the target view, which has no destructive augmentations
-            if embedding_source == "teacher":
-                embedding = teacher_full
-            else:
-                embedding = self._encode(
-                    self.encoder.student.patch_embed(target),
-                    all_idx,
-                    grid_h,
-                    grid_w,
-                    self.encoder.student,
-                )
-
-        N_tgt = mask_out.target_idx.shape[1]
-        queries = torch.zeros(
-            B, N_tgt, self.embed_dim, device=source.device, dtype=context.dtype
-        )
-        query_mask = torch.ones(B, N_tgt, device=source.device, dtype=torch.bool)
-        predictions = self.predictor(
-            context=context,
-            queries=queries,
-            context_idx=mask_out.context_idx,
-            query_idx=mask_out.target_idx,
-            query_mask=query_mask,
-            query_cond=action,
-        )
-
-        # Squared L2 of the paper, averaged over masked patches as in I-JEPA
-        loss = F.mse_loss(predictions, targets)
-
-        return IWMOutput(
-            loss=loss,
-            embedding=embedding,
-            predictions=predictions,
-            targets=targets,
-        )
+        return iwm(self, batch, stage)
 
     def _fix_init_weight(self):
         """Rescale attention proj and MLP output weights by depth, matching I-JEPA init from the repo."""

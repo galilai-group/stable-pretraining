@@ -1,7 +1,5 @@
 """IWM ViT-S/16 on ImageNet-10 (Imagenette). 20 epochs, 1 GPU, no W&B."""
 
-import types
-
 import torch
 
 from two_view import make_imagenette_data, standard_callbacks, standard_trainer
@@ -45,30 +43,6 @@ def iwm_train_transform():
     )
 
 
-def iwm_forward(self, batch, stage):
-    if self.training:
-        output = IWM.forward(
-            self,
-            batch["source"]["image"],
-            batch["target"]["image"],
-            batch["action"],
-            embedding_source="student",
-        )
-        label = batch["source"].get("label")
-    else:
-        output = IWM.forward(self, batch["image"])
-        label = batch.get("label")
-    embedding = output.embedding.mean(dim=1)
-    if self.training:
-        embedding = embedding.detach()
-    self.log(f"{stage}/loss", output.loss, on_step=True, on_epoch=True, sync_dist=True)
-    return {
-        "loss": output.loss,
-        "embedding": embedding,
-        **({"label": label.long()} if label is not None else {}),
-    }
-
-
 def main():
     num_gpus = torch.cuda.device_count() or 1
     batch_size = 64
@@ -91,7 +65,6 @@ def main():
         ema_decay_end=1.0,
         pretrained=False,
     )
-    module.forward = types.MethodType(iwm_forward, module)
     module.optim = {
         "optimizer": {
             "type": "AdamW",

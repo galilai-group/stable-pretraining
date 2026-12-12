@@ -13,6 +13,7 @@ regressions in the method classes (shape mismatches, missing kwargs,
 broken loss imports, etc.).
 """
 
+from types import SimpleNamespace
 from typing import Tuple
 
 import pytest
@@ -226,8 +227,9 @@ def test_iwm_forward_backward():
     model.train()
     source, target = _two_views()
     action = torch.randn(B, 7, generator=torch.Generator().manual_seed(2))
-    output = model(source, target, action)
-    _assert_loss_and_backward(model, output)
+    batch = {"source": {"image": source}, "target": {"image": target}, "action": action}
+    output = model(batch, stage="fit")
+    _assert_loss_and_backward(model, SimpleNamespace(**output))
 
 
 def test_mae_forward_backward():
