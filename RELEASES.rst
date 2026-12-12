@@ -154,6 +154,14 @@ Unreleased
   changes are persisted via ``PATCH /api/run-meta`` with optimistic updates and
   revert on failure.
 
+**Bug fixes**
+
+- Benchmarks and examples: ``RandomSolarize`` ran with ``threshold=0.5`` on
+  PIL images, whose pixels range over 0-255, so it inverted almost every pixel
+  instead of those above half brightness. The call sites that run before
+  ``ToImage`` now use ``threshold=128``; earlier benchmark numbers used the
+  stronger augmentation (#491).
+
 **Dependencies**
 
 - ``torchvision>=0.21`` is now required (previously unbounded).

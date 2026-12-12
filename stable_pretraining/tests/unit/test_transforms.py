@@ -339,7 +339,7 @@ class TestTransformUtils:
             transforms.RandomGrayscale(p=0.2),
             transforms.ColorJitter(brightness=0.4, contrast=0.4),
             transforms.RandomResizedCrop(size=(32, 32)),
-            transforms.RandomSolarize(threshold=0.5, p=0.2),
+            transforms.RandomSolarize(threshold=128, p=0.2),
             transforms.RandomRotation(degrees=90),
         ]
 
@@ -423,7 +423,7 @@ class TestControlledTransforms:
                 {"brightness": 0.8, "contrast": 0.4, "saturation": 0.4, "hue": 0.4},
             ),
             (transforms.RandomResizedCrop, {"size": (32, 32)}),
-            (transforms.RandomSolarize, {"threshold": 0.5, "p": 0.2}),
+            (transforms.RandomSolarize, {"threshold": 128, "p": 0.2}),
             (transforms.RandomRotation, {"degrees": 90}),
         ],
     )
