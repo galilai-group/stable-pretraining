@@ -49,6 +49,7 @@ Methods come in two forms:
 | VICRegL | — | `VICRegL` | `VICRegLoss` | — | [Bardes et al., 2022](https://arxiv.org/abs/2210.01571) |
 | VISReg | — | `VISReg` | — | — | [Wu et al., 2026](https://arxiv.org/abs/2606.02572) |
 | WMSE | — | `WMSE` | — | — | [Ermolov et al., 2021](https://arxiv.org/abs/2007.06346) |
+| DenseCL | `densecl` | `DenseCL` | `DenseCLLoss` | — | [Wang et al., 2021](https://arxiv.org/abs/2011.09157) |
 
 ---
 
@@ -79,6 +80,11 @@ module:
   forward: stable_pretraining.forward.simclr
 ```
 
+`densecl` manages the key queues and momentum updates internally through the
+forward function. You supply the momentum copies of the backbone and projection
+heads (`momentum_backbone`, `momentum_global_projector`, and
+`momentum_local_projector`), along with the momentum coefficient.
+
 ---
 
 ## Using Method Classes
@@ -87,9 +93,12 @@ Method classes are full `LightningModule` subclasses. All are importable from
 `stable_pretraining.methods`:
 
 ```python
-from stable_pretraining.methods import SimCLR, BYOL, DINO, MAE
+from stable_pretraining.methods import SimCLR, BYOL, DINO, MAE, DenseCL
 
 model = SimCLR(backbone=backbone, projector=projector, temperature=0.1)
+
+# The backbone must return spatial feature maps [B, C, H, W].
+densecl_model = DenseCL(backbone=backbone, feature_dim=512, queue_size=65536)
 ```
 
 Each method file (`stable_pretraining/methods/{method}.py`) contains a runnable example
@@ -112,5 +121,6 @@ All loss classes are importable from `stable_pretraining.losses`:
 | `DINOv2Loss` | DINOv2, DINOv3 |
 | `iBOTPatchLoss` | DINOv2, iBOT, MIMRefiner |
 | `MAELoss` | MAE |
+| `DenseCLLoss` | DenseCL |
 | `CLIPLoss` | Multimodal CLIP-style objectives |
 | `NegativeCosineSimilarity` | SimSiam, general use |

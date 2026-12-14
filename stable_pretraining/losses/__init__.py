@@ -19,6 +19,9 @@ from .joint_embedding import (
     SwAVLoss,
 )
 
+# DenseCL loss
+from .densecl_loss import DenseCLLoss
+
 # Multimodal losses
 from .multimodal import CLIPLoss
 
@@ -45,6 +48,8 @@ __all__ = [
     "NTXEntLoss",
     "SwAVLoss",
     "CLIPLoss",
+    # DenseCL
+    "DenseCLLoss",
     # Reconstruction
     "mae",
     "MAELoss",
