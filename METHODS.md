@@ -80,8 +80,10 @@ module:
   forward: stable_pretraining.forward.simclr
 ```
 
-`densecl` is stateful (momentum encoder and key queues), so use it through the
-`DenseCL` method class rather than composing it with `spt.Module` yourself.
+`densecl` manages the key queues and momentum updates internally through the
+forward function. You supply the momentum copies of the backbone and projection
+heads (`momentum_backbone`, `momentum_global_projector`, and
+`momentum_local_projector`), along with the momentum coefficient.
 
 ---
 

@@ -265,14 +265,23 @@ DenseCL
 
 **Queue Management:**
 
-DenseCL uses two ``OrderedQueue`` instances to store global and dense
-momentum keys. These queues are accessed through ``callbacks_modules``.
-When used with the ``DenseCL`` method class, the queues are initialized
-by the method class. When used with a plain ``spt.Module``, the forward
-function finds or creates the corresponding ``OnlineQueue`` callbacks.
+DenseCL uses two ``OnlineQueue`` callbacks to store global and dense
+momentum keys:
 
-The queue length can be configured through ``hparams.queue_length``.
-The default queue length is 65536 when this attribute is not provided.
+- ``densecl_global_queue``: stores global momentum keys.
+- ``densecl_dense_queue``: stores dense momentum keys.
+
+For a ``DenseCL`` method instance, the queues are initialized by the
+method class, and their size is configured through ``queue_size`` in
+``DenseCL.__init__``.
+
+For a plain ``spt.Module``, the forward function finds or creates the
+corresponding ``OnlineQueue`` callbacks. These queues are created when
+a Trainer is attached, so the forward function must be called through
+the training workflow. Their length is configured through
+``hparams.queue_length``, which defaults to 65536 when this attribute
+is not provided.
+
 The queues are updated with momentum keys during training.
 
 **Key Features:**
@@ -285,7 +294,8 @@ The queues are updated with momentum keys during training.
 - Under DDP, gathers keys across ranks before updating the queues.
 - Requires exactly two augmented views during training.
 - Does not require the queue length to be divisible by twice the global batch size.
-
+- Returns the global and dense queue callback outputs under
+  ``densecl_global_queue`` and ``densecl_dense_queue``.
 
 Supervised
 ~~~~~~~~~~

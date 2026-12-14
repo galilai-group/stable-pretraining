@@ -345,13 +345,6 @@ global_batch_size = (
     * trainer.accumulate_grad_batches
 )
 
-keys_per_step = 2 * global_batch_size
-
-assert QUEUE_SIZE % keys_per_step == 0, (
-    f"queue_size={QUEUE_SIZE} must be divisible by "
-    f"2 * global batch size ({keys_per_step})"
-)
-
 steps_per_epoch = len(train_dataloader)
 total_training_steps = steps_per_epoch * EPOCHS
 

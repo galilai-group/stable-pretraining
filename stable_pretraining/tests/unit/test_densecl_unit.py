@@ -1,4 +1,4 @@
-"""Unit tests for DenseCL: CPU only, no downloads, tiny tensors, each runs in well under a second."""
+"""Tests for DenseCL forward functions, modules, and checkpoint behavior."""
 
 import copy
 
@@ -29,6 +29,24 @@ S2 = H * W
 TEMP = 0.2
 
 
+@pytest.fixture(autouse=True)
+def _reset_online_queue_registry():
+    """Prevent shared OnlineQueue state from leaking between tests."""
+    original_shared_queues = OnlineQueue._shared_queues
+    original_queue_info = OnlineQueue._queue_info
+    original_owner_trainer_id = OnlineQueue._owner_trainer_id
+
+    OnlineQueue._shared_queues = {}
+    OnlineQueue._queue_info = {}
+    OnlineQueue._owner_trainer_id = None
+
+    yield
+
+    OnlineQueue._shared_queues = original_shared_queues
+    OnlineQueue._queue_info = original_queue_info
+    OnlineQueue._owner_trainer_id = original_owner_trainer_id
+
+
 def _make_plain_densecl_module():
     backbone = nn.Sequential(
         nn.Conv2d(3, 8, kernel_size=3, padding=1),
@@ -44,6 +62,11 @@ def _make_plain_densecl_module():
     momentum_backbone = copy.deepcopy(backbone)
     momentum_global_projector = copy.deepcopy(global_projector)
     momentum_local_projector = copy.deepcopy(local_projector)
+
+    callbacks = [
+        OnlineQueue(key="densecl_global_queue", queue_length=32, dim=16),
+        OnlineQueue(key="densecl_dense_queue", queue_length=32, dim=16),
+    ]
 
     for module in (
         momentum_backbone,
@@ -67,6 +90,7 @@ def _make_plain_densecl_module():
         ),
         momentum=0.9,
         queue_length=32,
+        callbacks=callbacks,
         optim={"optimizer": {"type": "SGD", "lr": 0.01}},
     )
 
@@ -595,32 +619,14 @@ def test_plain_spt_module_densecl_training():
 
     assert trainer.global_step == 1
 
-    # Check queues created and populated by the plain spt.Module.
+    # Queues are created lazily by the plain spt.Module.
     global_queue = OnlineQueue._shared_queues[module._densecl_global_queue_callback.key]
     dense_queue = OnlineQueue._shared_queues[module._densecl_dense_queue_callback.key]
 
-    assert int(global_queue.pointer) == 4
-    assert int(dense_queue.pointer) == 4
-
-    assert global_queue.get().shape == (4, 16)
-    assert dense_queue.get().shape == (4, 16)
-
-    assert torch.isfinite(global_queue.get()).all()
-    assert torch.isfinite(dense_queue.get()).all()
-
-    assert trainer.global_step == 1
-
-    global_queue = module.callbacks_modules["ordered_queue_densecl_global_queue"]
-    dense_queue = module.callbacks_modules["ordered_queue_densecl_dense_queue"]
-
-    assert int(global_queue.pointer) == 4
-    assert int(dense_queue.pointer) == 4
-
-    assert global_queue.get().shape == (4, 16)
-    assert dense_queue.get().shape == (4, 16)
-
-    assert torch.isfinite(global_queue.get()).all()
-    assert torch.isfinite(dense_queue.get()).all()
+    for queue in (global_queue, dense_queue):
+        assert int(queue.pointer) == 4
+        assert queue.get().shape == (4, 16)
+        assert torch.isfinite(queue.get()).all()
 
 
 def test_manager_checkpoint_resume(tmp_path):

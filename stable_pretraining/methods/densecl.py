@@ -132,8 +132,6 @@ class DenseCL(Module):
         """
         super().train(mode)
 
-        # Unlike the previous implementation, do not force the momentum
-        # backbone into eval mode during training.
         self.momentum_backbone.train(mode)
         self.momentum_global_projector.train(mode)
         self.momentum_local_projector.train(mode)
