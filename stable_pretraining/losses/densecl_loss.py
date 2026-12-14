@@ -75,8 +75,39 @@ def global_contrastive_loss(
     return info_nce(pos_logit / temperature, neg_logits / temperature).mean()
 
 
-def dense_contrastive_loss(r, t_all, idx, t_negative, temperature, exclude_self=False):
-    # contrastive loss performed on individual spatial views of input image from augmentations of spatial views (goal is to learn features in spatial locations of image)
+def dense_contrastive_loss(
+    r: torch.Tensor,
+    t_all: torch.Tensor,
+    idx: torch.Tensor,
+    t_negative: torch.Tensor,
+    temperature: float,
+    exclude_self: bool = False,
+) -> torch.Tensor:
+    """Compute dense contrastive loss between spatial features.
+
+    For each spatial feature in the input view, the function identifies
+    its corresponding feature in the target view as a positive pair.
+    Features in ``t_negative`` provide negative pairs. The resulting
+    similarities are passed to InfoNCE.
+
+    Args:
+        r: Spatial features from the input view, shaped [B, S, D],
+            where B is the batch size, S is the number of spatial
+            locations, and D is the feature dimension.
+        t_all: Target features containing the positive correspondences,
+            shaped [B, N, D].
+        idx: Indices identifying the positive correspondence for each
+            spatial feature in ``r``, shaped [B, S].
+        t_negative: Target features used as negative samples,
+            shaped [N_neg, D].
+        temperature: Temperature scaling factor applied to similarities.
+        exclude_self: If True, excludes features from the same batch
+            index from the negative similarities. Defaults to False.
+
+    Returns:
+        Scalar tensor containing the mean InfoNCE loss across the
+        spatial features and batch.
+    """
     r = F.normalize(r, dim=-1)  # input view
     t_all = F.normalize(t_all, dim=-1).detach()
     t_negative = F.normalize(

@@ -247,7 +247,6 @@ Barlow Twins
         _target_: stable_pretraining.losses.BarlowTwinsLoss
         lambda_: 0.005
 
-
 DenseCL
 ~~~~~~~
 
@@ -255,44 +254,38 @@ DenseCL
 
 **Required Module Attributes:**
 
-- ``backbone``: Online encoder returning spatial feature maps ``[B, C, H, W]``
-- ``momentum_backbone``: Momentum (EMA) copy of the backbone
-- ``global_projector``: Online global projection head (on pooled features)
-- ``local_projector``: Online dense projection head (per spatial location)
-- ``momentum_global_projector``, ``momentum_local_projector``: Momentum copies
-  of the two heads, used to compute the keys
-- ``densecl_loss``: :class:`~stable_pretraining.losses.DenseCLLoss`
-- ``queue``, ``queue_dense``: Key queues, buffers of shape ``[projection_dim, queue_size]``
-- ``update_momentum_encoder()`` and ``dequeue_and_enqueue(keys, dense_keys)``
+- ``backbone``: Online encoder returning spatial feature maps ``[B, C, H, W]``.
+- ``momentum_backbone``: Momentum (EMA) copy of the backbone.
+- ``global_projector``: Online global projection head operating on pooled features.
+- ``local_projector``: Online dense projection head operating on spatial features.
+- ``momentum_global_projector``: Momentum copy of the global projection head.
+- ``momentum_local_projector``: Momentum copy of the dense projection head.
+- ``densecl_loss``: :class:`~stable_pretraining.losses.DenseCLLoss` instance.
+- ``momentum``: Momentum coefficient used to update the momentum encoder and projection heads.
+
+**Queue Management:**
+
+DenseCL uses two ``OrderedQueue`` instances to store global and dense
+momentum keys. These queues are accessed through ``callbacks_modules``.
+When used with the ``DenseCL`` method class, the queues are initialized
+by the method class. When used with a plain ``spt.Module``, the forward
+function finds or creates the corresponding ``OnlineQueue`` callbacks.
+
+The queue length can be configured through ``hparams.queue_length``.
+The default queue length is 65536 when this attribute is not provided.
+The queues are updated with momentum keys during training.
 
 **Key Features:**
 
 - Combines a global contrastive loss with a dense, per-location contrastive loss.
-- Keys come from the momentum backbone and momentum heads; the queues hold keys
-  from previous steps and serve as the negatives.
-- Under DDP, keys are all-gathered before being enqueued, so the negatives are the
-  keys of all GPUs and the queues stay identical on every rank.
-- Requires exactly two views, and ``queue_size`` must be divisible by
-  ``2 * global batch size`` (use ``drop_last=True``).
+- Computes keys using the momentum backbone and momentum projection heads.
+- Updates the momentum encoder and projection heads using exponential
+  moving averages inside the forward function.
+- Uses global and dense queues to provide negative keys from previous steps.
+- Under DDP, gathers keys across ranks before updating the queues.
+- Requires exactly two augmented views during training.
+- Does not require the queue length to be divisible by twice the global batch size.
 
-.. note::
-
-   ``densecl`` is a stateful forward function that requires momentum
-   encoders, projection heads, and negative queues. It is intended to be
-   used through the ``DenseCL`` method class rather than directly with
-   ``spt.Module``.
-
-The method class wires up the required components:
-
-.. code-block:: python
-
-    from stable_pretraining.methods import DenseCL
-
-    model = DenseCL(
-        backbone=backbone,  # returns [B, 512, H, W]
-        feature_dim=512,
-        queue_size=65536,
-    )
 
 Supervised
 ~~~~~~~~~~

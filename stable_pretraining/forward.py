@@ -787,12 +787,12 @@ def dino(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tensor]:
             backbone = spt.TeacherStudentWrapper(
                 spt.backbone.vit_hf("google/vit-base-patch16-224")
             )
-            projector = spt.TeacherStudentWrapper(spt.backbone.MLP(768, [2048], 4096))
+            projector = spt.TeacherStudentWrapper(spt.backbone.MLP(768, [2048], 65536))
             module = spt.Module(
                 forward=dino,
                 backbone=backbone,
                 projector=projector,
-                dino_loss=spt.losses.DINOv1Loss(out_dim=4096),
+                dino_loss=spt.losses.DINOv1Loss(out_dim=65536),
                 warmup_temperature_teacher=0.04,
                 temperature_teacher=0.07,
                 warmup_epochs_temperature_teacher=30,
@@ -1002,16 +1002,16 @@ def dinov2(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tensor]:
                 "google/vit-base-patch16-224", use_mask_token=True
             )
             backbone = spt.TeacherStudentWrapper(vit)
-            projector = spt.TeacherStudentWrapper(spt.backbone.MLP(768, [2048], 4096))
+            projector = spt.TeacherStudentWrapper(spt.backbone.MLP(768, [2048], 65536))
             patch_projector = spt.TeacherStudentWrapper(
-                spt.backbone.MLP(768, [2048], 4096)
+                spt.backbone.MLP(768, [2048], 65536)
             )
             module = spt.Module(
                 forward=dinov2,
                 backbone=backbone,
                 projector=projector,
                 patch_projector=patch_projector,
-                dinov2_loss=spt.losses.DINOv2Loss(out_dim=4096),
+                dinov2_loss=spt.losses.DINOv2Loss(out_dim=65536),
                 warmup_temperature_teacher=0.04,
                 temperature_teacher=0.07,
                 warmup_epochs_temperature_teacher=30,
@@ -1081,6 +1081,8 @@ def dinov2(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tensor]:
     # Get underlying backbones (handle TeacherStudentWrapper)
     teacher_backbone = getattr(self.backbone, "teacher", self.backbone)
     student_backbone = getattr(self.backbone, "student", self.backbone)
+
+    # ===== Extract tokens ONCE from teacher (used for both CLS and patches) =====
 
     with torch.no_grad():
         # Extract teacher tokens for global views
@@ -1160,6 +1162,8 @@ def dinov2(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tensor]:
 
     # Concatenate student CLS logits along the view dimension
     student_cls_logits = torch.cat(student_logits_list, dim=0)
+
+    # ===== Patch Processing (iBOT) =====
 
     if hasattr(self, "patch_projector"):
         mask_ratio = getattr(self, "mask_ratio", 0.3)
@@ -1273,10 +1277,33 @@ def dinov2(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tensor]:
 
 def densecl(
     self: torch.nn.Module,
-    batch: dict,
+    batch: dict[str, Any],
     stage: str = "fit",
-) -> dict:
-    """Run DenseCL with EMA target encoders and global/dense feature queues."""
+) -> dict[str, torch.Tensor]:
+    """Compute DenseCL embeddings and contrastive loss.
+
+    Args:
+        self: Module containing the online and momentum encoders, projection
+            heads, DenseCL loss, and queues.
+        batch: Input batch containing either a single image or exactly two
+            augmented views. Each view contains an image tensor and may
+            optionally contain labels.
+        stage: Current execution stage used to prefix logged metrics.
+            Defaults to "fit".
+
+    Returns:
+        A dictionary containing:
+            - ``embedding``: Detached pooled backbone features from both views.
+            - ``label``: Concatenated labels when provided in the input batch.
+            - ``loss``: Scalar DenseCL contrastive loss during training.
+            - ``densecl_global_queue``: Detached global keys for queue updates.
+            - ``densecl_dense_queue``: Detached dense keys for queue updates.
+
+    Raises:
+        ValueError: If the batch contains a number of views other than two.
+        RuntimeError: If queues cannot be initialized for a plain spt.Module
+            without an attached Trainer.
+    """
     out = {}
     views = _get_views_list(batch)
 
@@ -1299,11 +1326,9 @@ def densecl(
         return feature_map.mean(dim=(-2, -1))
 
     def shuffle_batch(images: torch.Tensor):
-        """Shuffle a batch and return the inverse permutation."""
         batch_size = images.shape[0]
         permutation = torch.randperm(batch_size, device=images.device)
         inverse_permutation = torch.argsort(permutation)
-
         return images[permutation], inverse_permutation
 
     def unshuffle_batch(
@@ -1325,7 +1350,7 @@ def densecl(
     if not self.training:
         return out
 
-    # Online projections retain gradient flow.
+    # Online projections.
     q = [self.global_projector(pool(feature_map)) for feature_map in q_maps]
     r = [self.local_projector(feature_map) for feature_map in q_maps]
 
@@ -1340,8 +1365,7 @@ def densecl(
         self.momentum_local_projector,
     )
 
-    # EMA-update parameters only.
-
+    # EMA-update momentum encoder parameters.
     with torch.no_grad():
         for online, target in zip(online_modules, target_modules):
             online_parameters = dict(online.named_parameters())
@@ -1364,7 +1388,6 @@ def densecl(
         shuffled_k_maps_1 = self.momentum_backbone(shuffled_images_1)
         shuffled_k_maps_0 = self.momentum_backbone(shuffled_images_0)
 
-        # Restore the original sample order so queries and keys match.
         k_maps = [
             unshuffle_batch(shuffled_k_maps_1, inverse_1),
             unshuffle_batch(shuffled_k_maps_0, inverse_0),
@@ -1373,21 +1396,72 @@ def densecl(
         k = [
             self.momentum_global_projector(pool(feature_map)) for feature_map in k_maps
         ]
-
         t = [self.momentum_local_projector(feature_map) for feature_map in k_maps]
 
-    # Read historical keys before inserting this batch's keys.
-    global_queue = self.callbacks_modules["densecl_global_queue"]
-    dense_queue = self.callbacks_modules["densecl_dense_queue"]
+    # Resolve the queues.
+    queues_managed_by_callbacks = False
+    callbacks_modules = getattr(self, "callbacks_modules", None)
 
-    queue_global = global_queue.get()
-    queue_dense = dense_queue.get()
+    if (
+        callbacks_modules is not None
+        and "densecl_global_queue" in callbacks_modules
+        and "densecl_dense_queue" in callbacks_modules
+    ):
+        # DenseCL instances initialize their queues in __init__.
+        global_queue = callbacks_modules["densecl_global_queue"]
+        dense_queue = callbacks_modules["densecl_dense_queue"]
 
-    if queue_global.shape[0] == 0:
-        queue_global = None
+    else:
+        # Plain spt.Module: create/find OnlineQueue callbacks.
+        queues_managed_by_callbacks = True
 
-    if queue_dense.shape[0] == 0:
-        queue_dense = None
+        trainer_attached = (
+            getattr(self, "_trainer", None) is not None
+            or getattr(self, "_fabric", None) is not None
+        )
+
+        if not trainer_attached:
+            raise RuntimeError(
+                "DenseCL requires initialized queues when called without a Trainer."
+            )
+
+        queue_length = getattr(
+            getattr(self, "hparams", None),
+            "queue_length",
+            65536,
+        )
+
+        if not hasattr(self, "_densecl_global_queue_callback"):
+            self._densecl_global_queue_callback = find_or_create_queue_callback(
+                self.trainer,
+                key="densecl_global_queue",
+                queue_length=queue_length,
+                dim=k[0].shape[-1],
+            )
+
+        if not hasattr(self, "_densecl_dense_queue_callback"):
+            self._densecl_dense_queue_callback = find_or_create_queue_callback(
+                self.trainer,
+                key="densecl_dense_queue",
+                queue_length=queue_length,
+                dim=t[0].shape[1],
+            )
+
+        global_queue = self.callbacks_modules[
+            f"ordered_queue_{self._densecl_global_queue_callback.key}"
+        ]
+        dense_queue = self.callbacks_modules[
+            f"ordered_queue_{self._densecl_dense_queue_callback.key}"
+        ]
+
+    # Read historical keys before this batch is appended.
+    queue_global = None
+    if len(global_queue.get()) > 0:
+        queue_global = global_queue.get().clone().detach().to(k[0].device)
+
+    queue_dense = None
+    if len(dense_queue.get()) > 0:
+        queue_dense = dense_queue.get().clone().detach().to(t[0].device)
 
     loss_12 = self.densecl_loss(
         q[0],
@@ -1413,12 +1487,12 @@ def densecl(
 
     out["loss"] = (loss_12 + loss_21) / 2
 
-    # Gather detached keys across ranks before queue insertion.
+    # Gather detached keys across ranks for queue updates.
     with torch.no_grad():
         current_global_keys = torch.cat(k, dim=0).detach()
-
         current_dense_keys = torch.cat(
-            [pool(feature_map) for feature_map in t], dim=0
+            [pool(feature_map) for feature_map in t],
+            dim=0,
         ).detach()
 
         if torch.distributed.is_available() and torch.distributed.is_initialized():
@@ -1427,7 +1501,6 @@ def densecl(
             gathered_global = [
                 torch.empty_like(current_global_keys) for _ in range(world_size)
             ]
-
             gathered_dense = [
                 torch.empty_like(current_dense_keys) for _ in range(world_size)
             ]
@@ -1436,7 +1509,6 @@ def densecl(
                 gathered_global,
                 current_global_keys.contiguous(),
             )
-
             torch.distributed.all_gather(
                 gathered_dense,
                 current_dense_keys.contiguous(),
@@ -1445,9 +1517,14 @@ def densecl(
             current_global_keys = torch.cat(gathered_global, dim=0)
             current_dense_keys = torch.cat(gathered_dense, dim=0)
 
-        # Insert only after both directional losses have used the old queues.
-        global_queue.append(current_global_keys)
-        dense_queue.append(current_dense_keys)
+        # Direct DenseCL queues have no OnlineQueue callback to update them.
+        if not queues_managed_by_callbacks:
+            global_queue.append(current_global_keys)
+            dense_queue.append(current_dense_keys)
+
+        # Plain spt.Module queues are updated by their OnlineQueue callbacks.
+        out["densecl_global_queue"] = current_global_keys
+        out["densecl_dense_queue"] = current_dense_keys
 
     self.log(
         f"{stage}/loss",

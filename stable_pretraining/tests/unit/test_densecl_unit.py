@@ -6,6 +6,8 @@ import pytest
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+import lightning.pytorch as pl
+import stable_pretraining as spt
 
 from stable_pretraining.forward import densecl
 from stable_pretraining.losses.densecl_loss import (
@@ -16,12 +18,57 @@ from stable_pretraining.losses.densecl_loss import (
 )
 from stable_pretraining.methods.densecl import DenseCL
 from stable_pretraining.callbacks.queues import OrderedQueue
+from stable_pretraining.callbacks.queue import OnlineQueue
+from lightning.pytorch.callbacks import ModelCheckpoint
+from torch.utils.data import DataLoader, Dataset
 
 pytestmark = pytest.mark.unit
 
 B, D, K, H, W = 4, 32, 8, 4, 4
 S2 = H * W
 TEMP = 0.2
+
+
+def _make_plain_densecl_module():
+    backbone = nn.Sequential(
+        nn.Conv2d(3, 8, kernel_size=3, padding=1),
+        nn.BatchNorm2d(8),
+        nn.ReLU(),
+        nn.Conv2d(8, 8, kernel_size=3, padding=1),
+        nn.ReLU(),
+    )
+
+    global_projector = nn.Linear(8, 16)
+    local_projector = nn.Conv2d(8, 16, kernel_size=1)
+
+    momentum_backbone = copy.deepcopy(backbone)
+    momentum_global_projector = copy.deepcopy(global_projector)
+    momentum_local_projector = copy.deepcopy(local_projector)
+
+    for module in (
+        momentum_backbone,
+        momentum_global_projector,
+        momentum_local_projector,
+    ):
+        for parameter in module.parameters():
+            parameter.requires_grad_(False)
+
+    return spt.Module(
+        forward=densecl,
+        backbone=backbone,
+        global_projector=global_projector,
+        local_projector=local_projector,
+        momentum_backbone=momentum_backbone,
+        momentum_global_projector=momentum_global_projector,
+        momentum_local_projector=momentum_local_projector,
+        densecl_loss=DenseCLLoss(
+            temperature=0.2,
+            dense_loss_weight=0.5,
+        ),
+        momentum=0.9,
+        queue_length=32,
+        optim={"optimizer": {"type": "SGD", "lr": 0.01}},
+    )
 
 
 @pytest.fixture(autouse=True)
@@ -479,3 +526,173 @@ def test_real_model_checkpoint_roundtrip(tmp_path):
 
     # Training must continue from the restored state.
     assert torch.isfinite(restored(_two_views())["loss"])
+
+
+class _ManagerDataset(Dataset):
+    """Tiny two-view dataset for exercising DenseCL through Manager."""
+
+    def __init__(self):
+        self.images = torch.randn(2, 2, 3, 16, 16)
+
+    def __len__(self):
+        return len(self.images)
+
+    def __getitem__(self, idx):
+        return {
+            "views": [
+                {"image": self.images[idx, 0]},
+                {"image": self.images[idx, 1]},
+            ]
+        }
+
+
+class _ManagerData(pl.LightningDataModule):
+    def __init__(self):
+        super().__init__()
+        self.dataset = _ManagerDataset()
+
+    def train_dataloader(self):
+        return DataLoader(
+            self.dataset,
+            batch_size=2,
+            shuffle=False,
+            num_workers=0,
+        )
+
+
+def _make_manager_model():
+    backbone = nn.Sequential(
+        nn.Conv2d(3, K, kernel_size=4, stride=4),
+        nn.ReLU(),
+    )
+    return DenseCL(
+        backbone,
+        feature_dim=K,
+        projection_dim=16,
+        queue_size=16,
+    )
+
+
+def test_plain_spt_module_densecl_training():
+    module = _make_plain_densecl_module()
+
+    trainer = pl.Trainer(
+        accelerator="cpu",
+        devices=1,
+        max_epochs=1,
+        limit_train_batches=1,
+        num_sanity_val_steps=0,
+        logger=False,
+        enable_progress_bar=False,
+        enable_model_summary=False,
+    )
+
+    spt.Manager(
+        trainer=trainer,
+        module=module,
+        data=_ManagerData(),
+    )()
+
+    assert trainer.global_step == 1
+
+    # Check queues created and populated by the plain spt.Module.
+    global_queue = OnlineQueue._shared_queues[module._densecl_global_queue_callback.key]
+    dense_queue = OnlineQueue._shared_queues[module._densecl_dense_queue_callback.key]
+
+    assert int(global_queue.pointer) == 4
+    assert int(dense_queue.pointer) == 4
+
+    assert global_queue.get().shape == (4, 16)
+    assert dense_queue.get().shape == (4, 16)
+
+    assert torch.isfinite(global_queue.get()).all()
+    assert torch.isfinite(dense_queue.get()).all()
+
+    assert trainer.global_step == 1
+
+    global_queue = module.callbacks_modules["ordered_queue_densecl_global_queue"]
+    dense_queue = module.callbacks_modules["ordered_queue_densecl_dense_queue"]
+
+    assert int(global_queue.pointer) == 4
+    assert int(dense_queue.pointer) == 4
+
+    assert global_queue.get().shape == (4, 16)
+    assert dense_queue.get().shape == (4, 16)
+
+    assert torch.isfinite(global_queue.get()).all()
+    assert torch.isfinite(dense_queue.get()).all()
+
+
+def test_manager_checkpoint_resume(tmp_path):
+    checkpoint_dir = tmp_path / "checkpoints"
+    checkpoint_callback = ModelCheckpoint(
+        dirpath=str(checkpoint_dir),
+        filename="densecl-{epoch}",
+        save_last=True,
+        save_top_k=0,
+    )
+
+    data = _ManagerData()
+
+    # First run: train DenseCL and save a full Lightning checkpoint.
+    model = _make_manager_model()
+    trainer = pl.Trainer(
+        accelerator="cpu",
+        devices=1,
+        max_epochs=1,
+        limit_train_batches=1,
+        num_sanity_val_steps=0,
+        callbacks=[checkpoint_callback],
+        logger=False,
+        enable_progress_bar=False,
+        enable_model_summary=False,
+    )
+
+    spt.Manager(
+        trainer=trainer,
+        module=model,
+        data=data,
+    )()
+
+    checkpoint_paths = list(tmp_path.rglob("last.ckpt"))
+    assert len(checkpoint_paths) == 1
+    checkpoint_path = checkpoint_paths[0]
+    assert trainer.global_step == 1
+
+    # Verify the checkpoint contains optimizer state, not just model weights.
+    checkpoint = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
+    assert checkpoint["optimizer_states"]
+
+    # Second run: restore the model and optimizer, then continue training.
+    restored_model = _make_manager_model()
+    resumed_trainer = pl.Trainer(
+        accelerator="cpu",
+        devices=1,
+        max_epochs=2,
+        limit_train_batches=1,
+        num_sanity_val_steps=0,
+        logger=False,
+        enable_progress_bar=False,
+        enable_model_summary=False,
+    )
+
+    spt.Manager(
+        trainer=resumed_trainer,
+        module=restored_model,
+        data=data,
+        ckpt_path=str(checkpoint_path),
+        weights_only=False,
+    )()
+
+    # Training continued from the previous global step.
+    assert resumed_trainer.global_step == 2
+
+    # Both DenseCL queues were restored and updated during resumed training.
+    global_queue = restored_model.callbacks_modules["densecl_global_queue"]
+    dense_queue = restored_model.callbacks_modules["densecl_dense_queue"]
+
+    assert int(global_queue.pointer) == 8
+    assert int(dense_queue.pointer) == 8
+
+    # The resumed optimizer has state after continuing the training run.
+    assert resumed_trainer.optimizers[0].state

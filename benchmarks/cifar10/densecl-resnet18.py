@@ -1,39 +1,32 @@
 """DenseCL on CIFAR-10 with online linear-probe and k-NN evaluation."""
 
-import sys
 from pathlib import Path
+from typing import Optional
 
-import lightning as pl
+import lightning.pytorch as pl
 import torch
+import torch.nn as nn
+import torch.nn.functional as F
 import torchmetrics
-import torchvision
 
-from lightning.pytorch.callbacks import LearningRateMonitor
-from lightning.pytorch.loggers import WandbLogger
-from torch import nn
+from torch.utils.data import DataLoader
+from torchvision import datasets
+from lightning.pytorch.loggers import CSVLogger
 
 import stable_pretraining as spt
-from stable_pretraining.data import transforms
+from stable_pretraining.data import transforms as T
 from stable_pretraining.methods.densecl import DenseCL
-
-
-# Make the repository root importable.
-sys.path.append(str(Path(__file__).resolve().parents[1]))
-from utils import get_data_dir
 
 
 # ---------------------------------------------------------------------------
 # Configuration
 # ---------------------------------------------------------------------------
 
-SEED = 0
+EPOCHS = 100
+BATCH_SIZE_PER_GPU = 128
 
-EPOCHS = 2
-# BATCH_SIZE_PER_GPU = 256
-BATCH_SIZE_PER_GPU = 32
-
-NUM_WORKERS_TRAIN = 8
-NUM_WORKERS_VAL = 10
+NUM_WORKERS_TRAIN = 0
+NUM_WORKERS_VAL = 0
 
 FEATURE_DIM = 512
 PROJECTION_DIM = 128
@@ -43,110 +36,192 @@ DENSE_LOSS_WEIGHT = 0.5
 MOMENTUM = 0.999
 QUEUE_SIZE = 4096
 
-LEARNING_RATE = 0.001
+LEARNING_RATE = 1e-3
 WEIGHT_DECAY = 1e-4
 
 KNN_QUEUE_LENGTH = 20_000
 KNN_K = 10
 
-pl.seed_everything(SEED, workers=True)
+NUM_SPLITS = 8
 
 
 # ---------------------------------------------------------------------------
-# Data augmentation
+# SplitBatchNorm
 # ---------------------------------------------------------------------------
 
-densecl_transform = transforms.MultiViewTransform(
-    [
-        transforms.Compose(
-            transforms.RGB(),
-            transforms.RandomResizedCrop((32, 32)),
-            transforms.RandomHorizontalFlip(p=0.5),
-            transforms.ColorJitter(
-                brightness=0.4,
-                contrast=0.4,
-                saturation=0.2,
-                hue=0.1,
-                p=0.8,
-            ),
-            transforms.RandomGrayscale(p=0.2),
-            transforms.ToImage(**spt.data.static.CIFAR10),
+
+class SplitBatchNorm2d(nn.BatchNorm2d):
+    """Batch normalization with separate statistics for multiple splits."""
+
+    def __init__(self, num_features, num_splits=8, **kwargs):
+        super().__init__(num_features, **kwargs)
+        self.num_splits = num_splits
+
+    def forward(self, x):
+        if not self.training or not self.track_running_stats:
+            return super().forward(x)
+
+        N, C, H, W = x.shape
+        S = self.num_splits
+
+        if N % S != 0:
+            raise ValueError(f"Batch size {N} must be divisible by num_splits={S}")
+
+        # Reshape so each split gets its own set of C channels.
+        x = x.reshape(N // S, S, C, H, W)
+        x = x.transpose(0, 1).reshape(N // S, S * C, H, W)
+
+        weight = self.weight.repeat(S) if self.affine else None
+        bias = self.bias.repeat(S) if self.affine else None
+
+        running_mean = self.running_mean.repeat(S)
+        running_var = self.running_var.repeat(S)
+
+        if self.num_batches_tracked is not None:
+            self.num_batches_tracked.add_(1)
+
+        x = F.batch_norm(
+            x,
+            running_mean,
+            running_var,
+            weight,
+            bias,
+            True,
+            self.momentum,
+            self.eps,
+        )
+
+        # Average the split-specific running statistics.
+        self.running_mean.copy_(running_mean.reshape(S, C).mean(dim=0))
+        self.running_var.copy_(running_var.reshape(S, C).mean(dim=0))
+
+        # Restore the original N,C,H,W layout.
+        x = x.reshape(S, N // S, C, H, W)
+        x = x.transpose(0, 1).reshape(N, C, H, W)
+
+        return x
+
+
+def convert_split_batchnorm(module, num_splits=8):
+    for name, child in module.named_children():
+        if isinstance(child, nn.BatchNorm2d):
+            split_bn = SplitBatchNorm2d(
+                child.num_features,
+                num_splits=num_splits,
+                eps=child.eps,
+                momentum=child.momentum,
+                affine=child.affine,
+                track_running_stats=child.track_running_stats,
+            )
+
+            split_bn.load_state_dict(child.state_dict())
+            setattr(module, name, split_bn)
+        else:
+            convert_split_batchnorm(child, num_splits)
+
+    return module
+
+
+# ---------------------------------------------------------------------------
+# CIFAR-10 data
+# ---------------------------------------------------------------------------
+
+
+def make_densecl_cifar10(
+    root: str = "./data",
+    batch_size: int = BATCH_SIZE_PER_GPU,
+    num_workers_train: int = NUM_WORKERS_TRAIN,
+    num_workers_val: int = NUM_WORKERS_VAL,
+    download: bool = True,
+    pin_memory: Optional[bool] = None,
+):
+    """Create CIFAR-10 DataLoaders with two training views and one validation view."""
+    mean = (0.4914, 0.4822, 0.4465)
+    std = (0.2470, 0.2435, 0.2616)
+
+    augment1 = T.Compose(
+        T.RGB(),
+        T.RandomResizedCrop((32, 32), scale=(0.2, 1.0)),
+        T.RandomHorizontalFlip(p=0.5),
+        T.ColorJitter(
+            brightness=0.4,
+            contrast=0.4,
+            saturation=0.4,
+            hue=0.1,
+            p=0.8,
         ),
-        transforms.Compose(
-            transforms.RGB(),
-            transforms.RandomResizedCrop((32, 32)),
-            transforms.RandomHorizontalFlip(p=0.5),
-            transforms.ColorJitter(
-                brightness=0.4,
-                contrast=0.4,
-                saturation=0.2,
-                hue=0.1,
-                p=0.8,
-            ),
-            transforms.RandomGrayscale(p=0.2),
-            transforms.ToImage(**spt.data.static.CIFAR10),
+        T.RandomGrayscale(p=0.2),
+        T.ToImage(mean=mean, std=std),
+    )
+
+    augment2 = T.Compose(
+        T.RGB(),
+        T.RandomResizedCrop((32, 32), scale=(0.2, 1.0)),
+        T.RandomHorizontalFlip(p=0.5),
+        T.ColorJitter(
+            brightness=0.4,
+            contrast=0.4,
+            saturation=0.4,
+            hue=0.1,
+            p=0.8,
         ),
-    ]
-)
+        T.RandomGrayscale(p=0.2),
+        T.ToImage(mean=mean, std=std),
+    )
 
-val_transform = transforms.Compose(
-    transforms.RGB(),
-    transforms.Resize((32, 32)),
-    transforms.ToImage(**spt.data.static.CIFAR10),
-)
+    train_transform = T.MultiViewTransform([augment1, augment2])
+
+    train_torch_dataset = datasets.CIFAR10(
+        root=str(Path(root).expanduser()),
+        train=True,
+        download=download,
+    )
+
+    val_torch_dataset = datasets.CIFAR10(
+        root=str(Path(root).expanduser()),
+        train=False,
+        download=download,
+    )
+
+    train_dataset = spt.data.FromTorchDataset(
+        train_torch_dataset,
+        names=["image", "label"],
+        transform=train_transform,
+    )
+
+    val_dataset = spt.data.FromTorchDataset(
+        val_torch_dataset,
+        names=["image", "label"],
+        transform=T.Compose(
+            T.RGB(),
+            T.ToImage(mean=mean, std=std),
+        ),
+    )
+
+    if pin_memory is None:
+        pin_memory = torch.cuda.is_available()
+
+    train_loader = DataLoader(
+        train_dataset,
+        batch_size=batch_size,
+        shuffle=True,
+        num_workers=num_workers_train,
+        drop_last=True,
+        pin_memory=pin_memory,
+    )
+
+    val_loader = DataLoader(
+        val_dataset,
+        batch_size=batch_size,
+        shuffle=False,
+        num_workers=num_workers_val,
+        pin_memory=pin_memory,
+    )
+
+    return train_loader, val_loader
 
 
-# ---------------------------------------------------------------------------
-# CIFAR-10 datasets
-# ---------------------------------------------------------------------------
-
-data_dir = get_data_dir("cifar10")
-
-cifar_train = torchvision.datasets.CIFAR10(
-    root=str(data_dir),
-    train=True,
-    download=True,
-)
-
-cifar_val = torchvision.datasets.CIFAR10(
-    root=str(data_dir),
-    train=False,
-    download=True,
-)
-
-train_dataset = spt.data.FromTorchDataset(
-    cifar_train,
-    names=["image", "label"],
-    transform=densecl_transform,
-)
-
-val_dataset = spt.data.FromTorchDataset(
-    cifar_val,
-    names=["image", "label"],
-    transform=val_transform,
-)
-
-
-# ---------------------------------------------------------------------------
-# DataLoaders
-# ---------------------------------------------------------------------------
-
-train_dataloader = torch.utils.data.DataLoader(
-    dataset=train_dataset,
-    batch_size=BATCH_SIZE_PER_GPU,
-    num_workers=NUM_WORKERS_TRAIN,
-    drop_last=True,
-    shuffle=True,
-    pin_memory=True,
-)
-
-val_dataloader = torch.utils.data.DataLoader(
-    dataset=val_dataset,
-    batch_size=BATCH_SIZE_PER_GPU,
-    num_workers=NUM_WORKERS_VAL,
-    shuffle=False,
-    pin_memory=True,
-)
+train_dataloader, val_dataloader = make_densecl_cifar10()
 
 data = spt.data.DataModule(
     train=train_dataloader,
@@ -155,42 +230,32 @@ data = spt.data.DataModule(
 
 
 # ---------------------------------------------------------------------------
-# ResNet-18 backbone
-#
-# DenseCL needs spatial feature maps, not globally pooled features.
-# For 32x32 CIFAR-10 inputs, this backbone produces [B, 512, 4, 4].
+# ResNet-18 backbone with SplitBatchNorm
 # ---------------------------------------------------------------------------
 
-resnet = torchvision.models.resnet18(weights=None)
-
-resnet.conv1 = nn.Conv2d(
-    3,
-    64,
-    kernel_size=3,
-    stride=1,
-    padding=1,
-    bias=False,
+resnet = spt.backbone.from_torchvision(
+    "resnet18",
+    low_resolution=True,
 )
 
-resnet.maxpool = nn.Identity()
-
-backbone = nn.Sequential(
-    resnet.conv1,
-    resnet.bn1,
-    resnet.relu,
-    resnet.maxpool,
-    resnet.layer1,
-    resnet.layer2,
-    resnet.layer3,
-    resnet.layer4,
+backbone = convert_split_batchnorm(
+    nn.Sequential(*list(resnet.children())[:-2]),
+    num_splits=NUM_SPLITS,
 )
+
+# Verify the spatial feature map shape.
+backbone.eval()
+
+with torch.no_grad():
+    dummy = backbone(torch.zeros(8, 3, 32, 32))
+
+assert dummy.ndim == 4 and dummy.shape[1] == FEATURE_DIM, dummy.shape
+
+backbone.train()
 
 
 # ---------------------------------------------------------------------------
 # DenseCL
-#
-# DenseCL is stateful, so use the method class rather than composing
-# forward.densecl through spt.Module.
 # ---------------------------------------------------------------------------
 
 module = DenseCL(
@@ -206,13 +271,6 @@ module = DenseCL(
 )
 
 
-# DenseCL currently needs the callback module registry used by the
-# stable-pretraining online-evaluation callback integration.
-# This initializes the registry before Trainer configures the callbacks.
-# if not hasattr(module, "callbacks_modules"):
-#     module.callbacks_modules = nn.ModuleDict()
-
-
 # ---------------------------------------------------------------------------
 # Online linear probe
 # ---------------------------------------------------------------------------
@@ -226,10 +284,6 @@ linear_probe = spt.callbacks.OnlineProbe(
     loss=nn.CrossEntropyLoss(),
     metrics={
         "top1": torchmetrics.classification.MulticlassAccuracy(10),
-        "top5": torchmetrics.classification.MulticlassAccuracy(
-            10,
-            top_k=5,
-        ),
     },
 )
 
@@ -243,11 +297,12 @@ knn_probe = spt.callbacks.OnlineKNN(
     input="embedding",
     target="label",
     queue_length=KNN_QUEUE_LENGTH,
-    metrics={
-        "accuracy": torchmetrics.classification.MulticlassAccuracy(10),
-    },
     input_dim=FEATURE_DIM,
+    num_classes=10,
     k=KNN_K,
+    metrics={
+        "top1": torchmetrics.classification.MulticlassAccuracy(10),
+    },
 )
 
 
@@ -255,15 +310,9 @@ knn_probe = spt.callbacks.OnlineKNN(
 # Logging
 # ---------------------------------------------------------------------------
 
-wandb_logger = WandbLogger(
-    entity="stable-ssl",
-    project="cifar10-densecl",
-    name="densecl-resnet18",
-    log_model=False,
-)
-
-lr_monitor = LearningRateMonitor(
-    logging_interval="step",
+logger = CSVLogger(
+    save_dir="logs",
+    name="densecl_cifar10",
 )
 
 
@@ -273,16 +322,15 @@ lr_monitor = LearningRateMonitor(
 
 trainer = pl.Trainer(
     max_epochs=EPOCHS,
-    fast_dev_run=3,
-    num_sanity_val_steps=0,
+    accelerator="gpu",
+    devices=1,
     callbacks=[
         linear_probe,
         knn_probe,
-        lr_monitor,
     ],
-    precision="16-mixed",
-    logger=wandb_logger,
-    enable_checkpointing=False,
+    fast_dev_run=False,
+    precision="bf16-mixed",
+    logger=logger,
 )
 
 
@@ -298,35 +346,52 @@ global_batch_size = (
 )
 
 keys_per_step = 2 * global_batch_size
+
 assert QUEUE_SIZE % keys_per_step == 0, (
-    f"queue_size={QUEUE_SIZE} must be divisible by 2 * global batch size "
-    f"({keys_per_step})"
+    f"queue_size={QUEUE_SIZE} must be divisible by "
+    f"2 * global batch size ({keys_per_step})"
 )
+
+steps_per_epoch = len(train_dataloader)
+total_training_steps = steps_per_epoch * EPOCHS
 
 print(
     "\nDenseCL CIFAR-10 benchmark\n"
-    f"  Seed:                 {SEED}\n"
-    f"  Epochs:               {EPOCHS}\n"
-    f"  Per-GPU batch size:   {BATCH_SIZE_PER_GPU}\n"
-    f"  Number of GPUs:       {trainer.num_nodes * trainer.num_devices}\n"
+    f"  Epochs:                {EPOCHS}\n"
+    f"  Steps per epoch:       {steps_per_epoch}\n"
+    f"  Total training steps:  {total_training_steps}\n"
+    f"  Per-GPU batch size:    {BATCH_SIZE_PER_GPU}\n"
+    f"  Number of GPUs:        {trainer.num_nodes * trainer.num_devices}\n"
     f"  Gradient accumulation: {trainer.accumulate_grad_batches}\n"
-    f"  Global batch size:    {global_batch_size}\n"
-    f"  Feature dimension:    {FEATURE_DIM}\n"
-    f"  Projection dimension: {PROJECTION_DIM}\n"
-    f"  Temperature:          {TEMPERATURE}\n"
-    f"  Dense loss weight:    {DENSE_LOSS_WEIGHT}\n"
-    f"  Momentum:             {MOMENTUM}\n"
-    f"  Learning rate:        {LEARNING_RATE}\n"
-    f"  Weight decay:         {WEIGHT_DECAY}\n"
-    f"  k-NN queue length:    {KNN_QUEUE_LENGTH}\n"
-    f"  k-NN k:               {KNN_K}\n"
-    f"  Queue size:           {QUEUE_SIZE}\n"
+    f"  Global batch size:     {global_batch_size}\n"
+    f"  BatchNorm splits:      {NUM_SPLITS}\n"
+    f"  Feature dimension:     {FEATURE_DIM}\n"
+    f"  Projection dimension:  {PROJECTION_DIM}\n"
+    f"  Temperature:           {TEMPERATURE}\n"
+    f"  Dense loss weight:     {DENSE_LOSS_WEIGHT}\n"
+    f"  Momentum:              {MOMENTUM}\n"
+    f"  Learning rate:         {LEARNING_RATE}\n"
+    f"  Weight decay:          {WEIGHT_DECAY}\n"
+    f"  k-NN queue length:     {KNN_QUEUE_LENGTH}\n"
+    f"  k-NN k:                {KNN_K}\n"
+    f"  Queue size:            {QUEUE_SIZE}\n"
+    f"  Precision:             bf16-mixed\n"
 )
+
+assert global_batch_size == 128
+assert total_training_steps == 39_000
+
+
+# ---------------------------------------------------------------------------
+# Run benchmark
+# ---------------------------------------------------------------------------
 
 manager = spt.Manager(
     trainer=trainer,
     module=module,
     data=data,
+    ckpt_path=None,
+    weights_only=False,
 )
 
 manager()

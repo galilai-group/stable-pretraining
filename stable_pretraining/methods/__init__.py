@@ -31,6 +31,7 @@ from .vicreg import VICReg
 from .vicregl import VICRegL
 from .visreg import VISReg
 from .wmse import WMSE
+from .densecl import DenseCL
 
 __all__ = [
     "BarlowTwins",
@@ -39,6 +40,7 @@ __all__ = [
     "CMAE",
     "CrossMAE",
     "Data2Vec",
+    "DenseCL",
     "DINO",
     "DINOv2",
     "DINOv3",
