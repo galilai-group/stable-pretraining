@@ -183,6 +183,7 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "CrossMAE": ("stable_pretraining.methods.cross_mae", "CrossMAE"),
     "DINO": ("stable_pretraining.methods.dino", "DINO"),
     "DINOv2": ("stable_pretraining.methods.dinov2", "DINOv2"),
+    "DenseCL": ("stable_pretraining.methods.densecl", "DenseCL"),
     "DenseCLLoss": ("stable_pretraining.losses.densecl_loss", "DenseCLLoss"),
     "MAE": ("stable_pretraining.methods.mae", "MAE"),
     "NNCLR": ("stable_pretraining.methods.nnclr", "NNCLR"),
