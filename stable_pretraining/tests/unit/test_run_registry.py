@@ -399,6 +399,50 @@ class TestScanner:
             r = scan(tmp_path, store)
             assert r.total_sidecars == 0
 
+    def test_relocated_cache_updates_run_dir_instead_of_orphaning(self, tmp_path):
+        import shutil
+
+        old_cache = tmp_path / "old_cache"
+        old_run_dir = _make_run_dir(old_cache, "a")
+        _write_test_sidecar(old_run_dir, status="completed", summary={"loss": 0.4})
+
+        new_cache = tmp_path / "new_cache"
+        shutil.move(str(old_cache), str(new_cache))
+        moved_run_dir = new_cache / "runs" / "20260101" / "000000" / "a"
+
+        with Store(new_cache / "registry.db") as store:
+            r = scan(new_cache, store)
+            assert r.upserted == 1
+            assert r.orphaned == 0
+            row = store.get_run("a")
+            assert row["status"] == "completed"
+            assert row["run_dir"] == str(moved_run_dir)
+            assert row["summary"] == {"loss": 0.4}
+
+    def test_relocated_cache_with_existing_db_updates_run_dir_incrementally(
+        self, tmp_path
+    ):
+        import shutil
+
+        old_cache = tmp_path / "old_cache"
+        old_run_dir = _make_run_dir(old_cache, "a")
+        _write_test_sidecar(old_run_dir, status="completed")
+
+        with Store(old_cache / "registry.db") as store:
+            assert scan(old_cache, store).upserted == 1
+
+        new_cache = tmp_path / "new_cache"
+        shutil.move(str(old_cache), str(new_cache))
+        moved_run_dir = new_cache / "runs" / "20260101" / "000000" / "a"
+
+        with Store(new_cache / "registry.db") as store:
+            r = scan(new_cache, store, full=False)
+            assert r.upserted == 1
+            assert r.orphaned == 0
+            row = store.get_run("a")
+            assert row["status"] == "completed"
+            assert row["run_dir"] == str(moved_run_dir)
+
 
 # ============================================================================
 # RegistryLogger
