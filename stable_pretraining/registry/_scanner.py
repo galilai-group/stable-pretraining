@@ -85,6 +85,7 @@ def scan(
         return report
 
     known_mtimes = {} if full else store.sidecar_mtimes()
+    known_run_dirs = {} if full else store.all_run_dirs()
     now = time.time()
 
     store.begin()
@@ -104,7 +105,11 @@ def scan(
 
             prev_mtime = known_mtimes.get(run_id, 0.0)
 
-            if not full and mtime <= prev_mtime:
+            if (
+                not full
+                and mtime <= prev_mtime
+                and known_run_dirs.get(run_id) == str(run_dir)
+            ):
                 # Still need to refresh liveness, but we already have
                 # this sidecar in the DB.
                 hb = _sidecar.heartbeat_mtime(run_dir)
@@ -124,9 +129,10 @@ def scan(
                 report.skipped_invalid += 1
                 continue
 
-            # Ensure run_dir field points to the actual directory — the
-            # sidecar may have been moved (e.g. cache relocation).
-            data.setdefault("run_dir", str(run_dir))
+            # Always point run_dir at the actual directory — the sidecar
+            # always stores its original run_dir, which becomes stale after
+            # cache relocation and would otherwise trigger the orphan sweep.
+            data["run_dir"] = str(run_dir)
             if data.get("run_id") != run_id:
                 # Sidecar's run_id disagrees with its directory name.
                 # Trust the sidecar (authoritative) but log for diag.
