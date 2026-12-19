@@ -4,9 +4,9 @@ Unreleased
 
 **Packaging**
 
-- uv project support: ``requires-python = ">=3.10"``, a committed ``uv.lock``,
-  a ``dev`` dependency group (``uv sync`` gives the full dev environment) and
-  ``.python-version``. CI installs with ``uv sync --locked``; the pins from
+- uv project support: ``requires-python = ">=3.11"`` (the version CI tests), a
+  committed ``uv.lock``, a ``dev`` dependency group (``uv sync`` gives the full
+  dev environment) and ``.python-version``. CI installs with ``uv sync --locked``; the pins from
   ``requirements-ci.txt`` moved to ``[tool.uv] constraint-dependencies``, so
   unit tests now run against the locked versions too. ``pip install -e ".[dev]"``
   is unchanged.
