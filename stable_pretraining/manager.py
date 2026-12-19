@@ -1882,7 +1882,9 @@ class Manager(submitit.helpers.Checkpointable):
 
         # --- precision: default to bf16-mixed when supported & unset ---
         if not self._cfg_has("precision"):
-            if torch.cuda.is_available() and torch.cuda.is_bf16_supported():
+            if self._wants_tpu() or (
+                torch.cuda.is_available() and torch.cuda.is_bf16_supported()
+            ):
                 self.trainer["precision"] = "bf16-mixed"
                 logging.info("  make_it_fast: trainer.precision → bf16-mixed")
             else:
@@ -1933,6 +1935,26 @@ class Manager(submitit.helpers.Checkpointable):
             f"(find_unused_parameters={find_unused}, gradient_as_bucket_view=True)"
         )
 
+    def _wants_tpu(self) -> bool:
+        """True if the trainer config asks for ``accelerator: tpu`` and one is usable."""
+        from .utils.tpu import TPU_DEVICE_TYPE, is_tpu_available
+
+        cfg = self.trainer
+        if not isinstance(cfg, (dict, DictConfig)):
+            return False
+        return cfg.get("accelerator", None) == TPU_DEVICE_TYPE and is_tpu_available()
+
+    def _resolve_tpu_accelerator(self) -> None:
+        """Route ``accelerator: tpu`` through ``torch_tpu`` when it is installed.
+
+        Without ``torch_tpu`` the config is left alone, so Lightning's own
+        (``torch_xla``) handling and error message still apply.
+        """
+        from .utils.tpu import resolve_tpu_trainer_config
+
+        if self._wants_tpu():
+            resolve_tpu_trainer_config(self.trainer)
+
     def __call__(self):
         """Run a full training loop — seed, build, checkpoint, fit, teardown.
 
@@ -1977,6 +1999,7 @@ class Manager(submitit.helpers.Checkpointable):
         # make_it_fast(): fill in bf16-mixed precision + tuned DDP comm for any
         # config-dict trainer (only where the user left them unset).
         self._apply_fast_trainer_defaults()
+        self._resolve_tpu_accelerator()
 
         if isinstance(self.trainer, pl.Trainer):
             self._trainer = self.trainer

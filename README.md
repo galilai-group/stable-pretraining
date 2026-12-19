@@ -510,6 +510,10 @@ Sharding trades a little throughput for memory; the per-GPU saving scales with m
 
 At batch 64 *both* DDP and FSDP2 OOM (activations, which neither shards, become the wall) — combine sharding with activation checkpointing for the largest models. The trade-off sharpens with scale: FSDP2 is the throughput-friendly default, while DeepSpeed ZeRO-3 buys the most memory headroom at a real speed cost.
 
+### Google TPUs (experimental)
+
+Train on a Google TPU through [`torch_tpu`](https://github.com/google-pytorch/torch_tpu) with the same trainer switch you use for a GPU: `accelerator: tpu`, `devices: 1`, `precision: bf16-mixed`. Install the `".[tpu]"` extra on the TPU machine. Single chip only for now. See [`docs/source/tpu.rst`](docs/source/tpu.rst).
+
 <a id="global-configuration"></a>
 ## Global Configuration
 
@@ -1042,6 +1046,7 @@ python -m pip install "stable-pretraining[trackio]"
 python -m pip install "stable-pretraining[swanlab]"
 python -m pip install "stable-pretraining[jax]"
 python -m pip install "stable-pretraining[deepspeed]"
+python -m pip install "stable-pretraining[tpu]"
 ```
 
 The default install already includes the vision, dataset, and Lightning

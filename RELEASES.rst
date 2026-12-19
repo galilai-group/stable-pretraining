@@ -2,6 +2,14 @@
 Unreleased
 ----------
 
+**TPU support (experimental)**
+
+- ``accelerator: tpu`` in a trainer config now runs on a Google TPU through
+  ``torch_tpu`` (single chip): ``Manager`` swaps in
+  ``stable_pretraining.utils.tpu.TPUAccelerator`` with a TPU strategy and
+  ``bf16-mixed`` autocast. New ``tpu`` extra, ``tpu`` pytest marker and
+  ``docs/source/tpu.rst``.
+
 **Packaging**
 
 - uv project support: ``requires-python = ">=3.10"``, a committed ``uv.lock``,
