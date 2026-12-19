@@ -2502,6 +2502,8 @@ class Manager(submitit.helpers.Checkpointable):
             trainer = OmegaConf.create(trainer)
         if type(trainer) is DictConfig:
             self.trainer: DictConfig = copy.deepcopy(trainer)
+            # Hydra configs are in struct mode, and keys get added later on
+            OmegaConf.set_struct(self.trainer, False)
             logging.debug("  trainer config saved")
         elif isinstance(trainer, pl.Trainer):
             self.trainer = trainer
