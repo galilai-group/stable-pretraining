@@ -23,8 +23,12 @@ pytestmark = pytest.mark.unit
 
 @pytest.fixture
 def tpu_available(monkeypatch):
-    """Pretend ``torch_tpu`` is installed and a TPU is the current accelerator."""
-    torch.utils.rename_privateuse1_backend(tpu.TPU_DEVICE_TYPE)
+    """Pretend ``torch_tpu`` is installed and a TPU is the current accelerator.
+
+    ``torch.device("tpu")`` only parses once ``torch_tpu`` is loaded, so ``xla``
+    (a built-in device type that needs no backend) stands in for it.
+    """
+    monkeypatch.setattr(tpu, "TPU_DEVICE_TYPE", "xla")
     monkeypatch.setitem(sys.modules, "torch_tpu", types.ModuleType("torch_tpu"))
     monkeypatch.setattr(torch.accelerator, "is_available", lambda: True)
     monkeypatch.setattr(
@@ -75,9 +79,9 @@ class TestAccelerator:
 
     def test_devices_and_setup(self, tpu_available):
         accelerator = tpu.TPUAccelerator()
-        assert accelerator.name() == "tpu"
+        assert accelerator.name() == tpu.TPU_DEVICE_TYPE
         (device,) = accelerator.get_parallel_devices(accelerator.auto_device_count())
-        assert device == torch.device("tpu", 0)
+        assert device == torch.device(tpu.TPU_DEVICE_TYPE, 0)
         accelerator.setup_device(device)
         assert accelerator.get_device_stats(device) == {}
         accelerator.teardown()
@@ -158,7 +162,7 @@ class TestManager:
         prev = _fast.enabled()
         _fast.set_enabled(True)
         try:
-            m = self._manager({"accelerator": "tpu"})
+            m = self._manager({"accelerator": tpu.TPU_DEVICE_TYPE})
             m._apply_fast_trainer_defaults()
         finally:
             _fast.set_enabled(prev)
@@ -168,7 +172,7 @@ class TestManager:
         m = self._manager(
             {
                 "_target_": "lightning.Trainer",
-                "accelerator": "tpu",
+                "accelerator": tpu.TPU_DEVICE_TYPE,
                 "devices": 1,
                 "precision": "16-mixed",
                 "logger": False,
@@ -180,7 +184,7 @@ class TestManager:
         trainer = hydra.utils.instantiate(m.trainer, _convert_="object")
         assert isinstance(trainer, pl.Trainer)
         assert isinstance(trainer.accelerator, tpu.TPUAccelerator)
-        assert trainer.strategy.root_device == torch.device("tpu", 0)
+        assert trainer.strategy.root_device == torch.device(tpu.TPU_DEVICE_TYPE, 0)
         assert isinstance(trainer.precision_plugin, MixedPrecision)
-        assert trainer.precision_plugin.device == "tpu"
+        assert trainer.precision_plugin.device == tpu.TPU_DEVICE_TYPE
         assert trainer.precision_plugin.precision == "bf16-mixed"
