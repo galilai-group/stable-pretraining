@@ -83,11 +83,11 @@ def test_fit_checkpoint_and_resume(tmp_path, monkeypatch, precision):
     assert first._trainer.strategy.root_device.type == "tpu"
 
     last_ckpt = first._run_dir / "checkpoints" / "last.ckpt"
-    ckpt = torch.load(last_ckpt, map_location="cpu", weights_only=False)
-    assert ckpt["epoch"] == 1
+    steps = torch.load(last_ckpt, map_location="cpu", weights_only=False)["global_step"]
+    assert steps > 0
 
     second = _make_manager(max_epochs=2, precision=precision)
     second()
     assert second._run_dir == first._run_dir
     ckpt = torch.load(last_ckpt, map_location="cpu", weights_only=False)
-    assert ckpt["epoch"] == 2
+    assert ckpt["global_step"] == 2 * steps
