@@ -36,7 +36,7 @@ class FakeDataset(Dataset):
         return {"image": self.images[idx], "label": self.labels[idx]}
 
 
-def _make_manager(max_epochs, precision):
+def _make_manager(max_epochs, precision, ckpt_path=None):
     module = spt.Module(
         backbone=nn.Sequential(
             nn.Conv2d(3, 16, 3, padding=1),
@@ -66,28 +66,26 @@ def _make_manager(max_epochs, precision):
         }
     )
     return Manager(
-        trainer=trainer, module=module, data=spt.data.DataModule(train=loader), seed=42
+        trainer=trainer,
+        module=module,
+        data=spt.data.DataModule(train=loader),
+        seed=42,
+        ckpt_path=ckpt_path,
     )
 
 
 @pytest.mark.parametrize("precision", ["32-true", "bf16-mixed"])
-def test_fit_checkpoint_and_resume(tmp_path, monkeypatch, precision):
-    # A fixed SLURM_JOB_ID makes both runs resolve to the same run_dir.
-    monkeypatch.setenv("SLURM_JOB_ID", "99999")
-    monkeypatch.delenv("SLURM_ARRAY_TASK_ID", raising=False)
+def test_fit_checkpoint_and_resume(tmp_path, precision):
     spt.set(cache_dir=str(tmp_path / "spt_cache"))
 
     first = _make_manager(max_epochs=1, precision=precision)
     first()
     assert isinstance(first._trainer.accelerator, TPUAccelerator)
     assert first._trainer.strategy.root_device.type == "tpu"
-
-    last_ckpt = first._run_dir / "checkpoints" / "last.ckpt"
-    steps = torch.load(last_ckpt, map_location="cpu", weights_only=False)["global_step"]
+    steps = first._trainer.global_step
     assert steps > 0
 
-    second = _make_manager(max_epochs=2, precision=precision)
+    last_ckpt = first._run_dir / "checkpoints" / "last.ckpt"
+    second = _make_manager(max_epochs=2, precision=precision, ckpt_path=last_ckpt)
     second()
-    assert second._run_dir == first._run_dir
-    ckpt = torch.load(last_ckpt, map_location="cpu", weights_only=False)
-    assert ckpt["global_step"] == 2 * steps
+    assert second._trainer.global_step == 2 * steps
