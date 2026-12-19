@@ -24,6 +24,7 @@ and its ``"auto"`` strategy and mixed-precision plugin assume CPU or CUDA for an
 other accelerator, hence the three explicit objects.
 """
 
+import signal
 from typing import Any, Union
 
 import torch
@@ -73,8 +74,17 @@ class TPUAccelerator(Accelerator):
     def get_device_stats(self, device: Union[str, torch.device]) -> dict[str, Any]:
         return {}
 
+    def setup(self, trainer) -> None:
+        self._trainer = trainer
+
     def teardown(self) -> None:
-        pass
+        # libtpu installs a native SIGPROF handler that Python reports as
+        # SIG_DFL. Lightning restores every signal after teardown, which would
+        # reset it to "terminate" while libtpu's profiling timer keeps firing.
+        connector = getattr(getattr(self, "_trainer", None), "_signal_connector", None)
+        handlers = getattr(connector, "_original_handlers", None)
+        if handlers:
+            handlers.pop(signal.SIGPROF, None)
 
     @staticmethod
     def parse_devices(devices: Any) -> int:

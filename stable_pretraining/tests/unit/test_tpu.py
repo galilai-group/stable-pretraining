@@ -4,6 +4,7 @@
 that the Trainer ends up with the TPU accelerator, strategy and precision.
 """
 
+import signal
 import sys
 import types
 
@@ -82,6 +83,17 @@ class TestAccelerator:
         accelerator.teardown()
         with pytest.raises(ValueError, match="TPU"):
             accelerator.setup_device(torch.device("cpu"))
+
+    def test_teardown_keeps_sigprof_out_of_lightning_restore(self):
+        accelerator = tpu.TPUAccelerator()
+        accelerator.teardown()
+        handlers = {signal.SIGPROF: signal.SIG_DFL, signal.SIGTERM: signal.SIG_DFL}
+        trainer = types.SimpleNamespace(
+            _signal_connector=types.SimpleNamespace(_original_handlers=handlers)
+        )
+        accelerator.setup(trainer)
+        accelerator.teardown()
+        assert handlers == {signal.SIGTERM: signal.SIG_DFL}
 
 
 class TestResolveConfig:
