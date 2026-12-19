@@ -7,6 +7,10 @@ that replaces PyTorch/XLA. Support is **experimental and single-chip**:
 ``torch_tpu`` itself is in beta, and multi-chip (DDP) training is not wired up
 yet.
 
+Validated on a single TPU v5e chip with ``torch_tpu`` 0.3.0, ``torch`` 2.11 and
+``lightning`` 2.6: training, online probes, ``bf16-mixed`` autocast,
+checkpointing and resuming.
+
 Requirements: a Cloud TPU VM or GKE node (TPU v5e or newer), Linux x86_64,
 Python 3.11+ and ``torch>=2.11``.
 
