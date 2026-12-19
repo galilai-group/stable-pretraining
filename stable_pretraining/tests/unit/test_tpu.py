@@ -141,6 +141,17 @@ class TestManager:
         m.trainer = trainer
         return m
 
+    def test_struct_config_rewritten(self, tpu_available):
+        """``spt run`` hands over Hydra's struct-mode config."""
+        from stable_pretraining import Manager
+
+        cfg = OmegaConf.create({"accelerator": tpu.TPU_DEVICE_TYPE})
+        OmegaConf.set_struct(cfg, True)
+        m = Manager.__new__(Manager)
+        m._register_trainer(cfg)
+        m._resolve_tpu_accelerator()
+        assert m.trainer.strategy._target_.endswith("make_tpu_strategy")
+
     def test_untouched_without_torch_tpu(self, monkeypatch):
         monkeypatch.setitem(sys.modules, "torch_tpu", None)
         m = self._manager({"accelerator": "tpu"})
