@@ -8,7 +8,7 @@ description = "Stable Pretraining Library for Self-Supervised Learning"
 authors = []
 license = {text = "MIT"}
 readme = {file = "README.md", content-type = "text/markdown"}
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
     # torch>=2.4 / lightning>=2.4 required for FSDP2 (torch fully_shard +
     # Lightning's ModelParallelStrategy); see stable_pretraining.utils.fsdp2.
@@ -108,7 +108,7 @@ deepspeed = ["deepspeed"]
 # Google TPUs through torch_tpu (experimental; Linux x86_64 wheels only). See
 # stable_pretraining.utils.tpu. Trainer config: ``accelerator: tpu``.
 tpu = [
-    "torch_tpu>=0.3.0; sys_platform == 'linux' and platform_machine == 'x86_64' and python_version >= '3.11'",
+    "torch_tpu>=0.3.0; sys_platform == 'linux' and platform_machine == 'x86_64'",
 ]
 # Development and documentation tools
 dev = [
@@ -139,7 +139,7 @@ dev = ["stable-pretraining[dev]"]
 constraint-dependencies = [
     "torch==2.11.0; python_version < '3.15'",
     "torchvision==0.26.0; python_version < '3.15'",
-    "numpy==2.4.4; python_version >= '3.11'",
+    "numpy==2.4.4",
     "timm==1.0.26",
     "transformers==5.4.0",
     "lightning==2.6.1",
