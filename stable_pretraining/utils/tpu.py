@@ -1,4 +1,4 @@
-"""Google TPU support through ``torch_tpu`` (experimental, single chip).
+"""Google TPU support through ``torch_tpu`` (experimental).
 
 **How a user asks for it**
 
@@ -22,23 +22,39 @@ pieces explicitly::
 Lightning's own ``accelerator="tpu"`` still targets the deprecated ``torch_xla``,
 and its ``"auto"`` strategy and mixed-precision plugin assume CPU or CUDA for any
 other accelerator, hence the three explicit objects.
+
+**Multiple chips**
+
+One process per chip over DDP (:class:`TPUDDPStrategy`), with ``devices`` equal
+to the number of chips on the host. ``torch_tpu`` needs every worker's rank in
+the environment before the process first touches a chip, so workers are
+started by ``torchrun``. :class:`~stable_pretraining.Manager` re-launches a
+plain ``python train.py`` that way (:func:`relaunch_with_torchrun`); with a
+pre-built ``pl.Trainer`` do it by hand::
+
+    eval $(python -m torch.tpu.distributed | sed 's/^/export /')
+    torchrun --nproc_per_node=$WORLD_SIZE train.py
 """
 
+import os
 import signal
+import sys
 from typing import Any, Union
 
 import torch
 from lightning.pytorch.accelerators import Accelerator
 from lightning.pytorch.plugins.precision import MixedPrecision
-from lightning.pytorch.strategies import SingleDeviceStrategy
+from lightning.pytorch.strategies import DDPStrategy, SingleDeviceStrategy
 from loguru import logger as logging
 from omegaconf import ListConfig
 
 __all__ = [
     "TPUAccelerator",
+    "TPUDDPStrategy",
     "is_tpu_available",
     "make_tpu_strategy",
     "make_tpu_precision",
+    "relaunch_with_torchrun",
     "resolve_tpu_trainer_config",
     "TPU_DEVICE_TYPE",
 ]
@@ -46,6 +62,11 @@ __all__ = [
 TPU_DEVICE_TYPE = "tpu"
 
 _TARGET_PREFIX = "stable_pretraining.utils.tpu."
+_DDP_STRATEGIES = {
+    "ddp": {},
+    "ddp_find_unused_parameters_true": {"find_unused_parameters": True},
+    "ddp_find_unused_parameters_false": {"find_unused_parameters": False},
+}
 
 
 def is_tpu_available() -> bool:
@@ -65,7 +86,7 @@ def is_tpu_available() -> bool:
 
 
 class TPUAccelerator(Accelerator):
-    """Lightning accelerator for a single Google TPU chip via ``torch_tpu``."""
+    """Lightning accelerator for Google TPU chips via ``torch_tpu``."""
 
     def setup_device(self, device: torch.device) -> None:
         if device.type != TPU_DEVICE_TYPE:
@@ -88,20 +109,24 @@ class TPUAccelerator(Accelerator):
 
     @staticmethod
     def parse_devices(devices: Any) -> int:
-        if devices in (None, "auto", 1, "1", [0]):
-            return 1
-        raise ValueError(
-            f"TPU support is single-chip for now, got `devices={devices!r}`. "
-            "Use `devices=1`."
-        )
+        if devices in (None, "auto", -1, "-1"):
+            return TPUAccelerator.auto_device_count()
+        if isinstance(devices, (list, tuple, ListConfig)):
+            return len(devices)
+        count = int(devices)
+        if count < 1:
+            raise ValueError(f"`devices={devices!r}` is not a valid TPU chip count.")
+        return count
 
     @staticmethod
     def get_parallel_devices(devices: int) -> list[torch.device]:
-        return [torch.device(TPU_DEVICE_TYPE, i) for i in range(devices)]
+        # every process is bound to one chip and addresses it as index 0
+        return [torch.device(TPU_DEVICE_TYPE, 0)] * devices
 
     @staticmethod
     def auto_device_count() -> int:
-        return 1
+        # set by torchrun; a single process only ever drives one chip
+        return int(os.environ.get("LOCAL_WORLD_SIZE", 1))
 
     @staticmethod
     def is_available() -> bool:
@@ -112,12 +137,71 @@ class TPUAccelerator(Accelerator):
         return TPU_DEVICE_TYPE
 
 
-def make_tpu_strategy() -> SingleDeviceStrategy:
-    """Build the single-device strategy bound to the TPU.
+class TPUDDPStrategy(DDPStrategy):
+    """DDP across TPU chips, one ``torchrun`` worker per chip.
+
+    Lightning's own launcher makes the calling process rank 0 and exports no
+    ``RANK``, both too late for ``torch_tpu``, so it is refused here.
+    """
+
+    @property
+    def root_device(self) -> torch.device:
+        return torch.device(TPU_DEVICE_TYPE, 0)
+
+    def determine_ddp_device_ids(self) -> None:
+        # anything else makes Lightning wrap the model inside a CUDA stream
+        return None
+
+    def _configure_launcher(self) -> None:
+        if not self.cluster_environment.creates_processes_externally:
+            raise RuntimeError(
+                "Multi-chip TPU training must be launched with torchrun:\n"
+                "  eval $(python -m torch.tpu.distributed | sed 's/^/export /')\n"
+                "  torchrun --nproc_per_node=$WORLD_SIZE <script>"
+            )
+        super()._configure_launcher()
+
+
+def relaunch_with_torchrun(devices: int) -> None:
+    """Replace this process with a ``torchrun`` launch of the same command.
+
+    Does nothing for one chip or inside an already launched worker. Must run
+    before anything touches the TPU.
+
+    Args:
+        devices: Number of TPU chips, one worker each.
+    """
+    if devices <= 1 or "LOCAL_RANK" in os.environ:
+        return
+    import __main__
+
+    torch.tpu.distributed.set_tpu_launch_env(nproc_per_node=devices)
+    spec = getattr(__main__, "__spec__", None)
+    script = [sys.argv[0]] if spec is None else ["-m", spec.name]
+    logging.info(f"  multi-chip TPU: re-launching under torchrun ({devices} workers)")
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os.execv(
+        sys.executable,
+        [sys.executable, "-m", "torch.distributed.run"]
+        + [f"--nproc_per_node={devices}", *script, *sys.argv[1:]],
+    )
+
+
+def make_tpu_strategy(
+    devices: int = 1, **kwargs
+) -> Union[SingleDeviceStrategy, TPUDDPStrategy]:
+    """Build the strategy bound to the TPU.
+
+    Args:
+        devices: Number of TPU chips.
+        **kwargs: Forwarded to :class:`TPUDDPStrategy` when ``devices > 1``.
 
     Returns:
-        SingleDeviceStrategy: A strategy whose root device is ``tpu:0``.
+        A single-device strategy on ``tpu:0`` for one chip, DDP otherwise.
     """
+    if devices > 1:
+        return TPUDDPStrategy(**kwargs)
     return SingleDeviceStrategy(device=f"{TPU_DEVICE_TYPE}:0")
 
 
@@ -136,18 +220,31 @@ def make_tpu_precision(precision: str = "bf16-mixed") -> MixedPrecision:
 def resolve_tpu_trainer_config(cfg) -> None:
     """Rewrite a ``accelerator: tpu`` trainer config in place for ``torch_tpu``.
 
-    Replaces the accelerator string with a :class:`TPUAccelerator`, an unset or
-    ``"auto"`` strategy with :func:`make_tpu_strategy`, and a mixed precision
-    flag with :func:`make_tpu_precision`. ``16-mixed`` becomes ``bf16-mixed``,
-    the same substitution Lightning makes on CPU. Entries are nested
-    ``_target_`` dicts so they also fit in a ``DictConfig``.
+    Replaces the accelerator string with a :class:`TPUAccelerator`, an unset,
+    ``"auto"`` or ``"ddp*"`` strategy with :func:`make_tpu_strategy`, and a
+    mixed precision flag with :func:`make_tpu_precision`. ``16-mixed`` becomes
+    ``bf16-mixed``, the same substitution Lightning makes on CPU. Entries are
+    nested ``_target_`` dicts so they also fit in a ``DictConfig``.
 
     Args:
         cfg: Trainer config (``dict`` or ``DictConfig``) with ``accelerator: tpu``.
+
+    Raises:
+        ValueError: For a strategy name other than DDP on several chips.
     """
     cfg["accelerator"] = {"_target_": _TARGET_PREFIX + "TPUAccelerator"}
-    if cfg.get("strategy", None) in (None, "auto"):
-        cfg["strategy"] = {"_target_": _TARGET_PREFIX + "make_tpu_strategy"}
+    devices = TPUAccelerator.parse_devices(cfg.get("devices", None))
+    strategy = cfg.get("strategy", None)
+    if strategy is None or strategy == "auto" or str(strategy) in _DDP_STRATEGIES:
+        cfg["strategy"] = {
+            "_target_": _TARGET_PREFIX + "make_tpu_strategy",
+            "devices": devices,
+            **(_DDP_STRATEGIES.get(str(strategy), {}) if devices > 1 else {}),
+        }
+    elif isinstance(strategy, str) and devices > 1:
+        raise ValueError(
+            f"strategy={strategy!r} is not supported on multiple TPU chips; use `ddp`."
+        )
 
     precision = str(cfg.get("precision", None))
     if precision in ("16", "16-mixed"):

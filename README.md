@@ -512,7 +512,7 @@ At batch 64 *both* DDP and FSDP2 OOM (activations, which neither shards, become 
 
 ### Google TPUs (experimental)
 
-Train on a Google TPU through [`torch_tpu`](https://github.com/google-pytorch/torch_tpu) with the same trainer switch you use for a GPU: `accelerator: tpu`, `devices: 1`, `precision: bf16-mixed`. Install the `".[tpu]"` extra on the TPU machine. Single chip only for now. See [`docs/source/tpu.rst`](docs/source/tpu.rst).
+Train on a Google TPU through [`torch_tpu`](https://github.com/google-pytorch/torch_tpu) with the same trainer switch you use for a GPU: `accelerator: tpu`, `devices: 1`, `precision: bf16-mixed`. Install the `".[tpu]"` extra on the TPU machine. Use `devices: 4` (or 8) to train over every chip of a multi-chip host with DDP. See [`docs/source/tpu.rst`](docs/source/tpu.rst).
 
 <a id="global-configuration"></a>
 ## Global Configuration

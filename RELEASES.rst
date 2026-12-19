@@ -9,6 +9,10 @@ Unreleased
   ``stable_pretraining.utils.tpu.TPUAccelerator`` with a TPU strategy and
   ``bf16-mixed`` autocast. New ``tpu`` extra, ``tpu`` pytest marker and
   ``docs/source/tpu.rst``.
+- Multi-chip TPU training over DDP: ``devices: N`` with ``accelerator: tpu``
+  uses ``stable_pretraining.utils.tpu.TPUDDPStrategy``, one process per chip.
+  ``Manager`` re-launches the command under ``torchrun``, which ``torch_tpu``
+  requires.
 
 **Packaging**
 

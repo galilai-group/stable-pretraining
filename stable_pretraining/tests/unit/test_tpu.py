@@ -68,16 +68,26 @@ class TestAvailability:
 class TestAccelerator:
     """:class:`tpu.TPUAccelerator` device handling."""
 
-    @pytest.mark.parametrize("devices", [None, "auto", 1, "1", [0]])
-    def test_parse_single_device(self, devices):
+    @pytest.mark.parametrize("devices", [None, "auto", -1, 1, "1", [0]])
+    def test_parse_single_device(self, devices, monkeypatch):
+        monkeypatch.delenv("LOCAL_WORLD_SIZE", raising=False)
         assert tpu.TPUAccelerator.parse_devices(devices) == 1
 
-    @pytest.mark.parametrize("devices", [2, -1, [0, 1]])
-    def test_parse_multi_device_raises(self, devices):
-        with pytest.raises(ValueError, match="single-chip"):
-            tpu.TPUAccelerator.parse_devices(devices)
+    @pytest.mark.parametrize("devices", [None, "auto", -1, 4, "4", [0, 1, 2, 3]])
+    def test_parse_multi_device(self, devices, monkeypatch):
+        monkeypatch.setenv("LOCAL_WORLD_SIZE", "4")
+        assert tpu.TPUAccelerator.parse_devices(devices) == 4
 
-    def test_devices_and_setup(self, tpu_available):
+    def test_parse_invalid_count_raises(self):
+        with pytest.raises(ValueError, match="chip count"):
+            tpu.TPUAccelerator.parse_devices(0)
+
+    def test_every_process_addresses_chip_zero(self, tpu_available):
+        devices = tpu.TPUAccelerator.get_parallel_devices(4)
+        assert devices == [torch.device(tpu.TPU_DEVICE_TYPE, 0)] * 4
+
+    def test_devices_and_setup(self, tpu_available, monkeypatch):
+        monkeypatch.delenv("LOCAL_WORLD_SIZE", raising=False)
         accelerator = tpu.TPUAccelerator()
         assert accelerator.name() == tpu.TPU_DEVICE_TYPE
         (device,) = accelerator.get_parallel_devices(accelerator.auto_device_count())
@@ -100,6 +110,106 @@ class TestAccelerator:
         assert handlers == {signal.SIGTERM: signal.SIG_DFL}
 
 
+class TestDDPStrategy:
+    """:class:`tpu.TPUDDPStrategy`."""
+
+    def test_single_chip_strategy(self, tpu_available):
+        strategy = tpu.make_tpu_strategy(find_unused_parameters=True)
+        assert not isinstance(strategy, tpu.TPUDDPStrategy)
+
+    def test_device_handling(self, tpu_available):
+        strategy = tpu.make_tpu_strategy(devices=4, find_unused_parameters=True)
+        assert isinstance(strategy, tpu.TPUDDPStrategy)
+        assert strategy._ddp_kwargs == {"find_unused_parameters": True}
+        assert strategy.root_device == torch.device(tpu.TPU_DEVICE_TYPE, 0)
+        assert strategy.determine_ddp_device_ids() is None
+
+    def test_requires_torchrun(self, tpu_available, monkeypatch):
+        for name in ("TORCHELASTIC_RUN_ID", "LOCAL_RANK", "SLURM_NTASKS"):
+            monkeypatch.delenv(name, raising=False)
+        with pytest.raises(RuntimeError, match="torchrun"):
+            pl.Trainer(
+                accelerator=tpu.TPUAccelerator(),
+                devices=4,
+                strategy=tpu.make_tpu_strategy(devices=4),
+                logger=False,
+                enable_checkpointing=False,
+            )
+
+    def test_builds_trainer_under_torchrun(self, tpu_available, monkeypatch):
+        env = {
+            "TORCHELASTIC_RUN_ID": "run",
+            "MASTER_ADDR": "127.0.0.1",
+            "MASTER_PORT": "12345",
+            "WORLD_SIZE": "4",
+            "RANK": "2",
+            "LOCAL_RANK": "2",
+            "LOCAL_WORLD_SIZE": "4",
+            "GROUP_RANK": "0",
+        }
+        for name, value in env.items():
+            monkeypatch.setenv(name, value)
+        trainer = pl.Trainer(
+            accelerator=tpu.TPUAccelerator(),
+            devices="auto",
+            strategy=tpu.make_tpu_strategy(devices=4),
+            logger=False,
+            enable_checkpointing=False,
+        )
+        assert trainer.world_size == 4
+        assert trainer.global_rank == 2
+        assert trainer.strategy.root_device == torch.device(tpu.TPU_DEVICE_TYPE, 0)
+
+
+class TestRelaunch:
+    """:func:`tpu.relaunch_with_torchrun`."""
+
+    @pytest.fixture
+    def launch(self, monkeypatch):
+        calls = types.SimpleNamespace(env=None, argv=None)
+        dist = types.SimpleNamespace(
+            set_tpu_launch_env=lambda **kw: setattr(calls, "env", kw)
+        )
+        monkeypatch.setattr(
+            torch, "tpu", types.SimpleNamespace(distributed=dist), raising=False
+        )
+        monkeypatch.setattr(
+            tpu.os, "execv", lambda exe, argv: setattr(calls, "argv", argv)
+        )
+        monkeypatch.setattr(sys, "argv", ["train.py", "--lr", "1"])
+        monkeypatch.delenv("LOCAL_RANK", raising=False)
+        return calls
+
+    def test_script(self, launch, monkeypatch):
+        monkeypatch.setattr(sys.modules["__main__"], "__spec__", None, raising=False)
+        tpu.relaunch_with_torchrun(4)
+        assert launch.env == {"nproc_per_node": 4}
+        assert launch.argv[1:] == [
+            *["-m", "torch.distributed.run", "--nproc_per_node=4"],
+            *["train.py", "--lr", "1"],
+        ]
+
+    def test_module(self, launch, monkeypatch):
+        spec = types.SimpleNamespace(name="pkg.train")
+        monkeypatch.setattr(sys.modules["__main__"], "__spec__", spec, raising=False)
+        tpu.relaunch_with_torchrun(4)
+        assert launch.argv[4:] == ["-m", "pkg.train", "--lr", "1"]
+
+    def test_noop_for_one_chip_or_worker(self, launch, monkeypatch):
+        tpu.relaunch_with_torchrun(1)
+        monkeypatch.setenv("LOCAL_RANK", "0")
+        tpu.relaunch_with_torchrun(4)
+        assert launch.argv is None
+
+    def test_manager_relaunches(self, launch, tpu_available):
+        from stable_pretraining.manager import Manager
+
+        manager = Manager.__new__(Manager)
+        manager.trainer = {"accelerator": tpu.TPU_DEVICE_TYPE, "devices": 4}
+        manager._relaunch_multi_chip_tpu()
+        assert "--nproc_per_node=4" in launch.argv
+
+
 class TestResolveConfig:
     """:func:`tpu.resolve_tpu_trainer_config`."""
 
@@ -112,9 +222,32 @@ class TestResolveConfig:
         assert "plugins" not in cfg
 
     def test_user_strategy_kept(self):
-        cfg = {"accelerator": "tpu", "strategy": "ddp"}
+        strategy = {"_target_": "lightning.pytorch.strategies.DDPStrategy"}
+        cfg = {"accelerator": "tpu", "devices": 4, "strategy": dict(strategy)}
         tpu.resolve_tpu_trainer_config(cfg)
-        assert cfg["strategy"] == "ddp"
+        assert cfg["strategy"] == strategy
+
+    @pytest.mark.parametrize(
+        "strategy,extra",
+        [
+            ("auto", {}),
+            ("ddp", {}),
+            ("ddp_find_unused_parameters_true", {"find_unused_parameters": True}),
+        ],
+    )
+    def test_multi_chip_uses_ddp(self, strategy, extra):
+        cfg = {"accelerator": "tpu", "devices": 4, "strategy": strategy}
+        tpu.resolve_tpu_trainer_config(cfg)
+        assert cfg["strategy"] == {
+            "_target_": "stable_pretraining.utils.tpu.make_tpu_strategy",
+            "devices": 4,
+            **extra,
+        }
+
+    def test_multi_chip_rejects_other_strategies(self):
+        cfg = {"accelerator": "tpu", "devices": 4, "strategy": "fsdp2"}
+        with pytest.raises(ValueError, match="not supported on multiple TPU"):
+            tpu.resolve_tpu_trainer_config(cfg)
 
     @pytest.mark.parametrize("precision", ["16-mixed", 16, "bf16-mixed"])
     def test_mixed_precision_becomes_plugin(self, precision):

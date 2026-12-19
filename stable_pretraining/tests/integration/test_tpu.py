@@ -2,7 +2,14 @@
 
 Skipped unless ``torch_tpu`` reports a TPU. Run on a Cloud TPU VM with:
     pytest stable_pretraining/tests/integration/test_tpu.py -v -s -m tpu
+
+The multi-chip test re-runs this file as the worker script.
 """
+
+import os
+import shlex
+import subprocess
+import sys
 
 import pytest
 import torch
@@ -36,7 +43,7 @@ class FakeDataset(Dataset):
         return {"image": self.images[idx], "label": self.labels[idx]}
 
 
-def _make_manager(max_epochs, precision, ckpt_path=None):
+def _make_manager(max_epochs, precision, ckpt_path=None, devices=1):
     module = spt.Module(
         backbone=nn.Sequential(
             nn.Conv2d(3, 16, 3, padding=1),
@@ -56,7 +63,7 @@ def _make_manager(max_epochs, precision, ckpt_path=None):
             "_target_": "lightning.Trainer",
             "max_epochs": max_epochs,
             "accelerator": "tpu",
-            "devices": 1,
+            "devices": devices,
             "precision": precision,
             "enable_checkpointing": False,
             "enable_progress_bar": False,
@@ -74,6 +81,35 @@ def _make_manager(max_epochs, precision, ckpt_path=None):
     )
 
 
+# Runs first: the in-process tests below leave this process holding a chip.
+@pytest.mark.parametrize("launcher", ["python", "torchrun"])
+def test_multi_chip_ddp(tmp_path, launcher):
+    chips = torch.accelerator.device_count()
+    if chips < 2:
+        pytest.skip("needs more than one TPU chip")
+    env, cmd = dict(os.environ), [sys.executable]
+    if launcher == "torchrun":
+        launch_env = subprocess.run(
+            [sys.executable, "-m", "torch.tpu.distributed"],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+        env.update(kv.split("=", 1) for kv in shlex.split(launch_env))
+        cmd += ["-m", "torch.distributed.run", f"--nproc_per_node={chips}"]
+    result = subprocess.run(
+        cmd + [__file__, str(tmp_path), str(chips)],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=900,
+    )
+    assert result.returncode == 0, result.stderr[-4000:]
+    assert result.stdout.count("TPU_DDP_OK") == chips
+    (run_dir,) = (tmp_path / "spt_cache" / "runs").glob("*/*/*")
+    assert (run_dir / "checkpoints" / "last.ckpt").is_file()
+
+
 @pytest.mark.parametrize("precision", ["32-true", "bf16-mixed"])
 def test_fit_checkpoint_and_resume(tmp_path, precision):
     spt.set(cache_dir=str(tmp_path / "spt_cache"))
@@ -89,3 +125,13 @@ def test_fit_checkpoint_and_resume(tmp_path, precision):
     second = _make_manager(max_epochs=2, precision=precision, ckpt_path=last_ckpt)
     second()
     assert second._trainer.global_step == 2 * steps
+
+
+if __name__ == "__main__":
+    spt.set(cache_dir=os.path.join(sys.argv[1], "spt_cache"))
+    manager = _make_manager(1, "bf16-mixed", devices=int(sys.argv[2]))
+    manager()
+    trainer = manager._trainer
+    assert trainer.world_size == int(sys.argv[2])
+    assert trainer.global_step > 0
+    print(f"TPU_DDP_OK rank={trainer.global_rank}", flush=True)

@@ -1944,6 +1944,14 @@ class Manager(submitit.helpers.Checkpointable):
             return False
         return cfg.get("accelerator", None) == TPU_DEVICE_TYPE and is_tpu_available()
 
+    def _relaunch_multi_chip_tpu(self) -> None:
+        """Hand a multi-chip ``accelerator: tpu`` run over to ``torchrun``."""
+        from .utils.tpu import TPUAccelerator, relaunch_with_torchrun
+
+        if self._wants_tpu():
+            devices = self.trainer.get("devices", None)
+            relaunch_with_torchrun(TPUAccelerator.parse_devices(devices))
+
     def _resolve_tpu_accelerator(self) -> None:
         """Route ``accelerator: tpu`` through ``torch_tpu`` when it is installed.
 
@@ -1984,6 +1992,7 @@ class Manager(submitit.helpers.Checkpointable):
             ``Manager`` handles SLURM preemption, deterministic run IDs, and
             multi-logger resume logic that ``Trainer`` alone does not provide.
         """
+        self._relaunch_multi_chip_tpu()
         log_header("WorkingDirectory")
         logging.info(f"  cwd: {Path().resolve()}")
         log_header("Seed")
