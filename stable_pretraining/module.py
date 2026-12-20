@@ -196,6 +196,7 @@ class Module(pl.LightningModule):
         self._optimizer_frequencies = {}
         self._optimizer_gradient_clip_val = {}
         self._optimizer_gradient_clip_algorithm = {}
+        self._optimizer_intervals = {}
         # Optimizer names registered by ``TrainableCallback`` (e.g. ``OnlineProbe``).
         # Their ``.step()`` is dispatched on the underlying ``torch.optim.Optimizer``
         # rather than the Lightning wrapper so they don't advance
@@ -604,8 +605,14 @@ class Module(pl.LightningModule):
                     opt._on_before_step = saved_before
                     opt._on_after_step = saved_after
             zero_grad_opts.append(opt)
-            # Step its scheduler if it exists
-            if schedulers[idx] is not None:
+            # Step its scheduler if it exists. Epoch-interval schedulers
+            # are stepped in ``on_train_epoch_end`` instead — Lightning
+            # never steps them here because ``automatic_optimization`` is
+            # off.
+            if (
+                schedulers[idx] is not None
+                and self._optimizer_intervals.get(name, "step") == "step"
+            ):
                 schedulers[idx].step()
 
             # Log learning rate for each optimizer
@@ -705,6 +712,17 @@ class Module(pl.LightningModule):
                 if isinstance(optim_cfg, dict):
                     freq = optim_cfg.get("frequency", freq)
                 self._optimizer_frequencies[name] = int(freq)
+            if name not in self._optimizer_intervals:
+                # Multi-optimizer configs register their ``interval`` per
+                # name in ``configure_optimizers``; only the flat
+                # single-optimizer dict carries a top-level ``interval``.
+                # Callback optimizers (OnlineProbe, ...) have neither and
+                # keep the step default.
+                optim_cfg = getattr(self, "optim", None) or {}
+                interval = "step"
+                if isinstance(optim_cfg, dict) and "optimizer" in optim_cfg:
+                    interval = optim_cfg.get("interval", "step")
+                self._optimizer_intervals[name] = interval
 
         table = PrettyTable()
         # 2. Define the column headers.
@@ -716,6 +734,34 @@ class Module(pl.LightningModule):
             row.append(str(self._optimizer_gradient_clip_algorithm[name]))
             table.add_row(row)
         logging.success("✓ Optimizer check complete:\n{}", table)
+
+    def on_train_epoch_end(self) -> None:
+        """Step every scheduler configured with ``interval="epoch"`` once per epoch.
+
+        ``Module`` disables ``automatic_optimization``, so Lightning's own
+        scheduler stepping never runs and the ``interval`` key of the scheduler
+        config is inert. Step-interval schedulers are stepped explicitly in
+        :meth:`training_step`; epoch-interval ones are stepped here, once per
+        epoch and independently of the per-optimizer ``frequency`` (which would
+        otherwise silently drop the epoch step whenever the last batch of an
+        epoch falls off a frequency boundary).
+        """
+        lr_schedulers = self.lr_schedulers()
+        if lr_schedulers is None:
+            return
+        if not isinstance(lr_schedulers, (list, tuple)):
+            lr_schedulers = [lr_schedulers]
+
+        for idx, scheduler in enumerate(lr_schedulers):
+            name = self._optimizer_index_to_name.get(idx)
+
+            if (
+                scheduler is None
+                or self._optimizer_intervals.get(name, "step") != "epoch"
+            ):
+                continue
+
+            scheduler.step()
 
     def validation_step(self, batch, batch_idx):
         """Run the forward pass for a single validation batch.
@@ -1105,5 +1151,6 @@ class Module(pl.LightningModule):
             # configs).
             self._optimizer_index_to_name[len(optimizers) - 1] = name
             self._optimizer_frequencies[name] = int(config.get("frequency", 1))
+            self._optimizer_intervals[name] = config.get("interval", "step")
 
         return optimizers, schedulers
