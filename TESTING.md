@@ -9,6 +9,7 @@ Tests in stable-pretraining are categorized to separate fast unit tests from slo
 - **Integration Tests** (`@pytest.mark.integration`): Full training runs
 - **Regression Tests** (`@pytest.mark.regression`): CPU training on synthetic data, registry checks, and reference losses
 - **GPU Tests** (`@pytest.mark.gpu`): Require CUDA
+- **TPU Tests** (`@pytest.mark.tpu`): Require a Google TPU (`torch_tpu`)
 - **Slow Tests** (`@pytest.mark.slow`): Take > 1 minute
 - **Download Tests** (`@pytest.mark.download`): Download data
 
@@ -33,7 +34,8 @@ python -m pytest -m "not slow"
 
 ## Measuring Coverage
 
-Install the development dependencies with `pip install -e ".[dev,trackio,swanlab]"`, then run:
+Install the development dependencies with `uv sync --extra trackio --extra swanlab`
+(or `pip install -e ".[dev,trackio,swanlab]"`), activate `.venv`, then run:
 
 ```bash
 python -m pytest stable_pretraining/tests -m unit \
@@ -131,7 +133,7 @@ data from separate workers to be combined. Codecov receives the combined report.
 To check the same threshold locally, include the optional backend:
 
 ```bash
-pip install -e ".[dev,trackio,swanlab,jax]"
+uv sync --extra trackio --extra swanlab --extra jax
 JAX_PLATFORMS=cpu XLA_FLAGS=--xla_force_host_platform_device_count=2 \
 OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 python -m pytest stable_pretraining/tests -m unit --cov=stable_pretraining \
   --cov-report=term-missing --cov-fail-under=95
