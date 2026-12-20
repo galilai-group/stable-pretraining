@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>stable-pretraining &#8212; stable-pretraining 0.1.dev1+ge10d4279c documentation</title>
+    <title>stable-pretraining &#8212; stable-pretraining 0.1.dev1+ge8f2a18cd documentation</title>
   
   
   
@@ -43,7 +43,7 @@
   <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="_static/documentation_options.js?v=efe9d119"></script>
+    <script src="_static/documentation_options.js?v=bf4f08d6"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/sg-tags.js?v=d80f6fa4"></script>
@@ -182,7 +182,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+ge10d4279c documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+ge8f2a18cd documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -784,7 +784,7 @@ recipes. Moving augmentation to the GPU via
 frees CPU workers to do more I/O in parallel.</p>
 <p>We measure substantial end-to-end throughput improvements across
 model sizes and precisions — see
-<a class="reference internal" href="#benchmarks/imagenet10/RESULTS.md"><span class="xref myst"><code class="docutils literal notranslate"><span class="pre">benchmarks/imagenet10/RESULTS.md</span></code></span></a>
+<a class="reference external" href="benchmarks/imagenet10/RESULTS.md"><span class="xref myst"><code class="docutils literal notranslate"><span class="pre">benchmarks/imagenet10/RESULTS.md</span></code></span></a>
 for the full sweep (ViT-S/16, ViT-L/16; fp16 / bf16 / FP8;
 torch.compile on/off; various batch sizes).</p>
 <section id="before-torchvision-augmentation-in-cpu-workers">
@@ -1132,7 +1132,7 @@ DataLoader workers never serialise the nn.Module.</p>
 </section>
 <section id="sharded-training-fsdp2-deepspeed">
 <span id="sharded-training-fsdp2--deepspeed"></span><h3>Sharded training: FSDP2 &amp; DeepSpeed<a class="headerlink" href="#sharded-training-fsdp2-deepspeed" title="Link to this heading">#</a></h3>
-<p>For large models, shard parameters/gradients/optimizer state across GPUs by flipping a single trainer switch — no changes to your method, forward, or model. <strong>FSDP2</strong> (<code class="docutils literal notranslate"><span class="pre">strategy=&quot;fsdp2&quot;</span></code>) is the recommended path: it supports the full library (including teacher/student EMA and the online-probe callbacks) and is verified numerically equivalent to DDP. <strong>DeepSpeed</strong> ZeRO-3 (<code class="docutils literal notranslate"><span class="pre">strategy=&quot;deepspeed_stage_3&quot;</span></code>, install <code class="docutils literal notranslate"><span class="pre">&quot;.[deepspeed]&quot;</span></code>) is <em>partially</em> supported — single-optimizer methods only; it hard-errors with multiple optimizers, so it can’t be used with EMA methods or the online probes (use FSDP2 there). See <a class="reference internal" href="#docs/source/fsdp2.rst"><span class="xref myst"><code class="docutils literal notranslate"><span class="pre">docs/source/fsdp2.rst</span></code></span></a>.</p>
+<p>For large models, shard parameters/gradients/optimizer state across GPUs by flipping a single trainer switch — no changes to your method, forward, or model. <strong>FSDP2</strong> (<code class="docutils literal notranslate"><span class="pre">strategy=&quot;fsdp2&quot;</span></code>) is the recommended path: it supports the full library (including teacher/student EMA and the online-probe callbacks) and is verified numerically equivalent to DDP. <strong>DeepSpeed</strong> ZeRO-3 (<code class="docutils literal notranslate"><span class="pre">strategy=&quot;deepspeed_stage_3&quot;</span></code>, install <code class="docutils literal notranslate"><span class="pre">&quot;.[deepspeed]&quot;</span></code>) is <em>partially</em> supported — single-optimizer methods only; it hard-errors with multiple optimizers, so it can’t be used with EMA methods or the online probes (use FSDP2 there). See <a class="reference external" href="docs/source/fsdp2.rst"><span class="xref myst"><code class="docutils literal notranslate"><span class="pre">docs/source/fsdp2.rst</span></code></span></a>.</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">trainer</span> <span class="o">=</span> <span class="n">pl</span><span class="o">.</span><span class="n">Trainer</span><span class="p">(</span><span class="n">strategy</span><span class="o">=</span><span class="s2">"fsdp2"</span><span class="p">,</span> <span class="n">precision</span><span class="o">=</span><span class="s2">"bf16-mixed"</span><span class="p">,</span> <span class="n">accelerator</span><span class="o">=</span><span class="s2">"gpu"</span><span class="p">,</span> <span class="n">devices</span><span class="o">=</span><span class="mi">8</span><span class="p">)</span>
 </pre></div>
 </div>
@@ -1563,7 +1563,7 @@ spt<span class="w"> </span>registry<span class="w"> </span>migrate<span class="w
 </tbody>
 </table>
 </div>
-<p>The table above covers forward functions for use with <code class="docutils literal notranslate"><span class="pre">spt.Module</span></code>. For 30 full <code class="docutils literal notranslate"><span class="pre">LightningModule</span></code> implementations (BEiT, CMAE, Data2Vec, iBOT, iGPT, IJEPA, LeJEPA, MAE, MaskFeat, MIMRefiner, MoCov2, MoCov3, MSN, PIRL, SimMIM, SimSiam, TiCO, VICRegL, VISReg, WMSE, and more), see <a class="reference internal" href="#METHODS.md"><span class="xref myst"><code class="docutils literal notranslate"><span class="pre">METHODS.md</span></code></span></a> and <code class="docutils literal notranslate"><span class="pre">stable_pretraining/methods/</span></code>.</p>
+<p>The table above covers forward functions for use with <code class="docutils literal notranslate"><span class="pre">spt.Module</span></code>. For 30 full <code class="docutils literal notranslate"><span class="pre">LightningModule</span></code> implementations (BEiT, CMAE, Data2Vec, iBOT, iGPT, IJEPA, LeJEPA, MAE, MaskFeat, MIMRefiner, MoCov2, MoCov3, MSN, PIRL, SimMIM, SimSiam, TiCO, VICRegL, VISReg, WMSE, and more), see <a class="reference external" href="METHODS.md"><span class="xref myst"><code class="docutils literal notranslate"><span class="pre">METHODS.md</span></code></span></a> and <code class="docutils literal notranslate"><span class="pre">stable_pretraining/methods/</span></code>.</p>
 <p><a id="backbones"></a></p>
 </section>
 <section id="backbones">
@@ -1812,7 +1812,13 @@ or GPU. The onboarding CI runs on Python 3.11.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span>stable-pretraining
 </pre></div>
 </div>
-<p>For development, from a checkout:</p>
+<p>For development, from a checkout, <a class="reference external" href="https://docs.astral.sh/uv/">uv</a> installs the
+locked environment that CI uses:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>sync<span class="w">                </span><span class="c1"># add --extra jax / trackio / swanlab / deepspeed as needed</span>
+uv<span class="w"> </span>run<span class="w"> </span>spt<span class="w"> </span>--help
+</pre></div>
+</div>
+<p>or, with pip:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span>-e<span class="w"> </span><span class="s2">".[dev]"</span>
 </pre></div>
 </div>
@@ -1936,7 +1942,7 @@ not a SOTA comparison.</p>
 <p>Online linear probe and 20-NN probe top-1 accuracy on Imagenette,
 single A100, no W&amp;B. Full details, hyperparameters per method, and
 reproduction commands:
-<a class="reference internal" href="#benchmarks/imagenet10/RESULTS.md"><span class="xref myst"><code class="docutils literal notranslate"><span class="pre">benchmarks/imagenet10/RESULTS.md</span></code></span></a>.</p>
+<a class="reference external" href="benchmarks/imagenet10/RESULTS.md"><span class="xref myst"><code class="docutils literal notranslate"><span class="pre">benchmarks/imagenet10/RESULTS.md</span></code></span></a>.</p>
 <div class="pst-scrollable-table-container"><table class="table">
 <thead>
 <tr class="row-odd"><th class="head"><p>Method</p></th>

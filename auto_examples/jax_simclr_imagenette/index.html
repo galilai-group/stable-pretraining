@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>&lt;no title&gt; &#8212; stable-pretraining 0.1.dev1+ge10d4279c documentation</title>
+    <title>&lt;no title&gt; &#8212; stable-pretraining 0.1.dev1+ge8f2a18cd documentation</title>
   
   
   
@@ -43,7 +43,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../../_static/documentation_options.js?v=efe9d119"></script>
+    <script src="../../_static/documentation_options.js?v=bf4f08d6"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -179,7 +179,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+ge10d4279c documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+ge8f2a18cd documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -566,7 +566,7 @@ boundary is the clean seam between the two backends.</p>
 </span>        <span class="p">[</span><span class="n">T</span><span class="o">.</span><span class="n">Resize</span><span class="p">(</span><span class="nb">int</span><span class="p">(</span><span class="n">img_size</span> <span class="o">*</span> <span class="mf">1.15</span><span class="p">)</span><span class="p">)</span><span class="p">,</span> <span class="n">T</span><span class="o">.</span><span class="n">CenterCrop</span><span class="p">(</span><span class="n">img_size</span><span class="p">)</span><span class="p">,</span> <span class="n">T</span><span class="o">.</span><span class="n">ToTensor</span><span class="p">(</span><span class="p">)</span><span class="p">,</span> <span class="n">norm</span><span class="p">]</span><span class="w">
 </span>    <span class="p">)</span><span class="w">
 </span><span class="w">
-</span>    <span class="k">class</span><span class="w"> </span><span class="nc">HFView</span><span class="p">(</span><a class="sphx-glr-backref-module-torch-utils-data sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.pytorch.org/docs/stable/data.html#torch.utils.data.Dataset" title="torch.utils.data.Dataset"><span class="n">torch</span><span class="o">.</span><span class="n">utils</span><span class="o">.</span><span class="n">data</span><span class="o">.</span><span class="n">Dataset</span></a><span class="p">)</span><span class="p">:</span><span class="w">
+</span>    <span class="k">class</span><span class="w"> </span><span class="nc">HFView</span><span class="p">(</span><a class="sphx-glr-backref-module-torch-utils-data sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.pytorch.org/docs/stable/utils/data.html#torch.utils.data.Dataset" title="torch.utils.data.Dataset"><span class="n">torch</span><span class="o">.</span><span class="n">utils</span><span class="o">.</span><span class="n">data</span><span class="o">.</span><span class="n">Dataset</span></a><span class="p">)</span><span class="p">:</span><span class="w">
 </span><span class="w">        </span><span class="sd">&quot;&quot;&quot;Wrap the HF imagenette split; emit one or two augmented views per sample.&quot;&quot;&quot;</span><span class="w">
 </span><span class="w">
 </span>        <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">split</span><span class="p">,</span> <span class="n">aug</span><span class="p">,</span> <span class="n">two_view</span><span class="p">)</span><span class="p">:</span><span class="w">
@@ -589,7 +589,7 @@ boundary is the clean seam between the two backends.</p>
 </span>            <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">aug</span><span class="p">(</span><span class="n">img</span><span class="p">)</span><span class="p">,</span> <span class="n">label</span><span class="w">
 </span><span class="w">
 </span>    <span class="k">def</span><span class="w"> </span><span class="nf">_loader</span><span class="p">(</span><span class="n">ds</span><span class="p">,</span> <span class="n">shuffle</span><span class="p">)</span><span class="p">:</span><span class="w">
-</span>        <span class="k">return</span> <a class="sphx-glr-backref-module-torch-utils-data sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.pytorch.org/docs/stable/data.html#torch.utils.data.DataLoader" title="torch.utils.data.DataLoader"><span class="n">torch</span><span class="o">.</span><span class="n">utils</span><span class="o">.</span><span class="n">data</span><span class="o">.</span><span class="n">DataLoader</span></a><span class="p">(</span><span class="w">
+</span>        <span class="k">return</span> <a class="sphx-glr-backref-module-torch-utils-data sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.pytorch.org/docs/stable/utils/data.html#torch.utils.data.DataLoader" title="torch.utils.data.DataLoader"><span class="n">torch</span><span class="o">.</span><span class="n">utils</span><span class="o">.</span><span class="n">data</span><span class="o">.</span><span class="n">DataLoader</span></a><span class="p">(</span><span class="w">
 </span>            <span class="n">ds</span><span class="p">,</span><span class="w">
 </span>            <span class="n">batch_size</span><span class="o">=</span><span class="n">batch_size</span><span class="p">,</span><span class="w">
 </span>            <span class="n">shuffle</span><span class="o">=</span><span class="n">shuffle</span><span class="p">,</span><span class="w">

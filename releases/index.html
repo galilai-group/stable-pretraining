@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Releases &#8212; stable-pretraining 0.1.dev1+ge10d4279c documentation</title>
+    <title>Releases &#8212; stable-pretraining 0.1.dev1+ge8f2a18cd documentation</title>
   
   
   
@@ -43,7 +43,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../_static/documentation_options.js?v=efe9d119"></script>
+    <script src="../_static/documentation_options.js?v=bf4f08d6"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -181,7 +181,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+ge10d4279c documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+ge8f2a18cd documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -511,6 +511,15 @@
 <span id="id1"></span><h1>Releases<a class="headerlink" href="#releases" title="Link to this heading">#</a></h1>
 <section id="unreleased">
 <h2>Unreleased<a class="headerlink" href="#unreleased" title="Link to this heading">#</a></h2>
+<p><strong>Packaging</strong></p>
+<ul class="simple">
+<li><p>uv project support: <code class="docutils literal notranslate"><span class="pre">requires-python</span> <span class="pre">=</span> <span class="pre">&quot;&gt;=3.11&quot;</span></code> (the version CI tests), a
+committed <code class="docutils literal notranslate"><span class="pre">uv.lock</span></code>, a <code class="docutils literal notranslate"><span class="pre">dev</span></code> dependency group (<code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">sync</span></code> gives the full
+dev environment) and <code class="docutils literal notranslate"><span class="pre">.python-version</span></code>. CI installs with <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">sync</span> <span class="pre">--locked</span></code>; the pins from
+<code class="docutils literal notranslate"><span class="pre">requirements-ci.txt</span></code> moved to <code class="docutils literal notranslate"><span class="pre">[tool.uv]</span> <span class="pre">constraint-dependencies</span></code>, so
+unit tests now run against the locked versions too. <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">-e</span> <span class="pre">&quot;.[dev]&quot;</span></code>
+is unchanged.</p></li>
+</ul>
 <p><strong>New method</strong></p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">PMSN</span></code> (Prior Matching for Siamese Networks): extends <code class="docutils literal notranslate"><span class="pre">MSN</span></code> by replacing

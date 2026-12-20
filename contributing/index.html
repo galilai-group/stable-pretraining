@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Contributing &#8212; stable-pretraining 0.1.dev1+ge10d4279c documentation</title>
+    <title>Contributing &#8212; stable-pretraining 0.1.dev1+ge8f2a18cd documentation</title>
   
   
   
@@ -43,7 +43,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../_static/documentation_options.js?v=efe9d119"></script>
+    <script src="../_static/documentation_options.js?v=bf4f08d6"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -181,7 +181,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+ge10d4279c documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+ge8f2a18cd documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -532,9 +532,10 @@ $ cd stable-pretraining
 </div>
 </li>
 <li><p>Install the package in editable mode with the development dependencies, as well as the pre-commit hooks that will run on every commit:</p>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>$ pip install -e .[dev,doc] &amp;&amp; pre-commit install
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>$ uv sync &amp;&amp; uv run pre-commit install
 </pre></div>
 </div>
+<p>This uses <a class="reference external" href="https://docs.astral.sh/uv/">uv</a> and the committed <code class="docutils literal notranslate"><span class="pre">uv.lock</span></code>. With pip, run <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">-e</span> <span class="pre">&quot;.[dev]&quot;</span> <span class="pre">&amp;&amp;</span> <span class="pre">pre-commit</span> <span class="pre">install</span></code> instead. If you change dependencies in <code class="docutils literal notranslate"><span class="pre">pyproject.toml</span></code>, run <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">lock</span></code> and commit the updated <code class="docutils literal notranslate"><span class="pre">uv.lock</span></code>.</p>
 </li>
 <li><p>Create a <code class="docutils literal notranslate"><span class="pre">feature</span></code> branch to hold your development changes:</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span>$ git checkout -b my-feature
