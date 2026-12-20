@@ -58,6 +58,12 @@ Unreleased
   to reduce peak memory on CUDA, including DDP. The default remains PyTorch.
 - LeJEPA now computes SIGReg over the global batch under DDP, including when
   the model is constructed before the process group is initialized.
+- Regularizer optimizations: ``sinkhorn_knopp`` and ``SwAVLoss.sinkhorn`` now
+  track scaling in 1-D vectors via read-only GEMVs with a DDP-safe global
+  max-shift; ``VCRegLoss`` and ``BarlowTwinsLoss`` avoid redundant variance
+  and strided ``off_diagonal`` reductions; ``WMSE`` offloads the small
+  ``[D, D]`` ``torch.linalg.eigh`` to CPU on MPS so it runs without
+  ``PYTORCH_ENABLE_MPS_FALLBACK=1``.
 
 **Discoverability improvements**
 
