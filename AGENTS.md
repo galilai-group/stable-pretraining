@@ -190,9 +190,15 @@ model = spt.SimCLR(backbone=backbone, projector=projector, temperature=0.5, lr=1
 
 **Install:**
 ```bash
-pip install -e ".[dev]"          # includes pytest, ruff, sphinx
+uv sync                          # locked dev environment (pytest, ruff, sphinx) in .venv
+uv sync --extra jax              # add an optional extra
+pip install -e ".[dev]"          # pip alternative (unlocked)
 pip install -e .                 # core only
 ```
+
+Prefix commands with `uv run` (e.g. `uv run spt ...`, `uv run pytest ...`) or
+activate `.venv`. After changing dependencies in `pyproject.toml`, run `uv lock`
+and commit `uv.lock`.
 
 **Run an example:**
 ```bash

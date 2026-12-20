@@ -8,6 +8,7 @@ description = "Stable Pretraining Library for Self-Supervised Learning"
 authors = []
 license = {text = "MIT"}
 readme = {file = "README.md", content-type = "text/markdown"}
+requires-python = ">=3.11"
 dependencies = [
     # torch>=2.4 / lightning>=2.4 required for FSDP2 (torch fully_shard +
     # Lightning's ModelParallelStrategy); see stable_pretraining.utils.fsdp2.
@@ -120,6 +121,23 @@ dev = [
     "matplotlib",
     "memory_profiler",
     "myst-parser",
+]
+
+[dependency-groups]
+# Same tools as the ``dev`` extra, so a plain ``uv sync`` gives a full dev
+# environment while ``pip install -e ".[dev]"`` keeps working.
+dev = ["stable-pretraining[dev]"]
+
+[tool.uv]
+# Pinned so seeded loss values in the integration tests stay consistent between
+# CI and local runs; ``uv.lock`` carries these versions.
+constraint-dependencies = [
+    "torch==2.13.0",
+    "torchvision==0.28.0",
+    "numpy==2.4.4",
+    "timm==1.0.26",
+    "transformers==5.10.4",
+    "lightning==2.6.6",
 ]
 
 
