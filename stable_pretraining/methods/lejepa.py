@@ -58,7 +58,7 @@ class EppsPulley(nn.Module):
 
     :param t_max: Integration upper bound.
     :param n_points: Number of integration points.
-    :param fused: Use the optional Triton implementation on supported CUDA inputs.
+    :param fused: Use the optional fused kernel (Triton on CUDA, Metal on MPS).
     """
 
     def __init__(self, t_max: float = 3.0, n_points: int = 17, fused: bool = False):
@@ -90,11 +90,29 @@ class EppsPulley(nn.Module):
             and _supports_triton(x.device)
         )
 
+    def _can_fuse_mps(self, x: torch.Tensor) -> bool:
+        if (
+            distributed.get_world_size() != 1
+            or x.device.type != "mps"
+            or torch.compiler.is_compiling()
+            or x.dtype != torch.float32
+            or self.t.dtype != torch.float32
+        ):
+            return False
+        from stable_pretraining.losses._mps_kernels import mps_kernels_available
+
+        return mps_kernels_available()
+
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """:param x: Samples [N, S] (N samples, S slices).
 
         :return: Per-slice statistic [S].
         """
+        if self.fused and self._can_fuse_mps(x):
+            from stable_pretraining.losses._mps_kernels import epps_pulley_mps
+
+            return epps_pulley_mps(x, self.t, self.phi, self.weights)
+
         N = x.size(0)
         if self.fused and self._can_fuse(x):
             from ._sigreg_triton import _FusedMoments

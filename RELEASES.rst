@@ -64,6 +64,11 @@ Unreleased
   and strided ``off_diagonal`` reductions; ``WMSE`` offloads the small
   ``[D, D]`` ``torch.linalg.eigh`` to CPU on MPS so it runs without
   ``PYTORCH_ENABLE_MPS_FALLBACK=1``.
+- Optional MPS Metal kernels: ``LeJEPA(fused_sigreg=True)`` and
+  ``VISReg(fused_visreg=True)`` (``VISRegLoss(fused=True)``) optionally use
+  fused Metal shaders via ``torch.mps.compile_shader`` on Apple Silicon for
+  ``EppsPulley`` and VISReg's sorted-quantile term. The default remains
+  PyTorch.
 
 **Discoverability improvements**
 
