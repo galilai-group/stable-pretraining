@@ -7,7 +7,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>stable_pretraining.manager &#8212; stable-pretraining 0.1.dev1+ge8f2a18cd documentation</title>
+    <title>stable_pretraining.manager &#8212; stable-pretraining 0.1.dev1+g0b7f5fde6 documentation</title>
   
   
   
@@ -42,7 +42,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../../../_static/documentation_options.js?v=bf4f08d6"></script>
+    <script src="../../../_static/documentation_options.js?v=670017b2"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -176,7 +176,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+ge8f2a18cd documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+g0b7f5fde6 documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -205,6 +205,7 @@
 <li class="toctree-l1"><a class="reference internal" href="../../../guides/agents/">Use stable-pretraining with a coding agent</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../cache_dir/">Cache directory &amp; run layout</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../cli/">CLI reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../tpu/">Google TPUs (experimental)</a></li>
 </ul>
 <p aria-level="2" class="caption" role="heading"><span class="caption-text">API</span></p>
 <ul class="nav bd-sidenav">
@@ -2333,7 +2334,9 @@
 
         <span class="c1"># --- precision: default to bf16-mixed when supported &amp; unset ---</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">_cfg_has</span><span class="p">(</span><span class="s2">"precision"</span><span class="p">):</span>
-            <span class="k">if</span> <span class="n">torch</span><span class="o">.</span><span class="n">cuda</span><span class="o">.</span><span class="n">is_available</span><span class="p">()</span> <span class="ow">and</span> <span class="n">torch</span><span class="o">.</span><span class="n">cuda</span><span class="o">.</span><span class="n">is_bf16_supported</span><span class="p">():</span>
+            <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_wants_tpu</span><span class="p">()</span> <span class="ow">or</span> <span class="p">(</span>
+                <span class="n">torch</span><span class="o">.</span><span class="n">cuda</span><span class="o">.</span><span class="n">is_available</span><span class="p">()</span> <span class="ow">and</span> <span class="n">torch</span><span class="o">.</span><span class="n">cuda</span><span class="o">.</span><span class="n">is_bf16_supported</span><span class="p">()</span>
+            <span class="p">):</span>
                 <span class="bp">self</span><span class="o">.</span><span class="n">trainer</span><span class="p">[</span><span class="s2">"precision"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"bf16-mixed"</span>
                 <span class="n">logging</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="s2">"  make_it_fast: trainer.precision → bf16-mixed"</span><span class="p">)</span>
             <span class="k">else</span><span class="p">:</span>
@@ -2384,6 +2387,43 @@
             <span class="sa">f</span><span class="s2">"(find_unused_parameters=</span><span class="si">{</span><span class="n">find_unused</span><span class="si">}</span><span class="s2">, gradient_as_bucket_view=True)"</span>
         <span class="p">)</span>
 
+    <span class="k">def</span><span class="w"> </span><span class="nf">_wants_tpu</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""True if the trainer config asks for ``accelerator: tpu`` and one is usable."""</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">.utils.tpu</span><span class="w"> </span><span class="kn">import</span> <span class="n">TPU_DEVICE_TYPE</span><span class="p">,</span> <span class="n">is_tpu_available</span>
+
+        <span class="n">cfg</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">trainer</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">cfg</span><span class="p">,</span> <span class="p">(</span><span class="nb">dict</span><span class="p">,</span> <span class="n">DictConfig</span><span class="p">)):</span>
+            <span class="k">return</span> <span class="kc">False</span>
+        <span class="k">return</span> <span class="n">cfg</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"accelerator"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span> <span class="o">==</span> <span class="n">TPU_DEVICE_TYPE</span> <span class="ow">and</span> <span class="n">is_tpu_available</span><span class="p">()</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_launch_multi_chip_tpu</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Start one worker per chip for a multi-chip ``accelerator: tpu`` run."""</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">.utils.tpu</span><span class="w"> </span><span class="kn">import</span> <span class="n">TPU_DEVICE_TYPE</span><span class="p">,</span> <span class="n">TPUAccelerator</span><span class="p">,</span> <span class="n">launch_tpu_workers</span>
+
+        <span class="n">cfg</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">trainer</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">cfg</span><span class="p">,</span> <span class="p">(</span><span class="nb">dict</span><span class="p">,</span> <span class="n">DictConfig</span><span class="p">)):</span>
+            <span class="k">return</span>
+        <span class="c1"># only the config and the import are checked: the launching process</span>
+        <span class="c1"># must not touch a chip</span>
+        <span class="k">if</span> <span class="n">cfg</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"accelerator"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span> <span class="o">!=</span> <span class="n">TPU_DEVICE_TYPE</span><span class="p">:</span>
+            <span class="k">return</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="kn">import</span><span class="w"> </span><span class="nn">torch_tpu</span>  <span class="c1"># noqa: F401</span>
+        <span class="k">except</span> <span class="ne">ImportError</span><span class="p">:</span>
+            <span class="k">return</span>
+        <span class="n">launch_tpu_workers</span><span class="p">(</span><span class="n">TPUAccelerator</span><span class="o">.</span><span class="n">parse_devices</span><span class="p">(</span><span class="n">cfg</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"devices"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)))</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_resolve_tpu_accelerator</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Route ``accelerator: tpu`` through ``torch_tpu`` when it is installed.</span>
+
+<span class="sd">        Without ``torch_tpu`` the config is left alone, so Lightning's own</span>
+<span class="sd">        (``torch_xla``) handling and error message still apply.</span>
+<span class="sd">        """</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">.utils.tpu</span><span class="w"> </span><span class="kn">import</span> <span class="n">resolve_tpu_trainer_config</span>
+
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_wants_tpu</span><span class="p">():</span>
+            <span class="n">resolve_tpu_trainer_config</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">trainer</span><span class="p">)</span>
+
     <span class="k">def</span><span class="w"> </span><span class="fm">__call__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
 <span class="w">        </span><span class="sd">"""Run a full training loop — seed, build, checkpoint, fit, teardown.</span>
 
@@ -2413,6 +2453,7 @@
 <span class="sd">            ``Manager`` handles SLURM preemption, deterministic run IDs, and</span>
 <span class="sd">            multi-logger resume logic that ``Trainer`` alone does not provide.</span>
 <span class="sd">        """</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_launch_multi_chip_tpu</span><span class="p">()</span>
         <span class="n">log_header</span><span class="p">(</span><span class="s2">"WorkingDirectory"</span><span class="p">)</span>
         <span class="n">logging</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="sa">f</span><span class="s2">"  cwd: </span><span class="si">{</span><span class="n">Path</span><span class="p">()</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
         <span class="n">log_header</span><span class="p">(</span><span class="s2">"Seed"</span><span class="p">)</span>
@@ -2428,6 +2469,7 @@
         <span class="c1"># make_it_fast(): fill in bf16-mixed precision + tuned DDP comm for any</span>
         <span class="c1"># config-dict trainer (only where the user left them unset).</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_apply_fast_trainer_defaults</span><span class="p">()</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_resolve_tpu_accelerator</span><span class="p">()</span>
 
         <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">trainer</span><span class="p">,</span> <span class="n">pl</span><span class="o">.</span><span class="n">Trainer</span><span class="p">):</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_trainer</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">trainer</span>
@@ -2930,6 +2972,8 @@
             <span class="n">trainer</span> <span class="o">=</span> <span class="n">OmegaConf</span><span class="o">.</span><span class="n">create</span><span class="p">(</span><span class="n">trainer</span><span class="p">)</span>
         <span class="k">if</span> <span class="nb">type</span><span class="p">(</span><span class="n">trainer</span><span class="p">)</span> <span class="ow">is</span> <span class="n">DictConfig</span><span class="p">:</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">trainer</span><span class="p">:</span> <span class="n">DictConfig</span> <span class="o">=</span> <span class="n">copy</span><span class="o">.</span><span class="n">deepcopy</span><span class="p">(</span><span class="n">trainer</span><span class="p">)</span>
+            <span class="c1"># Hydra configs are in struct mode, and keys get added later on</span>
+            <span class="n">OmegaConf</span><span class="o">.</span><span class="n">set_struct</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">trainer</span><span class="p">,</span> <span class="kc">False</span><span class="p">)</span>
             <span class="n">logging</span><span class="o">.</span><span class="n">debug</span><span class="p">(</span><span class="s2">"  trainer config saved"</span><span class="p">)</span>
         <span class="k">elif</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">trainer</span><span class="p">,</span> <span class="n">pl</span><span class="o">.</span><span class="n">Trainer</span><span class="p">):</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">trainer</span> <span class="o">=</span> <span class="n">trainer</span>

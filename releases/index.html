@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Releases &#8212; stable-pretraining 0.1.dev1+ge8f2a18cd documentation</title>
+    <title>Releases &#8212; stable-pretraining 0.1.dev1+g0b7f5fde6 documentation</title>
   
   
   
@@ -43,7 +43,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../_static/documentation_options.js?v=bf4f08d6"></script>
+    <script src="../_static/documentation_options.js?v=670017b2"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -181,7 +181,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+ge8f2a18cd documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+g0b7f5fde6 documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -210,6 +210,7 @@
 <li class="toctree-l1"><a class="reference internal" href="../guides/agents/">Use stable-pretraining with a coding agent</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../cache_dir/">Cache directory &amp; run layout</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../cli/">CLI reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../tpu/">Google TPUs (experimental)</a></li>
 </ul>
 <p aria-level="2" class="caption" role="heading"><span class="caption-text">API</span></p>
 <ul class="nav bd-sidenav">
@@ -519,6 +520,21 @@ dev environment) and <code class="docutils literal notranslate"><span class="pre
 <code class="docutils literal notranslate"><span class="pre">requirements-ci.txt</span></code> moved to <code class="docutils literal notranslate"><span class="pre">[tool.uv]</span> <span class="pre">constraint-dependencies</span></code>, so
 unit tests now run against the locked versions too. <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">-e</span> <span class="pre">&quot;.[dev]&quot;</span></code>
 is unchanged.</p></li>
+</ul>
+<p><strong>TPU support (experimental)</strong></p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">accelerator:</span> <span class="pre">tpu</span></code> in a trainer config now runs on Google TPUs through
+<code class="docutils literal notranslate"><span class="pre">torch_tpu</span></code>: <code class="docutils literal notranslate"><span class="pre">Manager</span></code> swaps in
+<code class="docutils literal notranslate"><span class="pre">stable_pretraining.utils.tpu.TPUAccelerator</span></code> with a TPU strategy and
+<code class="docutils literal notranslate"><span class="pre">bf16-mixed</span></code> autocast. New <code class="docutils literal notranslate"><span class="pre">tpu</span></code> extra, <code class="docutils literal notranslate"><span class="pre">tpu</span></code> pytest marker and
+<code class="docutils literal notranslate"><span class="pre">docs/source/tpu.rst</span></code>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">devices:</span> <span class="pre">N</span></code> trains over every chip of a multi-chip host with DDP
+(<code class="docutils literal notranslate"><span class="pre">stable_pretraining.utils.tpu.TPUDDPStrategy</span></code>), one process per chip.
+Start it with <code class="docutils literal notranslate"><span class="pre">torchrun</span></code>, or with plain <code class="docutils literal notranslate"><span class="pre">python</span></code>: <code class="docutils literal notranslate"><span class="pre">Manager</span></code> then
+launches the workers itself the way <code class="docutils literal notranslate"><span class="pre">torch_tpu</span></code> documents
+(<code class="docutils literal notranslate"><span class="pre">set_tpu_launch_env</span></code> + <code class="docutils literal notranslate"><span class="pre">elastic_launch</span></code>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Manager</span></code> no longer fails on a struct-mode (Hydra) trainer config, which
+<code class="docutils literal notranslate"><span class="pre">spt</span> <span class="pre">run</span></code> hands over for <code class="docutils literal notranslate"><span class="pre">accelerator:</span> <span class="pre">tpu</span></code>.</p></li>
 </ul>
 <p><strong>New method</strong></p>
 <ul class="simple">

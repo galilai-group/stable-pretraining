@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>stable-pretraining &#8212; stable-pretraining 0.1.dev1+ge8f2a18cd documentation</title>
+    <title>stable-pretraining &#8212; stable-pretraining 0.1.dev1+g0b7f5fde6 documentation</title>
   
   
   
@@ -43,7 +43,7 @@
   <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="_static/documentation_options.js?v=bf4f08d6"></script>
+    <script src="_static/documentation_options.js?v=670017b2"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/sg-tags.js?v=d80f6fa4"></script>
@@ -182,7 +182,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+ge8f2a18cd documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+g0b7f5fde6 documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -211,6 +211,7 @@
 <li class="toctree-l1"><a class="reference internal" href="guides/agents/">Use stable-pretraining with a coding agent</a></li>
 <li class="toctree-l1"><a class="reference internal" href="cache_dir/">Cache directory &amp; run layout</a></li>
 <li class="toctree-l1"><a class="reference internal" href="cli/">CLI reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tpu/">Google TPUs (experimental)</a></li>
 </ul>
 <p aria-level="2" class="caption" role="heading"><span class="caption-text">API</span></p>
 <ul class="nav bd-sidenav">
@@ -521,6 +522,7 @@
 </li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#trainer">4 - Trainer</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#sharded-training-fsdp2-deepspeed">Sharded training: FSDP2 &amp; DeepSpeed</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#google-tpus-experimental">Google TPUs (experimental)</a></li>
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#global-configuration">Global Configuration</a></li>
@@ -1202,6 +1204,10 @@ DataLoader workers never serialise the nn.Module.</p>
 </table>
 </div>
 <p>At batch 64 <em>both</em> DDP and FSDP2 OOM (activations, which neither shards, become the wall) — combine sharding with activation checkpointing for the largest models. The trade-off sharpens with scale: FSDP2 is the throughput-friendly default, while DeepSpeed ZeRO-3 buys the most memory headroom at a real speed cost.</p>
+</section>
+<section id="google-tpus-experimental">
+<h3>Google TPUs (experimental)<a class="headerlink" href="#google-tpus-experimental" title="Link to this heading">#</a></h3>
+<p>Train on a Google TPU through <a class="reference external" href="https://github.com/google-pytorch/torch_tpu"><code class="docutils literal notranslate"><span class="pre">torch_tpu</span></code></a> with the same trainer switch you use for a GPU: <code class="docutils literal notranslate"><span class="pre">accelerator:</span> <span class="pre">tpu</span></code>, <code class="docutils literal notranslate"><span class="pre">devices:</span> <span class="pre">1</span></code>, <code class="docutils literal notranslate"><span class="pre">precision:</span> <span class="pre">bf16-mixed</span></code>. Install the <code class="docutils literal notranslate"><span class="pre">&quot;.[tpu]&quot;</span></code> extra on the TPU machine. Use <code class="docutils literal notranslate"><span class="pre">devices:</span> <span class="pre">4</span></code> (or 8) to train over every chip of a multi-chip host with DDP. See <a class="reference external" href="docs/source/tpu.rst"><span class="xref myst"><code class="docutils literal notranslate"><span class="pre">docs/source/tpu.rst</span></code></span></a>.</p>
 <p><a id="global-configuration"></a></p>
 </section>
 </section>
@@ -1827,6 +1833,7 @@ uv<span class="w"> </span>run<span class="w"> </span>spt<span class="w"> </span>
 python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"stable-pretraining[swanlab]"</span>
 python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"stable-pretraining[jax]"</span>
 python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"stable-pretraining[deepspeed]"</span>
+python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"stable-pretraining[tpu]"</span>
 </pre></div>
 </div>
 <p>The default install already includes the vision, dataset, and Lightning
@@ -2109,6 +2116,7 @@ reproduction commands:
 <li class="toctree-l1"><a class="reference internal" href="guides/agents/">Use stable-pretraining with a coding agent</a></li>
 <li class="toctree-l1"><a class="reference internal" href="cache_dir/">Cache directory &amp; run layout</a></li>
 <li class="toctree-l1"><a class="reference internal" href="cli/">CLI reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tpu/">Google TPUs (experimental)</a></li>
 </ul>
 </div>
 <div class="admonition note">
@@ -2198,6 +2206,7 @@ loading, <code class="docutils literal notranslate"><span class="pre">Module</sp
 </li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#trainer">4 - Trainer</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#sharded-training-fsdp2-deepspeed">Sharded training: FSDP2 &amp; DeepSpeed</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#google-tpus-experimental">Google TPUs (experimental)</a></li>
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#global-configuration">Global Configuration</a></li>
