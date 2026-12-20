@@ -152,8 +152,12 @@ class SlicedEppsPulley(nn.Module):
             if distributed.is_dist_avail_and_initialized():
                 torch.distributed.broadcast(self.global_step, src=0)
 
-            g = torch.Generator(device=x.device).manual_seed(self.global_step.item())
-            A = torch.randn(x.size(-1), self.num_slices, device=x.device, generator=g)
+            # Neuron rejects an explicit device generator, so draw on CPU there.
+            # Every rank still samples identical directions from the shared step.
+            rng_device = "cpu" if x.device.type == "neuron" else x.device
+            g = torch.Generator(device=rng_device).manual_seed(self.global_step.item())
+            A = torch.randn(x.size(-1), self.num_slices, device=rng_device, generator=g)
+            A = A.to(x.device)
             A = A / A.norm(p=2, dim=0)
             self.global_step.add_(1)
 

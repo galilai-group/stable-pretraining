@@ -35,6 +35,7 @@
     cache_dir
     cli
     tpu
+    neuron
 
 .. note::
 

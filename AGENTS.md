@@ -213,7 +213,7 @@ python examples/supervised_learning.py                         # Python script
 python -m pytest stable_pretraining/tests -m unit --verbose    # CI default (fast)
 python -m pytest stable_pretraining/tests -m integration       # integration tests
 python -m pytest -m "not slow"                                 # skip slow tests
-# Markers: unit, integration, gpu, slow, download, ddp, tpu
+# Markers: unit, integration, gpu, slow, download, ddp, tpu, neuron
 ```
 
 **Lint:**
