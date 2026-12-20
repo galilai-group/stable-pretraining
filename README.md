@@ -1021,7 +1021,15 @@ or GPU. The onboarding CI runs on Python 3.11.
 python -m pip install stable-pretraining
 ```
 
-For development, from a checkout:
+For development, from a checkout, [uv](https://docs.astral.sh/uv/) installs the
+locked environment that CI uses:
+
+```bash
+uv sync                # add --extra jax / trackio / swanlab / deepspeed as needed
+uv run spt --help
+```
+
+or, with pip:
 
 ```bash
 python -m pip install -e ".[dev]"
