@@ -105,6 +105,11 @@ swanlab = ["swanlab>=0.8.0"]
 # DeepSpeed ZeRO sharding (partial: single-optimizer methods only; FSDP2 is the
 # preferred sharding path and needs no extra dep). Strategy: "deepspeed_stage_3".
 deepspeed = ["deepspeed"]
+# Google TPUs through torch_tpu (experimental; Linux x86_64 wheels only). See
+# stable_pretraining.utils.tpu. Trainer config: ``accelerator: tpu``.
+tpu = [
+    "torch_tpu>=0.3.0; sys_platform == 'linux' and platform_machine == 'x86_64'",
+]
 # Development and documentation tools
 dev = [
     "pytest",
@@ -129,6 +134,9 @@ dev = [
 dev = ["stable-pretraining[dev]"]
 
 [tool.uv]
+# torch_tpu needs torch>=2.15 on Python 3.15+, which the torch pin below rules
+# out (torch 2.13 has no 3.15 wheels either).
+environments = ["python_version < '3.15'"]
 # Pinned so seeded loss values in the integration tests stay consistent between
 # CI and local runs; ``uv.lock`` carries these versions.
 constraint-dependencies = [

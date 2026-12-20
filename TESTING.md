@@ -9,6 +9,7 @@ Tests in stable-pretraining are categorized to separate fast unit tests from slo
 - **Integration Tests** (`@pytest.mark.integration`): Full training runs
 - **Regression Tests** (`@pytest.mark.regression`): CPU training on synthetic data, registry checks, and reference losses
 - **GPU Tests** (`@pytest.mark.gpu`): Require CUDA
+- **TPU Tests** (`@pytest.mark.tpu`): Require a Google TPU (`torch_tpu`)
 - **Slow Tests** (`@pytest.mark.slow`): Take > 1 minute
 - **Download Tests** (`@pytest.mark.download`): Download data
 
