@@ -93,7 +93,7 @@ class EppsPulley(nn.Module):
         """
         N = x.size(0)
         if self.fused and self._can_fuse(x):
-            from ._sigreg import _FusedMoments
+            from ._sigreg_triton import _FusedMoments
 
             cos_mean, sin_mean = _FusedMoments.apply(x.contiguous(), self.t)
         else:

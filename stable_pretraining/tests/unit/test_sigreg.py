@@ -40,7 +40,7 @@ def test_fused_ep_matches_eager(rows, slices, knots, dtype):
     pytest.importorskip("triton")
     if torch.version.cuda is None or torch.cuda.get_device_capability()[0] < 8:
         pytest.skip("Fused SIGReg requires NVIDIA Ampere or newer")
-    from stable_pretraining.methods._sigreg import _FusedMoments
+    from stable_pretraining.methods._sigreg_triton import _FusedMoments
 
     generator = torch.Generator(device="cuda").manual_seed(42)
     x = torch.randn(
