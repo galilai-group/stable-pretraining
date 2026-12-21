@@ -34,12 +34,23 @@ class TestMakeItFast:
 
     def test_tf32_matmul_precision_skipped_with_torch_tpu(self, monkeypatch):
         monkeypatch.setattr(spt, "_find_spec", lambda name: object())
+        monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
         torch.set_float32_matmul_precision("medium")
         applied = spt.make_it_fast(verbose=False)
         assert applied["matmul_precision"] == "skipped: torch_tpu installed"
         assert torch.get_float32_matmul_precision() == "medium"
         spt.make_it_fast(matmul_precision="highest", verbose=False)
         assert torch.get_float32_matmul_precision() == "highest"
+
+    def test_tf32_matmul_precision_kept_with_torch_tpu_and_cuda(self, monkeypatch):
+        monkeypatch.setattr(spt, "_find_spec", lambda name: object())
+        monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+        torch.set_float32_matmul_precision("medium")
+        applied = spt.make_it_fast(
+            tf32=False, cudnn_benchmark=False, flash_sdp=False, verbose=False
+        )
+        assert applied["matmul_precision"] == "high"
+        assert torch.get_float32_matmul_precision() == "high"
 
     def test_sets_fast_mode_tag(self):
         _fast.set_enabled(False)
