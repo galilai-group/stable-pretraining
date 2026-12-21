@@ -598,7 +598,9 @@ class Manager(submitit.helpers.Checkpointable):
         # Flips to True if `_resolve_run_dir` detects the "SLURM says
         # requeue but no index exists" early-preempt scenario and falls
         # back to fresh-run resolution. `_resolve_load_path` reads it so
-        # it doesn't insist on a non-existent ``last.ckpt``.
+        # it doesn't insist on a non-existent ``last.ckpt``. Non-zero DDP
+        # ranks copy rank-0's value from the handoff record: every rank
+        # must resolve the same load path.
         self._early_preempt_fallback: bool = False
 
         self.compile = compile
@@ -879,6 +881,10 @@ class Manager(submitit.helpers.Checkpointable):
                 log_header(f"RunDirectory (rank {rank}, adopted from rank-0)")
                 logging.info(f"  run_dir: {self._run_dir}")
                 logging.info(f"  run_id:  {self._run_id}")
+                logging.info(
+                    f"  early_preempt_fallback: {self._early_preempt_fallback} "
+                    "(rank-0's decision)"
+                )
                 # Non-rank-0 doesn't write the index (rank-0 owns that); we
                 # just record what we adopted.
                 return self._run_dir
@@ -1208,12 +1214,23 @@ class Manager(submitit.helpers.Checkpointable):
         Atomic via temp+``replace`` so a rank-N reader never observes a
         partially-written file. The target path is naturally idempotent: if a
         previous launch with the same key crashed, this rewrite stomps it.
+
+        The JSON record also carries rank-0's early-preempt decision and the
+        ``SLURM_RESTART_COUNT`` it was made under. Non-zero ranks copy that
+        decision rather than re-deriving it from what *they* see on disk: a
+        rank that decided alone could start fresh while rank-0 resumes, and
+        DDP only syncs weights, not optimizer, scheduler or step state.
         """
         handoff = self._handoff_path(cache_dir, launch_key)
+        record = {
+            "run_dir": str(run_dir),
+            "restart_count": os.environ.get("SLURM_RESTART_COUNT", "0"),
+            "early_preempt_fallback": self._early_preempt_fallback,
+        }
         try:
             handoff.parent.mkdir(parents=True, exist_ok=True)
             tmp = handoff.with_name(handoff.name + ".tmp")
-            tmp.write_text(str(run_dir))
+            tmp.write_text(json.dumps(record))
             tmp.replace(handoff)
             logging.info(f"  rank-0 published handoff → {handoff}")
         except OSError as exc:
@@ -1224,22 +1241,37 @@ class Manager(submitit.helpers.Checkpointable):
     ) -> Optional[Path]:
         """Block (poll) until rank-0 has published a usable ``run_dir``.
 
-        Returns the published path, or ``None`` on timeout. The validity check
+        Returns the published path, or ``None`` on timeout, and adopts
+        rank-0's ``_early_preempt_fallback`` with it. The validity check
         (``is_dir()``) means rank-N never adopts a dangling pointer left over
-        from a stale prior launch with the same key.
+        from a stale prior launch with the same key, and the restart-count
+        check that it never adopts the record of an earlier attempt of the
+        same SLURM job, which shares the launch key.
         """
         handoff = self._handoff_path(cache_dir, launch_key)
+        restart_count = os.environ.get("SLURM_RESTART_COUNT", "0")
         deadline = time.monotonic() + _RANK_HANDOFF_TIMEOUT_S
         logged_waiting = False
         while time.monotonic() < deadline:
             try:
                 if handoff.is_file():
-                    candidate = handoff.read_text().strip()
-                    if candidate and Path(candidate).is_dir():
+                    record = json.loads(handoff.read_text())
+                    candidate = (
+                        record.get("run_dir") if isinstance(record, dict) else None
+                    )
+                    if (
+                        candidate
+                        and record.get("restart_count") == restart_count
+                        and Path(candidate).is_dir()
+                    ):
+                        self._early_preempt_fallback = bool(
+                            record.get("early_preempt_fallback")
+                        )
                         return Path(candidate)
-                    # Pointer present but invalid (rank-0 still mid-write or
-                    # stale crashed launch). Keep polling — rank-0 may rewrite.
-            except OSError:
+                    # Record present but unusable (rank-0 still mid-write, stale
+                    # crashed launch, or an earlier attempt of this job). Keep
+                    # polling — rank-0 rewrites it for this attempt.
+            except (OSError, ValueError):
                 pass
             if not logged_waiting:
                 logging.info(
@@ -1850,7 +1882,9 @@ class Manager(submitit.helpers.Checkpointable):
 
         # --- precision: default to bf16-mixed when supported & unset ---
         if not self._cfg_has("precision"):
-            if torch.cuda.is_available() and torch.cuda.is_bf16_supported():
+            if self._wants_tpu() or (
+                torch.cuda.is_available() and torch.cuda.is_bf16_supported()
+            ):
                 self.trainer["precision"] = "bf16-mixed"
                 logging.info("  make_it_fast: trainer.precision → bf16-mixed")
             else:
@@ -1901,6 +1935,43 @@ class Manager(submitit.helpers.Checkpointable):
             f"(find_unused_parameters={find_unused}, gradient_as_bucket_view=True)"
         )
 
+    def _wants_tpu(self) -> bool:
+        """True if the trainer config asks for ``accelerator: tpu`` and one is usable."""
+        from .utils.tpu import TPU_DEVICE_TYPE, is_tpu_available
+
+        cfg = self.trainer
+        if not isinstance(cfg, (dict, DictConfig)):
+            return False
+        return cfg.get("accelerator", None) == TPU_DEVICE_TYPE and is_tpu_available()
+
+    def _launch_multi_chip_tpu(self) -> None:
+        """Start one worker per chip for a multi-chip ``accelerator: tpu`` run."""
+        from .utils.tpu import TPU_DEVICE_TYPE, TPUAccelerator, launch_tpu_workers
+
+        cfg = self.trainer
+        if not isinstance(cfg, (dict, DictConfig)):
+            return
+        # only the config and the import are checked: the launching process
+        # must not touch a chip
+        if cfg.get("accelerator", None) != TPU_DEVICE_TYPE:
+            return
+        try:
+            import torch_tpu  # noqa: F401
+        except ImportError:
+            return
+        launch_tpu_workers(TPUAccelerator.parse_devices(cfg.get("devices", None)))
+
+    def _resolve_tpu_accelerator(self) -> None:
+        """Route ``accelerator: tpu`` through ``torch_tpu`` when it is installed.
+
+        Without ``torch_tpu`` the config is left alone, so Lightning's own
+        (``torch_xla``) handling and error message still apply.
+        """
+        from .utils.tpu import resolve_tpu_trainer_config
+
+        if self._wants_tpu():
+            resolve_tpu_trainer_config(self.trainer)
+
     def __call__(self):
         """Run a full training loop — seed, build, checkpoint, fit, teardown.
 
@@ -1930,6 +2001,7 @@ class Manager(submitit.helpers.Checkpointable):
             ``Manager`` handles SLURM preemption, deterministic run IDs, and
             multi-logger resume logic that ``Trainer`` alone does not provide.
         """
+        self._launch_multi_chip_tpu()
         log_header("WorkingDirectory")
         logging.info(f"  cwd: {Path().resolve()}")
         log_header("Seed")
@@ -1945,6 +2017,7 @@ class Manager(submitit.helpers.Checkpointable):
         # make_it_fast(): fill in bf16-mixed precision + tuned DDP comm for any
         # config-dict trainer (only where the user left them unset).
         self._apply_fast_trainer_defaults()
+        self._resolve_tpu_accelerator()
 
         if isinstance(self.trainer, pl.Trainer):
             self._trainer = self.trainer
@@ -2438,6 +2511,8 @@ class Manager(submitit.helpers.Checkpointable):
             trainer = OmegaConf.create(trainer)
         if type(trainer) is DictConfig:
             self.trainer: DictConfig = copy.deepcopy(trainer)
+            # Hydra configs are in struct mode, and keys get added later on
+            OmegaConf.set_struct(self.trainer, False)
             logging.debug("  trainer config saved")
         elif isinstance(trainer, pl.Trainer):
             self.trainer = trainer
