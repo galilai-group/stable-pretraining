@@ -214,7 +214,9 @@ def apply_neuron_workarounds(model: torch.nn.Module, device: torch.device) -> li
 
 
 class _NeuronWorkarounds:
-    """Strategy mixin that calls :func:`apply_neuron_workarounds` after setup."""
+    """Strategy mixin: :func:`apply_neuron_workarounds` on setup, undone on teardown."""
+
+    _neuron_hooks: list = []
 
     def setup(self, trainer) -> None:
         super().setup(trainer)
@@ -222,6 +224,16 @@ class _NeuronWorkarounds:
             self._neuron_hooks = apply_neuron_workarounds(
                 self.lightning_module, self.root_device
             )
+
+    def teardown(self) -> None:
+        # the hooks must not follow the model to another device after training
+        for handle in self._neuron_hooks:
+            handle.remove()
+        self._neuron_hooks = []
+        neuron = getattr(torch, NEURON_DEVICE_TYPE, None)
+        if neuron is not None and neuron.is_initialized():
+            neuron.synchronize()  # finish queued device work before shutdown
+        super().teardown()
 
 
 class NeuronSingleDeviceStrategy(_NeuronWorkarounds, SingleDeviceStrategy):

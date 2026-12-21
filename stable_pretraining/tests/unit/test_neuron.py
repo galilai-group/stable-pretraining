@@ -326,6 +326,19 @@ class TestWorkarounds:
         for h in handles:
             h.remove()
 
+    def test_teardown_removes_hooks(self, monkeypatch):
+        monkeypatch.setattr(neuron, "_batchnorm_stats_update_on", lambda device: False)
+        bn = torch.nn.BatchNorm1d(4)
+        strategy = neuron.NeuronSingleDeviceStrategy(
+            device="cpu", accelerator=neuron.NeuronAccelerator()
+        )
+        strategy._neuron_hooks = neuron.apply_neuron_workarounds(
+            bn, torch.device("cpu")
+        )
+        assert len(bn._forward_hooks) == 1
+        strategy.teardown()
+        assert len(bn._forward_hooks) == 0 and strategy._neuron_hooks == []
+
     def test_single_device_strategy(self, neuron_available):
         strategy = neuron.make_neuron_strategy(devices=1)
         assert isinstance(strategy, neuron.NeuronSingleDeviceStrategy)
