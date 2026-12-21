@@ -8,6 +8,7 @@ accelerator, strategy and precision.
 import os
 import sys
 import types
+import warnings
 
 import hydra
 import lightning as pl
@@ -224,6 +225,14 @@ class TestManager:
         m = _manager({"accelerator": accelerator})
         m._resolve_neuron_accelerator()
         assert m.trainer == {"accelerator": accelerator}
+
+    def test_config_leaves_neuron_trainer_to_the_manager(self):
+        from stable_pretraining.config import recursive_instantiate
+
+        cfg = {"_target_": "lightning.pytorch.Trainer", "accelerator": "neuron"}
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")  # no "Could not instantiate trainer"
+            assert recursive_instantiate({"trainer": cfg})["trainer"] == cfg
 
     def test_prebuilt_trainer_untouched(self, neuron_available):
         trainer = object()
