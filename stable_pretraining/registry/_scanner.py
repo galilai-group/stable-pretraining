@@ -132,6 +132,22 @@ def scan(
             # Always point run_dir at the actual directory — the sidecar
             # always stores its original run_dir, which becomes stale after
             # cache relocation and would otherwise trigger the orphan sweep.
+            # Rebase checkpoint_path as well when it lived under the original
+            # run_dir, leaving custom external checkpoint paths untouched.
+            old_run_dir = data.get("run_dir")
+            ckpt = data.get("checkpoint_path")
+            if (
+                isinstance(old_run_dir, str)
+                and old_run_dir
+                and isinstance(ckpt, str)
+                and ckpt
+                and Path(old_run_dir) != run_dir
+            ):
+                ckpt_path = Path(ckpt)
+                if ckpt_path.is_relative_to(old_run_dir):
+                    data["checkpoint_path"] = str(
+                        run_dir / ckpt_path.relative_to(old_run_dir)
+                    )
             data["run_dir"] = str(run_dir)
             if data.get("run_id") != run_id:
                 # Sidecar's run_id disagrees with its directory name.

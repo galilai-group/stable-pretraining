@@ -167,8 +167,9 @@ Unreleased
 
 - ``stable_pretraining.registry`` scanner: always record the discovered
   ``run_dir`` instead of ``setdefault`` (which preserved the pre-move path in
-  ``sidecar.json``) and re-upsert on incremental scans when a run directory has
-  moved, so relocated caches are no longer marked ``orphaned``.
+  ``sidecar.json``), rebase ``checkpoint_path`` when it lives under the
+  original ``run_dir``, and re-upsert on incremental scans when a run directory
+  has moved, so relocated caches are no longer marked ``orphaned``.
 
 **Dependencies**
 

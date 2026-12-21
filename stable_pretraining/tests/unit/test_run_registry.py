@@ -404,7 +404,13 @@ class TestScanner:
 
         old_cache = tmp_path / "old_cache"
         old_run_dir = _make_run_dir(old_cache, "a")
-        _write_test_sidecar(old_run_dir, status="completed", summary={"loss": 0.4})
+        old_ckpt = old_run_dir / "checkpoints" / "last.ckpt"
+        _write_test_sidecar(
+            old_run_dir,
+            status="completed",
+            summary={"loss": 0.4},
+            checkpoint_path=str(old_ckpt),
+        )
 
         new_cache = tmp_path / "new_cache"
         shutil.move(str(old_cache), str(new_cache))
@@ -417,6 +423,9 @@ class TestScanner:
             row = store.get_run("a")
             assert row["status"] == "completed"
             assert row["run_dir"] == str(moved_run_dir)
+            assert row["checkpoint_path"] == str(
+                moved_run_dir / "checkpoints" / "last.ckpt"
+            )
             assert row["summary"] == {"loss": 0.4}
 
     def test_relocated_cache_with_existing_db_updates_run_dir_incrementally(
@@ -426,7 +435,10 @@ class TestScanner:
 
         old_cache = tmp_path / "old_cache"
         old_run_dir = _make_run_dir(old_cache, "a")
-        _write_test_sidecar(old_run_dir, status="completed")
+        old_ckpt = old_run_dir / "checkpoints" / "last.ckpt"
+        _write_test_sidecar(
+            old_run_dir, status="completed", checkpoint_path=str(old_ckpt)
+        )
 
         with Store(old_cache / "registry.db") as store:
             assert scan(old_cache, store).upserted == 1
@@ -442,6 +454,31 @@ class TestScanner:
             row = store.get_run("a")
             assert row["status"] == "completed"
             assert row["run_dir"] == str(moved_run_dir)
+            assert row["checkpoint_path"] == str(
+                moved_run_dir / "checkpoints" / "last.ckpt"
+            )
+
+    def test_relocated_cache_preserves_external_checkpoint_path(self, tmp_path):
+        import shutil
+
+        old_cache = tmp_path / "old_cache"
+        old_run_dir = _make_run_dir(old_cache, "a")
+        external_ckpt = tmp_path / "custom_ckpts" / "last.ckpt"
+        _write_test_sidecar(
+            old_run_dir, status="completed", checkpoint_path=str(external_ckpt)
+        )
+
+        new_cache = tmp_path / "new_cache"
+        shutil.move(str(old_cache), str(new_cache))
+        moved_run_dir = new_cache / "runs" / "20260101" / "000000" / "a"
+
+        with Store(new_cache / "registry.db") as store:
+            r = scan(new_cache, store)
+            assert r.upserted == 1
+            assert r.orphaned == 0
+            row = store.get_run("a")
+            assert row["run_dir"] == str(moved_run_dir)
+            assert row["checkpoint_path"] == str(external_ckpt)
 
 
 # ============================================================================
