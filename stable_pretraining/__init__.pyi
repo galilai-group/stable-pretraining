@@ -27,6 +27,7 @@ from .callbacks import OnlineKNN as OnlineKNN
 from .callbacks import OnlineProbe as OnlineProbe
 from .callbacks import OnlineWriter as OnlineWriter
 from .callbacks import RankMe as RankMe
+from .callbacks import ControllabilityRank as ControllabilityRank
 from .callbacks import TeacherStudentCallback as TeacherStudentCallback
 from .callbacks import TrainerInfo as TrainerInfo
 from .callbacks.checkpoint_sklearn import SklearnCheckpoint as SklearnCheckpoint

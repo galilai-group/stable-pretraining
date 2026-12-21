@@ -37,6 +37,11 @@ from .reconstruction import mae, MAELoss
 
 # World model losses
 from .world_model import LeWMLoss
+from .gramreg import (
+    ControllabilityGramRegLoss,
+    infer_controllable_subspace,
+    temporal_variance_fraction,
+)
 
 # Utilities
 from .utils import (
@@ -66,6 +71,9 @@ __all__ = [
     "MAELoss",
     # World models
     "LeWMLoss",
+    "ControllabilityGramRegLoss",
+    "infer_controllable_subspace",
+    "temporal_variance_fraction",
     # Utilities
     "sinkhorn_knopp",
     "off_diagonal",
