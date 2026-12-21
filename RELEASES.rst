@@ -42,6 +42,13 @@ Unreleased
   ``stable_pretraining.methods`` and ``METHODS.md``, with an Imagenette
   ViT-S/16 benchmark under ``benchmarks/imagenet10/visreg-vit-small.py``.
 
+**Performance**
+
+- ``LeJEPA(fused_sigreg=True)`` optionally computes SIGReg moments with Triton
+  to reduce peak memory on CUDA, including DDP. The default remains PyTorch.
+- LeJEPA now computes SIGReg over the global batch under DDP, including when
+  the model is constructed before the process group is initialized.
+
 **Discoverability improvements**
 
 - ``METHODS.md``: new root-level catalog table covering every method class and
