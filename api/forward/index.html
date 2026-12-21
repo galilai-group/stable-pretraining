@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>stable_pretraining.forward &#8212; stable-pretraining 0.1.dev1+g099286e44 documentation</title>
+    <title>stable_pretraining.forward &#8212; stable-pretraining 0.1.dev1+gb0a76dfab documentation</title>
   
   
   
@@ -43,7 +43,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../../_static/documentation_options.js?v=06e6e9fa"></script>
+    <script src="../../_static/documentation_options.js?v=c792d4c7"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -181,7 +181,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g099286e44 documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+gb0a76dfab documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -223,6 +223,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.backbone.from_torchvision/">from_torchvision</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.backbone.set_embedding_dim/">set_embedding_dim</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.backbone.TeacherStudentWrapper/">TeacherStudentWrapper</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.backbone.DirectPredictor/">DirectPredictor</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.backbone.EvalOnly/">EvalOnly</a></li>
 </ul>
 </details></li>
@@ -269,6 +270,7 @@
 <li class="toctree-l1 has-children"><a class="reference internal" href="../methods/">stable_pretraining.methods</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
 <li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.SimCLR/">SimCLR</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.BYOL/">BYOL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.DirectPred/">DirectPred</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.NNCLR/">NNCLR</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.MoCov2/">MoCov2</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.MoCov3/">MoCov3</a></li>
@@ -510,6 +512,10 @@
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#stable_pretraining.forward.byol"><code class="docutils literal notranslate"><span class="pre">byol()</span></code></a></li>
 </ul>
 </li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#directpred">DirectPred</a><ul class="nav section-nav flex-column">
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#stable_pretraining.forward.directpred"><code class="docutils literal notranslate"><span class="pre">directpred()</span></code></a></li>
+</ul>
+</li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#vicreg">VICReg</a><ul class="nav section-nav flex-column">
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#stable_pretraining.forward.vicreg"><code class="docutils literal notranslate"><span class="pre">vicreg()</span></code></a></li>
 </ul>
@@ -697,7 +703,7 @@ a single dict (for validation/single-view)</p></li>
 </dl>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
-<p>Introduced in the NNCLR paper <span class="bibtex-citation" id="id2">[<a class="reference internal" href="../../bibliography/#id12" title="Debidatta Dwibedi, Yusuf Aytar, Jonathan Tompson, Pierre Sermanet, and Andrew Zisserman. With a little help from my friends: nearest-neighbor contrastive learning of visual representations. In Proceedings of the IEEE/CVF international conference on computer vision, 9588–9597. 2021.">Dwibedi <em>et al.</em>, 2021</a>]</span>.</p>
+<p>Introduced in the NNCLR paper <span class="bibtex-citation" id="id2">[<a class="reference internal" href="../../bibliography/#id13" title="Debidatta Dwibedi, Yusuf Aytar, Jonathan Tompson, Pierre Sermanet, and Andrew Zisserman. With a little help from my friends: nearest-neighbor contrastive learning of visual representations. In Proceedings of the IEEE/CVF international conference on computer vision, 9588–9597. 2021.">Dwibedi <em>et al.</em>, 2021</a>]</span>.</p>
 </div>
 <p class="rubric">Example</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">torch</span>
@@ -869,6 +875,92 @@ a single dict (for validation/single-view)</p></li>
 </pre></div>
 </div>
 </section>
+<section id="directpred">
+<h3>DirectPred<a class="headerlink" href="#directpred" title="Link to this heading">#</a></h3>
+<dl class="py function">
+<dt class="sig sig-object py" id="stable_pretraining.forward.directpred">
+<span class="sig-prename descclassname"><span class="pre">stable_pretraining.forward.</span></span><span class="sig-name descname"><span class="pre">directpred</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">self</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">batch</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><span class="pre">Any</span></a><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">stage</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.pytorch.org/docs/stable/tensors.html#torch.Tensor" title="(in PyTorch v2.16)"><span class="pre">Tensor</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/stable_pretraining/forward/#directpred"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#stable_pretraining.forward.directpred" title="Link to this definition">#</a></dt>
+<dd><p>Forward function for DirectPred (BYOL with a directly set predictor).</p>
+<p>DirectPred trains like BYOL (online network, EMA target network, symmetric
+normalized MSE), but its linear predictor is not learned: it is set in
+closed form from a running correlation estimate of the online projections,
+sharing its eigenvectors with square-root eigenvalues. After the
+predictions of a step are computed, the predictor is refreshed with that
+step’s projections and the new weight is used from the next step on.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>self</strong> – Module instance (automatically bound) with required attributes:
+- backbone: TeacherStudentWrapper for feature extraction
+- projector: TeacherStudentWrapper for projection head
+- predictor: <a class="reference internal" href="../gen_modules/stable_pretraining.backbone.DirectPredictor/#stable_pretraining.backbone.DirectPredictor" title="stable_pretraining.backbone.DirectPredictor"><code class="xref py py-class docutils literal notranslate"><span class="pre">DirectPredictor</span></code></a>
+- byol_loss: BYOL loss function</p></li>
+<li><p><strong>batch</strong> – Either a list of view dicts (from MultiViewTransform) or
+a single dict (for validation/single-view)</p></li>
+<li><p><strong>stage</strong> – Training stage (‘train’, ‘val’, or ‘test’)</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p><ul class="simple">
+<li><p>‘embedding’: Feature representations from teacher backbone</p></li>
+<li><p>’loss’: DirectPred (BYOL) loss (during training only)</p></li>
+<li><p>’label’: Labels if present (for probes/callbacks)</p></li>
+</ul>
+</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Dictionary containing</p>
+</dd>
+</dl>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>Introduced in <span class="bibtex-citation" id="id4">[<a class="reference internal" href="../../bibliography/#id4" title="Yuandong Tian, Xinlei Chen, and Surya Ganguli. Understanding self-supervised learning dynamics without contrastive pairs. In International Conference on Machine Learning, 10268–10278. 2021.">Tian <em>et al.</em>, 2021</a>]</span>. Like BYOL, it requires
+the <code class="docutils literal notranslate"><span class="pre">TeacherStudentCallback</span></code> to update the EMA target network.</p>
+</div>
+<p class="rubric">Example</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">stable_pretraining</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">spt</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">stable_pretraining.forward</span><span class="w"> </span><span class="kn">import</span> <span class="n">directpred</span>
+
+<span class="n">module</span> <span class="o">=</span> <span class="n">spt</span><span class="o">.</span><span class="n">Module</span><span class="p">(</span>
+    <span class="n">forward</span><span class="o">=</span><span class="n">directpred</span><span class="p">,</span>
+    <span class="n">backbone</span><span class="o">=</span><span class="n">spt</span><span class="o">.</span><span class="n">backbone</span><span class="o">.</span><span class="n">TeacherStudentWrapper</span><span class="p">(</span><span class="n">backbone</span><span class="p">),</span>
+    <span class="n">projector</span><span class="o">=</span><span class="n">spt</span><span class="o">.</span><span class="n">backbone</span><span class="o">.</span><span class="n">TeacherStudentWrapper</span><span class="p">(</span><span class="n">projector</span><span class="p">),</span>
+    <span class="n">predictor</span><span class="o">=</span><span class="n">spt</span><span class="o">.</span><span class="n">backbone</span><span class="o">.</span><span class="n">DirectPredictor</span><span class="p">(</span><span class="mi">128</span><span class="p">,</span> <span class="n">rho</span><span class="o">=</span><span class="mf">0.3</span><span class="p">,</span> <span class="n">eps</span><span class="o">=</span><span class="mf">0.1</span><span class="p">),</span>
+    <span class="n">byol_loss</span><span class="o">=</span><span class="n">spt</span><span class="o">.</span><span class="n">losses</span><span class="o">.</span><span class="n">BYOLLoss</span><span class="p">(),</span>
+    <span class="n">optim</span><span class="o">=</span><span class="p">{</span><span class="s2">"optimizer"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"type"</span><span class="p">:</span> <span class="s2">"SGD"</span><span class="p">,</span> <span class="s2">"lr"</span><span class="p">:</span> <span class="mf">0.03</span><span class="p">,</span> <span class="s2">"momentum"</span><span class="p">:</span> <span class="mf">0.9</span><span class="p">}},</span>
+<span class="p">)</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<p><strong>Required Module Attributes:</strong></p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">backbone</span></code>: TeacherStudentWrapper for feature extraction</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">projector</span></code>: TeacherStudentWrapper for projection head</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">predictor</span></code>: <a class="reference internal" href="../gen_modules/stable_pretraining.backbone.DirectPredictor/#stable_pretraining.backbone.DirectPredictor" title="stable_pretraining.backbone.DirectPredictor"><code class="xref py py-class docutils literal notranslate"><span class="pre">DirectPredictor</span></code></a></p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">byol_loss</span></code>: BYOL loss function</p></li>
+</ul>
+<p><strong>Key Features:</strong></p>
+<ul class="simple">
+<li><p>BYOL training with an EMA target network (requires <code class="docutils literal notranslate"><span class="pre">TeacherStudentCallback</span></code>)</p></li>
+<li><p>Linear predictor set in closed form from a running correlation of the online projections</p></li>
+<li><p>Predictor statistics are buffers, so they are checkpointed with the model</p></li>
+</ul>
+<p><strong>Example Config:</strong></p>
+<div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="nt">module</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">forward</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">stable_pretraining.forward.directpred</span>
+<span class="w">  </span><span class="nt">backbone</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">...</span>
+<span class="w">  </span><span class="nt">projector</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">...</span>
+<span class="w">  </span><span class="nt">predictor</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">_target_</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">stable_pretraining.backbone.DirectPredictor</span>
+<span class="w">    </span><span class="nt">dim</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">128</span>
+<span class="w">    </span><span class="nt">rho</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.3</span>
+<span class="w">    </span><span class="nt">eps</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.1</span>
+<span class="w">  </span><span class="nt">byol_loss</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">_target_</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">stable_pretraining.losses.BYOLLoss</span>
+</pre></div>
+</div>
+</section>
 <section id="vicreg">
 <h3>VICReg<a class="headerlink" href="#vicreg" title="Link to this heading">#</a></h3>
 <dl class="py function">
@@ -904,7 +996,7 @@ a single dict (for validation/single-view)</p></li>
 </dl>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
-<p>Introduced in the VICReg paper <span class="bibtex-citation" id="id4">[<a class="reference internal" href="../../bibliography/#id7" title="Adrien Bardes, Jean Ponce, and Yann LeCun. Vicreg: variance-invariance-covariance regularization for self-supervised learning. arXiv preprint arXiv:2105.04906, 2021.">Bardes <em>et al.</em>, 2021</a>]</span>.</p>
+<p>Introduced in the VICReg paper <span class="bibtex-citation" id="id5">[<a class="reference internal" href="../../bibliography/#id8" title="Adrien Bardes, Jean Ponce, and Yann LeCun. Vicreg: variance-invariance-covariance regularization for self-supervised learning. arXiv preprint arXiv:2105.04906, 2021.">Bardes <em>et al.</em>, 2021</a>]</span>.</p>
 </div>
 <p class="rubric">Example</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">torch</span>
@@ -983,7 +1075,7 @@ a single dict (for validation/single-view)</p></li>
 </dl>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
-<p>Introduced in the Barlow Twins paper <span class="bibtex-citation" id="id5">[<a class="reference internal" href="../../bibliography/#id4" title="Jure Zbontar, Li Jing, Ishan Misra, Yann LeCun, and Stéphane Deny. Barlow twins: self-supervised learning via redundancy reduction. In International conference on machine learning, 12310–12320. PMLR, 2021.">Zbontar <em>et al.</em>, 2021</a>]</span>.</p>
+<p>Introduced in the Barlow Twins paper <span class="bibtex-citation" id="id6">[<a class="reference internal" href="../../bibliography/#id5" title="Jure Zbontar, Li Jing, Ishan Misra, Yann LeCun, and Stéphane Deny. Barlow twins: self-supervised learning via redundancy reduction. In International conference on machine learning, 12310–12320. PMLR, 2021.">Zbontar <em>et al.</em>, 2021</a>]</span>.</p>
 </div>
 <p class="rubric">Example</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">torch</span>
@@ -1252,6 +1344,10 @@ and is primarily used for evaluation or supervised baselines.</p>
 </li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#byol">BYOL</a><ul class="nav section-nav flex-column">
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#stable_pretraining.forward.byol"><code class="docutils literal notranslate"><span class="pre">byol()</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#directpred">DirectPred</a><ul class="nav section-nav flex-column">
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#stable_pretraining.forward.directpred"><code class="docutils literal notranslate"><span class="pre">directpred()</span></code></a></li>
 </ul>
 </li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#vicreg">VICReg</a><ul class="nav section-nav flex-column">

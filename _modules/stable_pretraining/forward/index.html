@@ -7,7 +7,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>stable_pretraining.forward &#8212; stable-pretraining 0.1.dev1+g099286e44 documentation</title>
+    <title>stable_pretraining.forward &#8212; stable-pretraining 0.1.dev1+gb0a76dfab documentation</title>
   
   
   
@@ -42,7 +42,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../../../_static/documentation_options.js?v=06e6e9fa"></script>
+    <script src="../../../_static/documentation_options.js?v=c792d4c7"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -176,7 +176,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g099286e44 documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+gb0a76dfab documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -218,6 +218,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../api/gen_modules/stable_pretraining.backbone.from_torchvision/">from_torchvision</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../api/gen_modules/stable_pretraining.backbone.set_embedding_dim/">set_embedding_dim</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../api/gen_modules/stable_pretraining.backbone.TeacherStudentWrapper/">TeacherStudentWrapper</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../api/gen_modules/stable_pretraining.backbone.DirectPredictor/">DirectPredictor</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../api/gen_modules/stable_pretraining.backbone.EvalOnly/">EvalOnly</a></li>
 </ul>
 </details></li>
@@ -264,6 +265,7 @@
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../../api/methods/">stable_pretraining.methods</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
 <li class="toctree-l2"><a class="reference internal" href="../../../api/gen_modules/stable_pretraining.methods.SimCLR/">SimCLR</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../api/gen_modules/stable_pretraining.methods.BYOL/">BYOL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../api/gen_modules/stable_pretraining.methods.DirectPred/">DirectPred</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../api/gen_modules/stable_pretraining.methods.NNCLR/">NNCLR</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../api/gen_modules/stable_pretraining.methods.MoCov2/">MoCov2</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../api/gen_modules/stable_pretraining.methods.MoCov3/">MoCov3</a></li>
@@ -455,6 +457,7 @@
 <span class="sd">    - ``supervised`` — standard supervised training</span>
 <span class="sd">    - ``simclr`` — SimCLR contrastive learning</span>
 <span class="sd">    - ``byol`` — BYOL momentum self-distillation</span>
+<span class="sd">    - ``directpred`` — DirectPred, BYOL with a directly set linear predictor</span>
 <span class="sd">    - ``vicreg`` — VICReg variance-invariance-covariance regularization</span>
 <span class="sd">    - ``barlow_twins`` — Barlow Twins cross-correlation alignment</span>
 <span class="sd">    - ``swav`` — SwAV online clustering</span>
@@ -828,6 +831,125 @@
         <span class="k">with</span> <span class="n">torch</span><span class="o">.</span><span class="n">no_grad</span><span class="p">():</span>
             <span class="n">target_only_features</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">backbone</span><span class="o">.</span><span class="n">forward_teacher</span><span class="p">(</span><span class="n">images</span><span class="p">)</span>
         <span class="n">out</span><span class="p">[</span><span class="s2">"embedding"</span><span class="p">]</span> <span class="o">=</span> <span class="n">target_only_features</span><span class="o">.</span><span class="n">detach</span><span class="p">()</span>
+
+    <span class="k">return</span> <span class="n">out</span></div>
+
+
+
+<div class="viewcode-block" id="directpred">
+<a class="viewcode-back" href="../../../api/forward/#stable_pretraining.forward.directpred">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">directpred</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">batch</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span> <span class="n">stage</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Forward function for DirectPred (BYOL with a directly set predictor).</span>
+
+<span class="sd">    DirectPred trains like BYOL (online network, EMA target network, symmetric</span>
+<span class="sd">    normalized MSE), but its linear predictor is not learned: it is set in</span>
+<span class="sd">    closed form from a running correlation estimate of the online projections,</span>
+<span class="sd">    sharing its eigenvectors with square-root eigenvalues. After the</span>
+<span class="sd">    predictions of a step are computed, the predictor is refreshed with that</span>
+<span class="sd">    step's projections and the new weight is used from the next step on.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        self: Module instance (automatically bound) with required attributes:</span>
+<span class="sd">            - backbone: TeacherStudentWrapper for feature extraction</span>
+<span class="sd">            - projector: TeacherStudentWrapper for projection head</span>
+<span class="sd">            - predictor: :class:`~stable_pretraining.backbone.DirectPredictor`</span>
+<span class="sd">            - byol_loss: BYOL loss function</span>
+<span class="sd">        batch: Either a list of view dicts (from MultiViewTransform) or</span>
+<span class="sd">            a single dict (for validation/single-view)</span>
+<span class="sd">        stage: Training stage ('train', 'val', or 'test')</span>
+
+<span class="sd">    Returns:</span>
+<span class="sd">        Dictionary containing:</span>
+<span class="sd">            - 'embedding': Feature representations from teacher backbone</span>
+<span class="sd">            - 'loss': DirectPred (BYOL) loss (during training only)</span>
+<span class="sd">            - 'label': Labels if present (for probes/callbacks)</span>
+
+<span class="sd">    Note:</span>
+<span class="sd">        Introduced in :cite:`tian2021understanding`. Like BYOL, it requires</span>
+<span class="sd">        the ``TeacherStudentCallback`` to update the EMA target network.</span>
+
+<span class="sd">    Example:</span>
+<span class="sd">        ::</span>
+
+<span class="sd">            import stable_pretraining as spt</span>
+<span class="sd">            from stable_pretraining.forward import directpred</span>
+
+<span class="sd">            module = spt.Module(</span>
+<span class="sd">                forward=directpred,</span>
+<span class="sd">                backbone=spt.backbone.TeacherStudentWrapper(backbone),</span>
+<span class="sd">                projector=spt.backbone.TeacherStudentWrapper(projector),</span>
+<span class="sd">                predictor=spt.backbone.DirectPredictor(128, rho=0.3, eps=0.1),</span>
+<span class="sd">                byol_loss=spt.losses.BYOLLoss(),</span>
+<span class="sd">                optim={"optimizer": {"type": "SGD", "lr": 0.03, "momentum": 0.9}},</span>
+<span class="sd">            )</span>
+<span class="sd">    """</span>
+    <span class="n">out</span> <span class="o">=</span> <span class="p">{}</span>
+
+    <span class="n">views</span> <span class="o">=</span> <span class="n">_get_views_list</span><span class="p">(</span><span class="n">batch</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">views</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="c1"># Multi-view training - DirectPred requires exactly 2 views</span>
+        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">views</span><span class="p">)</span> <span class="o">!=</span> <span class="mi">2</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"DirectPred requires exactly 2 views, got </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">views</span><span class="p">)</span><span class="si">}</span><span class="s2">. "</span>
+                <span class="s2">"For other configurations, please implement a custom forward function."</span>
+            <span class="p">)</span>
+
+        <span class="n">images</span> <span class="o">=</span> <span class="p">[</span><span class="n">view</span><span class="p">[</span><span class="s2">"image"</span><span class="p">]</span> <span class="k">for</span> <span class="n">view</span> <span class="ow">in</span> <span class="n">views</span><span class="p">]</span>
+
+        <span class="c1"># Concatenate labels for callbacks</span>
+        <span class="k">if</span> <span class="s2">"label"</span> <span class="ow">in</span> <span class="n">views</span><span class="p">[</span><span class="mi">0</span><span class="p">]:</span>
+            <span class="n">out</span><span class="p">[</span><span class="s2">"label"</span><span class="p">]</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">([</span><span class="n">view</span><span class="p">[</span><span class="s2">"label"</span><span class="p">]</span> <span class="k">for</span> <span class="n">view</span> <span class="ow">in</span> <span class="n">views</span><span class="p">],</span> <span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+
+        <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">training</span><span class="p">:</span>
+            <span class="k">with</span> <span class="n">torch</span><span class="o">.</span><span class="n">no_grad</span><span class="p">():</span>
+                <span class="n">target_only_features</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">backbone</span><span class="o">.</span><span class="n">forward_teacher</span><span class="p">(</span>
+                    <span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">(</span><span class="n">images</span><span class="p">,</span> <span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+                <span class="p">)</span>
+            <span class="k">return</span> <span class="p">{</span><span class="s2">"embedding"</span><span class="p">:</span> <span class="n">target_only_features</span><span class="o">.</span><span class="n">detach</span><span class="p">(),</span> <span class="o">**</span><span class="n">out</span><span class="p">}</span>
+
+        <span class="c1"># Online network: backbone -&gt; projector -&gt; directly set predictor</span>
+        <span class="n">online_features</span> <span class="o">=</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">backbone</span><span class="o">.</span><span class="n">forward_student</span><span class="p">(</span><span class="n">img</span><span class="p">)</span> <span class="k">for</span> <span class="n">img</span> <span class="ow">in</span> <span class="n">images</span><span class="p">]</span>
+        <span class="n">online_proj</span> <span class="o">=</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">projector</span><span class="o">.</span><span class="n">forward_student</span><span class="p">(</span><span class="n">feat</span><span class="p">)</span> <span class="k">for</span> <span class="n">feat</span> <span class="ow">in</span> <span class="n">online_features</span><span class="p">]</span>
+        <span class="n">online_pred</span> <span class="o">=</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">predictor</span><span class="p">(</span><span class="n">proj</span><span class="p">)</span> <span class="k">for</span> <span class="n">proj</span> <span class="ow">in</span> <span class="n">online_proj</span><span class="p">]</span>
+
+        <span class="c1"># Target network (EMA, no gradient)</span>
+        <span class="k">with</span> <span class="n">torch</span><span class="o">.</span><span class="n">no_grad</span><span class="p">():</span>
+            <span class="n">target_features</span> <span class="o">=</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">backbone</span><span class="o">.</span><span class="n">forward_teacher</span><span class="p">(</span><span class="n">img</span><span class="p">)</span> <span class="k">for</span> <span class="n">img</span> <span class="ow">in</span> <span class="n">images</span><span class="p">]</span>
+            <span class="n">target_proj</span> <span class="o">=</span> <span class="p">[</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">projector</span><span class="o">.</span><span class="n">forward_teacher</span><span class="p">(</span><span class="n">feat</span><span class="p">)</span> <span class="k">for</span> <span class="n">feat</span> <span class="ow">in</span> <span class="n">target_features</span>
+            <span class="p">]</span>
+
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">hasattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"byol_loss"</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                <span class="s2">"directpred requires 'byol_loss' to be provided (e.g., spt.losses.BYOLLoss()). "</span>
+                <span class="s2">"Pass it when constructing the Module: Module(..., byol_loss=spt.losses.BYOLLoss(), ...)"</span>
+            <span class="p">)</span>
+
+        <span class="n">loss</span> <span class="o">=</span> <span class="p">(</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">byol_loss</span><span class="p">(</span><span class="n">online_pred</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">target_proj</span><span class="p">[</span><span class="mi">1</span><span class="p">])</span>
+            <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">byol_loss</span><span class="p">(</span><span class="n">online_pred</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">target_proj</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span>
+        <span class="p">)</span> <span class="o">/</span> <span class="mi">2</span>
+
+        <span class="c1"># Refresh the predictor from this step's projections (used next step)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">predictor</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">(</span><span class="n">online_proj</span><span class="p">,</span> <span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">))</span>
+
+        <span class="n">out</span><span class="p">[</span><span class="s2">"embedding"</span><span class="p">]</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">(</span><span class="n">target_features</span><span class="p">,</span> <span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">detach</span><span class="p">()</span>
+        <span class="n">out</span><span class="p">[</span><span class="s2">"loss"</span><span class="p">]</span> <span class="o">=</span> <span class="n">loss</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">log</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">stage</span><span class="si">}</span><span class="s2">/loss"</span><span class="p">,</span>
+            <span class="n">out</span><span class="p">[</span><span class="s2">"loss"</span><span class="p">],</span>
+            <span class="n">on_step</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+            <span class="n">on_epoch</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+            <span class="n">sync_dist</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+            <span class="n">prog_bar</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+        <span class="p">)</span>
+
+    <span class="k">else</span><span class="p">:</span>
+        <span class="c1"># Single-view validation</span>
+        <span class="k">if</span> <span class="s2">"label"</span> <span class="ow">in</span> <span class="n">batch</span><span class="p">:</span>
+            <span class="n">out</span><span class="p">[</span><span class="s2">"label"</span><span class="p">]</span> <span class="o">=</span> <span class="n">batch</span><span class="p">[</span><span class="s2">"label"</span><span class="p">]</span>
+        <span class="k">with</span> <span class="n">torch</span><span class="o">.</span><span class="n">no_grad</span><span class="p">():</span>
+            <span class="n">out</span><span class="p">[</span><span class="s2">"embedding"</span><span class="p">]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">backbone</span><span class="o">.</span><span class="n">forward_teacher</span><span class="p">(</span><span class="n">batch</span><span class="p">[</span><span class="s2">"image"</span><span class="p">])</span><span class="o">.</span><span class="n">detach</span><span class="p">()</span>
 
     <span class="k">return</span> <span class="n">out</span></div>
 

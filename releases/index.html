@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Releases &#8212; stable-pretraining 0.1.dev1+g099286e44 documentation</title>
+    <title>Releases &#8212; stable-pretraining 0.1.dev1+gb0a76dfab documentation</title>
   
   
   
@@ -43,7 +43,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../_static/documentation_options.js?v=06e6e9fa"></script>
+    <script src="../_static/documentation_options.js?v=c792d4c7"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -181,7 +181,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g099286e44 documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+gb0a76dfab documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -223,6 +223,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../api/gen_modules/stable_pretraining.backbone.from_torchvision/">from_torchvision</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../api/gen_modules/stable_pretraining.backbone.set_embedding_dim/">set_embedding_dim</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../api/gen_modules/stable_pretraining.backbone.TeacherStudentWrapper/">TeacherStudentWrapper</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../api/gen_modules/stable_pretraining.backbone.DirectPredictor/">DirectPredictor</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../api/gen_modules/stable_pretraining.backbone.EvalOnly/">EvalOnly</a></li>
 </ul>
 </details></li>
@@ -269,6 +270,7 @@
 <li class="toctree-l1 has-children"><a class="reference internal" href="../api/methods/">stable_pretraining.methods</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
 <li class="toctree-l2"><a class="reference internal" href="../api/gen_modules/stable_pretraining.methods.SimCLR/">SimCLR</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../api/gen_modules/stable_pretraining.methods.BYOL/">BYOL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../api/gen_modules/stable_pretraining.methods.DirectPred/">DirectPred</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../api/gen_modules/stable_pretraining.methods.NNCLR/">NNCLR</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../api/gen_modules/stable_pretraining.methods.MoCov2/">MoCov2</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../api/gen_modules/stable_pretraining.methods.MoCov3/">MoCov3</a></li>
@@ -551,6 +553,16 @@ drop-in alternative to <code class="docutils literal notranslate"><span class="p
 mix <code class="docutils literal notranslate"><span class="pre">(1</span> <span class="pre">-</span> <span class="pre">lamb)</span> <span class="pre">*</span> <span class="pre">invariance</span> <span class="pre">+</span> <span class="pre">lamb</span> <span class="pre">*</span> <span class="pre">visreg</span></code>. Registered in
 <code class="docutils literal notranslate"><span class="pre">stable_pretraining.methods</span></code> and <code class="docutils literal notranslate"><span class="pre">METHODS.md</span></code>, with an Imagenette
 ViT-S/16 benchmark under <code class="docutils literal notranslate"><span class="pre">benchmarks/imagenet10/visreg-vit-small.py</span></code>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">DirectPred</span></code>: BYOL whose linear predictor is not trained but set in
+closed form from a running correlation estimate of the online projections
+(shared eigenvectors, square-root eigenvalues plus a small boost), per Tian,
+Chen and Ganguli, “Understanding self-supervised learning dynamics without
+contrastive pairs” (ICML 2021). Adds <code class="docutils literal notranslate"><span class="pre">stable_pretraining.backbone.DirectPredictor</span></code>
+(statistics and weight kept as buffers, so they are checkpointed), the
+<code class="docutils literal notranslate"><span class="pre">directpred</span></code> forward function, and the <code class="docutils literal notranslate"><span class="pre">DirectPred</span></code> method class (also
+<code class="docutils literal notranslate"><span class="pre">stable_pretraining.DirectPred</span></code>; it trains directly with <code class="docutils literal notranslate"><span class="pre">Manager</span></code>), with a
+CIFAR-10 ResNet-18 benchmark under <code class="docutils literal notranslate"><span class="pre">benchmarks/cifar10/directpred-resnet18.py</span></code>.
+Registered in <code class="docutils literal notranslate"><span class="pre">stable_pretraining.methods</span></code> and <code class="docutils literal notranslate"><span class="pre">METHODS.md</span></code>.</p></li>
 </ul>
 <p><strong>Performance</strong></p>
 <ul class="simple">

@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Bibliography &#8212; stable-pretraining 0.1.dev1+g099286e44 documentation</title>
+    <title>Bibliography &#8212; stable-pretraining 0.1.dev1+gb0a76dfab documentation</title>
   
   
   
@@ -43,7 +43,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../_static/documentation_options.js?v=06e6e9fa"></script>
+    <script src="../_static/documentation_options.js?v=c792d4c7"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -177,7 +177,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g099286e44 documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+gb0a76dfab documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -219,6 +219,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../api/gen_modules/stable_pretraining.backbone.from_torchvision/">from_torchvision</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../api/gen_modules/stable_pretraining.backbone.set_embedding_dim/">set_embedding_dim</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../api/gen_modules/stable_pretraining.backbone.TeacherStudentWrapper/">TeacherStudentWrapper</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../api/gen_modules/stable_pretraining.backbone.DirectPredictor/">DirectPredictor</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../api/gen_modules/stable_pretraining.backbone.EvalOnly/">EvalOnly</a></li>
 </ul>
 </details></li>
@@ -265,6 +266,7 @@
 <li class="toctree-l1 has-children"><a class="reference internal" href="../api/methods/">stable_pretraining.methods</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
 <li class="toctree-l2"><a class="reference internal" href="../api/gen_modules/stable_pretraining.methods.SimCLR/">SimCLR</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../api/gen_modules/stable_pretraining.methods.BYOL/">BYOL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../api/gen_modules/stable_pretraining.methods.DirectPred/">DirectPred</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../api/gen_modules/stable_pretraining.methods.NNCLR/">NNCLR</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../api/gen_modules/stable_pretraining.methods.MoCov2/">MoCov2</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../api/gen_modules/stable_pretraining.methods.MoCov3/">MoCov3</a></li>
@@ -497,7 +499,7 @@
 <h1>Bibliography<a class="headerlink" href="#bibliography" title="Link to this heading">#</a></h1>
 <div class="docutils container" id="id1">
 <div role="list" class="citation-list">
-<div class="citation" id="id7" role="doc-biblioentry">
+<div class="citation" id="id8" role="doc-biblioentry">
 <span class="label"><span class="fn-bracket">[</span>BPL21<span class="fn-bracket">]</span></span>
 <p>Adrien Bardes, Jean Ponce, and Yann LeCun. Vicreg: variance-invariance-covariance regularization for self-supervised learning. <em>arXiv preprint arXiv:2105.04906</em>, 2021.</p>
 </div>
@@ -505,11 +507,11 @@
 <span class="label"><span class="fn-bracket">[</span>CKNH20<span class="fn-bracket">]</span></span>
 <p>Ting Chen, Simon Kornblith, Mohammad Norouzi, and Geoffrey Hinton. A simple framework for contrastive learning of visual representations. In <em>International conference on machine learning</em>, 1597–1607. PMLR, 2020.</p>
 </div>
-<div class="citation" id="id5" role="doc-biblioentry">
+<div class="citation" id="id6" role="doc-biblioentry">
 <span class="label"><span class="fn-bracket">[</span>CH21<span class="fn-bracket">]</span></span>
 <p>Xinlei Chen and Kaiming He. Exploring simple siamese representation learning. In <em>Proceedings of the IEEE/CVF conference on computer vision and pattern recognition</em>, 15750–15758. 2021.</p>
 </div>
-<div class="citation" id="id12" role="doc-biblioentry">
+<div class="citation" id="id13" role="doc-biblioentry">
 <span class="label"><span class="fn-bracket">[</span>DAT+21<span class="fn-bracket">]</span></span>
 <p>Debidatta Dwibedi, Yusuf Aytar, Jonathan Tompson, Pierre Sermanet, and Andrew Zisserman. With a little help from my friends: nearest-neighbor contrastive learning of visual representations. In <em>Proceedings of the IEEE/CVF international conference on computer vision</em>, 9588–9597. 2021.</p>
 </div>
@@ -517,15 +519,19 @@
 <span class="label"><span class="fn-bracket">[</span>GSAltche+20<span class="fn-bracket">]</span></span>
 <p>Jean-Bastien Grill, Florian Strub, Florent Altché, Corentin Tallec, Pierre Richemond, Elena Buchatskaya, Carl Doersch, Bernardo Avila Pires, Zhaohan Guo, Mohammad Gheshlaghi Azar, and others. Bootstrap your own latent-a new approach to self-supervised learning. <em>Advances in neural information processing systems</em>, 33:21271–21284, 2020.</p>
 </div>
-<div class="citation" id="id6" role="doc-biblioentry">
+<div class="citation" id="id7" role="doc-biblioentry">
 <span class="label"><span class="fn-bracket">[</span>HFW+20<span class="fn-bracket">]</span></span>
 <p>Kaiming He, Haoqi Fan, Yuxin Wu, Saining Xie, and Ross Girshick. Momentum contrast for unsupervised visual representation learning. In <em>Proceedings of the IEEE/CVF conference on computer vision and pattern recognition</em>, 9729–9738. 2020.</p>
 </div>
-<div class="citation" id="id8" role="doc-biblioentry">
+<div class="citation" id="id4" role="doc-biblioentry">
+<span class="label"><span class="fn-bracket">[</span>TCG21<span class="fn-bracket">]</span></span>
+<p>Yuandong Tian, Xinlei Chen, and Surya Ganguli. Understanding self-supervised learning dynamics without contrastive pairs. In <em>International Conference on Machine Learning</em>, 10268–10278. 2021.</p>
+</div>
+<div class="citation" id="id9" role="doc-biblioentry">
 <span class="label"><span class="fn-bracket">[</span>TK22<span class="fn-bracket">]</span></span>
 <p>Asher Trockman and J Zico Kolter. Patches are all you need? <em>arXiv preprint arXiv:2201.09792</em>, 2022.</p>
 </div>
-<div class="citation" id="id4" role="doc-biblioentry">
+<div class="citation" id="id5" role="doc-biblioentry">
 <span class="label"><span class="fn-bracket">[</span>ZJM+21<span class="fn-bracket">]</span></span>
 <p>Jure Zbontar, Li Jing, Ishan Misra, Yann LeCun, and Stéphane Deny. Barlow twins: self-supervised learning via redundancy reduction. In <em>International conference on machine learning</em>, 12310–12320. PMLR, 2021.</p>
 </div>

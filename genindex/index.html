@@ -7,7 +7,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Index &#8212; stable-pretraining 0.1.dev1+g099286e44 documentation</title>
+    <title>Index &#8212; stable-pretraining 0.1.dev1+gb0a76dfab documentation</title>
   
   
   
@@ -42,7 +42,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../_static/documentation_options.js?v=06e6e9fa"></script>
+    <script src="../_static/documentation_options.js?v=c792d4c7"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -176,7 +176,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g099286e44 documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+gb0a76dfab documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -218,6 +218,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../api/gen_modules/stable_pretraining.backbone.from_torchvision/">from_torchvision</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../api/gen_modules/stable_pretraining.backbone.set_embedding_dim/">set_embedding_dim</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../api/gen_modules/stable_pretraining.backbone.TeacherStudentWrapper/">TeacherStudentWrapper</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../api/gen_modules/stable_pretraining.backbone.DirectPredictor/">DirectPredictor</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../api/gen_modules/stable_pretraining.backbone.EvalOnly/">EvalOnly</a></li>
 </ul>
 </details></li>
@@ -264,6 +265,7 @@
 <li class="toctree-l1 has-children"><a class="reference internal" href="../api/methods/">stable_pretraining.methods</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
 <li class="toctree-l2"><a class="reference internal" href="../api/gen_modules/stable_pretraining.methods.SimCLR/">SimCLR</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../api/gen_modules/stable_pretraining.methods.BYOL/">BYOL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../api/gen_modules/stable_pretraining.methods.DirectPred/">DirectPred</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../api/gen_modules/stable_pretraining.methods.NNCLR/">NNCLR</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../api/gen_modules/stable_pretraining.methods.MoCov2/">MoCov2</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../api/gen_modules/stable_pretraining.methods.MoCov3/">MoCov3</a></li>
@@ -513,18 +515,20 @@
   <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="../api/gen_modules/stable_pretraining.data.Categorical/#stable_pretraining.data.Categorical">Categorical (class in stable_pretraining.data)</a>
 </li>
+      <li><a href="../api/gen_modules/stable_pretraining.backbone.DirectPredictor/#stable_pretraining.backbone.DirectPredictor.closed_form_weight">closed_form_weight() (stable_pretraining.backbone.DirectPredictor method)</a>
+</li>
       <li><a href="../api/gen_modules/stable_pretraining.methods.CMAE/#stable_pretraining.methods.CMAE">CMAE (class in stable_pretraining.methods)</a>
 </li>
       <li><a href="../api/gen_modules/stable_pretraining.data.Collator/#stable_pretraining.data.Collator">Collator (class in stable_pretraining.data)</a>
 </li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="../api/gen_modules/stable_pretraining.callbacks.OnlineProbe/#stable_pretraining.callbacks.OnlineProbe.configure_model">configure_model() (stable_pretraining.callbacks.OnlineProbe method)</a>
 
       <ul>
         <li><a href="../api/gen_modules/stable_pretraining.module.Module/#stable_pretraining.module.Module.configure_model">(stable_pretraining.module.Module method)</a>
 </li>
       </ul></li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="../api/gen_modules/stable_pretraining.module.Module/#stable_pretraining.module.Module.configure_optimizers">configure_optimizers() (stable_pretraining.module.Module method)</a>
 </li>
       <li><a href="../api/gen_modules/stable_pretraining.backbone.ConvMixer/#stable_pretraining.backbone.ConvMixer">ConvMixer (class in stable_pretraining.backbone)</a>
@@ -543,13 +547,19 @@
 </li>
       <li><a href="../api/gen_modules/stable_pretraining.data.Dataset/#stable_pretraining.data.Dataset">Dataset (class in stable_pretraining.data)</a>
 </li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="../api/gen_modules/stable_pretraining.methods.DINO/#stable_pretraining.methods.DINO">DINO (class in stable_pretraining.methods)</a>
 </li>
       <li><a href="../api/gen_modules/stable_pretraining.methods.DINOv2/#stable_pretraining.methods.DINOv2">DINOv2 (class in stable_pretraining.methods)</a>
 </li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="../api/gen_modules/stable_pretraining.methods.DINOv3/#stable_pretraining.methods.DINOv3">DINOv3 (class in stable_pretraining.methods)</a>
+</li>
+      <li><a href="../api/gen_modules/stable_pretraining.methods.DirectPred/#stable_pretraining.methods.DirectPred">DirectPred (class in stable_pretraining.methods)</a>
+</li>
+      <li><a href="../api/forward/#stable_pretraining.forward.directpred">directpred() (in module stable_pretraining.forward)</a>
+</li>
+      <li><a href="../api/gen_modules/stable_pretraining.backbone.DirectPredictor/#stable_pretraining.backbone.DirectPredictor">DirectPredictor (class in stable_pretraining.backbone)</a>
 </li>
       <li><a href="../api/gen_modules/stable_pretraining.data.download/#stable_pretraining.data.download">download() (in module stable_pretraining.data)</a>
 </li>
@@ -582,6 +592,8 @@
       <li><a href="../api/gen_modules/stable_pretraining.backbone.ConvMixer/#stable_pretraining.backbone.ConvMixer.forward">forward() (stable_pretraining.backbone.ConvMixer method)</a>
 
       <ul>
+        <li><a href="../api/gen_modules/stable_pretraining.backbone.DirectPredictor/#stable_pretraining.backbone.DirectPredictor.forward">(stable_pretraining.backbone.DirectPredictor method)</a>
+</li>
         <li><a href="../api/gen_modules/stable_pretraining.backbone.EvalOnly/#stable_pretraining.backbone.EvalOnly.forward">(stable_pretraining.backbone.EvalOnly method)</a>
 </li>
         <li><a href="../api/gen_modules/stable_pretraining.backbone.Jet/#stable_pretraining.backbone.Jet.forward">(stable_pretraining.backbone.Jet method)</a>
@@ -613,6 +625,8 @@
         <li><a href="../api/gen_modules/stable_pretraining.methods.DINOv2/#stable_pretraining.methods.DINOv2.forward">(stable_pretraining.methods.DINOv2 method)</a>
 </li>
         <li><a href="../api/gen_modules/stable_pretraining.methods.DINOv3/#stable_pretraining.methods.DINOv3.forward">(stable_pretraining.methods.DINOv3 method)</a>
+</li>
+        <li><a href="../api/gen_modules/stable_pretraining.methods.DirectPred/#stable_pretraining.methods.DirectPred.forward">(stable_pretraining.methods.DirectPred method)</a>
 </li>
         <li><a href="../api/gen_modules/stable_pretraining.methods.iBOT/#stable_pretraining.methods.iBOT.forward">(stable_pretraining.methods.iBOT method)</a>
 </li>
@@ -1209,6 +1223,8 @@
 <table style="width: 100%" class="indextable genindextable"><tr>
   <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="../api/gen_modules/stable_pretraining.backbone.Jet/#stable_pretraining.backbone.Jet.unpatchify">unpatchify() (stable_pretraining.backbone.Jet method)</a>
+</li>
+      <li><a href="../api/gen_modules/stable_pretraining.backbone.DirectPredictor/#stable_pretraining.backbone.DirectPredictor.update">update() (stable_pretraining.backbone.DirectPredictor method)</a>
 </li>
   </ul></td>
   <td style="width: 33%; vertical-align: top;"><ul>
