@@ -7,7 +7,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>stable_pretraining.methods.visreg &#8212; stable-pretraining 0.1.dev1+g15c7503d8 documentation</title>
+    <title>stable_pretraining.methods.visreg &#8212; stable-pretraining 0.1.dev1+g099286e44 documentation</title>
   
   
   
@@ -42,7 +42,7 @@
   <link rel="preload" as="script" href="../../../../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../../../../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../../../../_static/documentation_options.js?v=4530406b"></script>
+    <script src="../../../../_static/documentation_options.js?v=06e6e9fa"></script>
     <script src="../../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -176,7 +176,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g15c7503d8 documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+g099286e44 documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -505,7 +505,8 @@
 <span class="sd">      theoretical standard-normal quantiles (a sliced Wasserstein-2 distance</span>
 <span class="sd">      to the standard normal).</span>
 
-<span class="sd">    :param num_projections: Number of random 1-D projections ``K`` (default: 256).</span>
+<span class="sd">    :param num_projections: Number of random 1-D projections ``K``. When</span>
+<span class="sd">        ``None``, uses ``4 * D`` where ``D`` is the embedding dim (default: None).</span>
 <span class="sd">    :param lambda_scale: Weight on the scale (unit-variance) term (default: 1.0).</span>
 <span class="sd">    :param lambda_shape: Weight on the shape (sliced-quantile) term (default: 1.0).</span>
 <span class="sd">    :param lambda_center: Weight on the center (zero-mean) term (default: 1.0).</span>
@@ -519,7 +520,7 @@
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span>
         <span class="bp">self</span><span class="p">,</span>
-        <span class="n">num_projections</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">256</span><span class="p">,</span>
+        <span class="n">num_projections</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
         <span class="n">lambda_scale</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">1.0</span><span class="p">,</span>
         <span class="n">lambda_shape</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">1.0</span><span class="p">,</span>
         <span class="n">lambda_center</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">1.0</span><span class="p">,</span>
@@ -555,7 +556,8 @@
         <span class="n">scale_loss</span> <span class="o">=</span> <span class="p">(</span><span class="n">std</span> <span class="o">-</span> <span class="mf">1.0</span><span class="p">)</span><span class="o">.</span><span class="n">pow</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span>
 
         <span class="n">z_norm</span> <span class="o">=</span> <span class="n">z_centered</span> <span class="o">/</span> <span class="n">std</span><span class="o">.</span><span class="n">detach</span><span class="p">()</span><span class="o">.</span><span class="n">unsqueeze</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
-        <span class="n">W</span> <span class="o">=</span> <span class="n">F</span><span class="o">.</span><span class="n">normalize</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">randn</span><span class="p">(</span><span class="n">D</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">K</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="n">z</span><span class="o">.</span><span class="n">device</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">z</span><span class="o">.</span><span class="n">dtype</span><span class="p">),</span> <span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+        <span class="n">K</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">K</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">K</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="mi">4</span> <span class="o">*</span> <span class="n">D</span>
+        <span class="n">W</span> <span class="o">=</span> <span class="n">F</span><span class="o">.</span><span class="n">normalize</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">randn</span><span class="p">(</span><span class="n">D</span><span class="p">,</span> <span class="n">K</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="n">z</span><span class="o">.</span><span class="n">device</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">z</span><span class="o">.</span><span class="n">dtype</span><span class="p">),</span> <span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
         <span class="n">p_sorted</span> <span class="o">=</span> <span class="p">(</span><span class="n">z_norm</span> <span class="o">@</span> <span class="n">W</span><span class="p">)</span><span class="o">.</span><span class="n">sort</span><span class="p">(</span><span class="n">dim</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">values</span>
         <span class="n">target</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_target</span><span class="p">(</span><span class="n">B</span><span class="p">,</span> <span class="n">z</span><span class="o">.</span><span class="n">device</span><span class="p">,</span> <span class="n">z</span><span class="o">.</span><span class="n">dtype</span><span class="p">)</span><span class="o">.</span><span class="n">view</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">B</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>
         <span class="n">shape_loss</span> <span class="o">=</span> <span class="p">(</span><span class="n">p_sorted</span> <span class="o">-</span> <span class="n">target</span><span class="p">)</span><span class="o">.</span><span class="n">pow</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span>
@@ -602,12 +604,13 @@
 <span class="sd">    :param encoder_name: timm model name (e.g., ``"vit_base_patch16_224"``)</span>
 <span class="sd">    :param projector: Optional projection head. When ``None``, a 3-layer</span>
 <span class="sd">        BN+ReLU MLP (``embed_dim → 2048 → 2048 → 512``) is created.</span>
-<span class="sd">    :param num_projections: Random projection directions for the shape term (default: 256)</span>
+<span class="sd">    :param num_projections: Random projection directions for the shape term.</span>
+<span class="sd">        When ``None``, uses ``4 * proj_dim`` (default: None)</span>
 <span class="sd">    :param lambda_scale: Weight on the VISReg scale (unit-variance) term (default: 1.0)</span>
 <span class="sd">    :param lambda_shape: Weight on the VISReg shape (sliced-quantile) term (default: 1.0)</span>
 <span class="sd">    :param lambda_center: Weight on the VISReg center (zero-mean) term (default: 1.0)</span>
 <span class="sd">    :param lamb: Convex mixing weight λ ∈ [0, 1] between the invariance and</span>
-<span class="sd">        VISReg terms: ``(1 - λ) * inv + λ * visreg`` (default: 0.02)</span>
+<span class="sd">        VISReg terms: ``(1 - λ) * inv + λ * visreg`` (default: 0.9)</span>
 <span class="sd">    :param pretrained: Load pretrained timm weights</span>
 <span class="sd">    :param drop_path_rate: Stochastic depth rate for the backbone (default: 0.1)</span>
 
@@ -652,11 +655,11 @@
         <span class="bp">self</span><span class="p">,</span>
         <span class="n">encoder_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"vit_base_patch16_224"</span><span class="p">,</span>
         <span class="n">projector</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">nn</span><span class="o">.</span><span class="n">Module</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-        <span class="n">num_projections</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">256</span><span class="p">,</span>
+        <span class="n">num_projections</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
         <span class="n">lambda_scale</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">1.0</span><span class="p">,</span>
         <span class="n">lambda_shape</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">1.0</span><span class="p">,</span>
         <span class="n">lambda_center</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">1.0</span><span class="p">,</span>
-        <span class="n">lamb</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.02</span><span class="p">,</span>
+        <span class="n">lamb</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.9</span><span class="p">,</span>
         <span class="n">pretrained</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
         <span class="n">drop_path_rate</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.1</span><span class="p">,</span>
     <span class="p">):</span>
