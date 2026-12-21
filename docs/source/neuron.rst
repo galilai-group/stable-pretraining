@@ -100,4 +100,8 @@ Found on Trn2 with ``torch-neuronx`` 2.14.3 and handled or flagged here:
 - **Compiler errors on some convolution shapes**, e.g. ConvMixer's backward
   (``NCC_IBIR549``) and a 3×3 depthwise convolution on a 16×16 map with 16
   channels (``NCC_IBCG901``). Other shapes of the same layers compile.
+- **``torch.compile`` cannot lower antialiased bicubic interpolation**
+  (``F.interpolate(..., mode="bicubic", antialias=True)``), which timm uses to
+  resize ViT position embeddings for multi-crop views, so compiled LeJEPA and
+  SwAV with ViT backbones fail; eager mode runs them.
 
