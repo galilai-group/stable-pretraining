@@ -6,6 +6,8 @@ from pathlib import Path
 import pytest
 import torch
 
+from stable_pretraining.utils.tpu import is_tpu_available
+
 
 def pytest_configure(config):
     """Configure pytest with custom markers."""
@@ -25,6 +27,9 @@ def pytest_configure(config):
     config.addinivalue_line(
         "markers",
         "ddp: Multi-GPU DDP tests (requires srun with >=2 GPUs)",
+    )
+    config.addinivalue_line(
+        "markers", "tpu: Tests that require a Google TPU (torch_tpu)"
     )
 
 
@@ -50,12 +55,16 @@ def pytest_collection_modifyitems(config, items):
     """Auto-skip tests based on markers."""
     skip_gpu = pytest.mark.skip(reason="GPU not usable (unavailable or busy)")
     skip_ddp = pytest.mark.skip(reason="DDP requires >=2 GPUs (use srun --gpus=N)")
+    skip_tpu = pytest.mark.skip(reason="TPU not available (needs torch_tpu)")
     cuda_ok = _cuda_usable()
+    tpu_ok = is_tpu_available()
     for item in items:
         if "ddp" in item.keywords and torch.cuda.device_count() < 2:
             item.add_marker(skip_ddp)
         elif "gpu" in item.keywords and not cuda_ok:
             item.add_marker(skip_gpu)
+        elif "tpu" in item.keywords and not tpu_ok:
+            item.add_marker(skip_tpu)
 
 
 @pytest.fixture
