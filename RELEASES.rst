@@ -21,7 +21,9 @@ Unreleased
 **Performance**
 
 - ``LeJEPA(fused_sigreg=True)`` optionally computes SIGReg moments with Triton
-  to reduce peak memory on a single CUDA GPU. The default remains PyTorch.
+  to reduce peak memory on CUDA, including DDP. The default remains PyTorch.
+- LeJEPA now computes SIGReg over the global batch under DDP, including when
+  the model is constructed before the process group is initialized.
 
 **Discoverability improvements**
 
