@@ -26,6 +26,7 @@
     guides/agents
     cache_dir
     cli
+    tpu
 
 .. note::
 
