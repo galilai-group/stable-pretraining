@@ -70,3 +70,28 @@ Notes
   batch shapes fixed (``drop_last=True``) and expect slow first steps.
 - **Testing:** hardware tests carry the ``neuron`` marker and are skipped unless
   a device is available: ``pytest stable_pretraining/tests -m neuron``.
+
+Known ``torch-neuronx`` issues
+------------------------------
+
+Found on Trn2 with ``torch-neuronx`` 2.14.3 and handled or flagged here:
+
+- **BatchNorm running statistics are not updated in eager mode.** Training is
+  unaffected (it uses batch statistics), but evaluation, kNN/probe metrics and
+  checkpoints would keep the initial values. The Neuron strategies detect this
+  on the device and update the statistics of every BatchNorm layer
+  (``SyncBatchNorm`` across ranks) after each training forward; nothing is added
+  once the device does it itself. Under ``torch.compile`` the device updates
+  them, except for ``momentum=None`` (cumulative average), which stays wrong.
+  ``InstanceNorm`` with ``track_running_stats=True`` is not covered.
+- **A seed set before the device is initialized is lost.** The strategies set
+  the on-device seed again once the model is on the device, so
+  ``seed_everything`` runs repeat. In plain PyTorch, touch the device before
+  calling ``torch.manual_seed``.
+- **Explicit device generators are rejected**
+  (``torch.Generator(device="neuron")``); draw on CPU and move the tensor, as
+  ``LeJEPA`` and ``StreamingTopKEigen`` do.
+- **Compiler errors on some convolution shapes**, e.g. ConvMixer's backward
+  (``NCC_IBIR549``) and a 3×3 depthwise convolution on a 16×16 map with 16
+  channels (``NCC_IBCG901``). Other shapes of the same layers compile.
+

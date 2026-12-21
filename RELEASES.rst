@@ -18,6 +18,10 @@ Unreleased
   ``stable_pretraining.utils.neuron.NeuronAccelerator`` with a single-device or
   DDP strategy and ``bf16-mixed`` autocast. New ``neuron`` pytest marker and
   ``docs/source/neuron.rst``.
+- On Neuron the strategies keep BatchNorm running statistics up to date
+  (``torch-neuronx`` skips the update in eager mode) and re-apply the seed once
+  the device is initialized. ``StreamingTopKEigen`` draws its fallback vectors on
+  CPU there. Known issues are listed in ``docs/source/neuron.rst``.
 - ``LeJEPA`` draws its SIGReg projections on CPU on Neuron, which rejects an
   explicit device generator. Other devices are unchanged.
 

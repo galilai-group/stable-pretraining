@@ -27,12 +27,25 @@ hence the three explicit objects. PyTorch/XLA is not used.
 
 One process per Neuron device over DDP (:class:`NeuronDDPStrategy`), started by
 Lightning's own launcher, ``torchrun`` or SLURM.
+
+**Runtime workarounds**
+
+Both strategies apply two workarounds once the model is on the device:
+
+* In eager mode ``torch-neuronx`` does not write BatchNorm running statistics
+  back, so evaluation and checkpoints would keep their initial values. When a
+  one-off check on the device finds them stuck, the running statistics of every
+  BatchNorm layer (``SyncBatchNorm`` across ranks) are updated from the batch
+  after each training forward. Nothing is added when the check passes.
+* A seed set before the device was initialized (e.g. ``seed_everything``) does
+  not reach the on-device random generator, so it is set again.
 """
 
 import os
 from typing import Any, Union
 
 import torch
+import torch.distributed as dist
 from lightning.pytorch.accelerators import Accelerator
 from lightning.pytorch.plugins.precision import MixedPrecision
 from lightning.pytorch.strategies import DDPStrategy, SingleDeviceStrategy
@@ -42,6 +55,7 @@ from omegaconf import ListConfig
 __all__ = [
     "NeuronAccelerator",
     "NeuronDDPStrategy",
+    "NeuronSingleDeviceStrategy",
     "is_neuron_available",
     "make_neuron_strategy",
     "make_neuron_precision",
@@ -126,7 +140,95 @@ class NeuronAccelerator(Accelerator):
         return NEURON_DEVICE_TYPE
 
 
-class NeuronDDPStrategy(DDPStrategy):
+def _batchnorm_stats_update_on(device: torch.device) -> bool:
+    """Whether a training-mode BatchNorm on ``device`` updates its running mean."""
+    bn = torch.nn.BatchNorm1d(1).to(device).train()
+    with torch.no_grad():
+        bn(
+            torch.full((4, 1), 2.0, device=device)
+            + torch.arange(4.0, device=device)[:, None]
+        )
+    return bool(bn.running_mean.cpu().abs().sum() > 0)
+
+
+@torch.no_grad()
+def _update_batchnorm_stats(module, inputs, output) -> None:
+    """Forward hook that does the running-statistics update BatchNorm skipped."""
+    if not (module.training and module.track_running_stats):
+        return
+    if torch.compiler.is_compiling():  # compiled BatchNorm updates them itself
+        return
+    x = inputs[0].detach().float().transpose(0, 1).flatten(1)  # (C, N * spatial)
+    count = torch.tensor(float(x.size(1)), device=x.device)
+    total, total_sq = x.sum(1), x.square().sum(1)
+    if (
+        isinstance(module, torch.nn.SyncBatchNorm)
+        and dist.is_available()
+        and dist.is_initialized()
+    ):
+        group = module.process_group or dist.group.WORLD
+        packed = torch.cat([total, total_sq, count[None]])
+        dist.all_reduce(packed, group=group)
+        total, total_sq, count = packed[: x.size(0)], packed[x.size(0) : -1], packed[-1]
+    mean = total / count
+    var = (total_sq - count * mean.square()) / (count - 1).clamp_min(1)
+    if module.momentum is None:  # cumulative moving average
+        factor = 1.0 / float(module.num_batches_tracked.item())
+    else:
+        factor = module.momentum
+    # The device's BatchNorm keeps the buffers in the autograd graph although
+    # training-mode backward never reads them. Updating through ``.data`` leaves
+    # their version counter alone, so backward does not reject the change.
+    module.running_mean.data.lerp_(mean.to(module.running_mean.dtype), factor)
+    module.running_var.data.lerp_(var.to(module.running_var.dtype), factor)
+
+
+def apply_neuron_workarounds(model: torch.nn.Module, device: torch.device) -> list:
+    """Work around ``torch-neuronx`` runtime gaps for ``model`` on ``device``.
+
+    Sets the on-device seed again and, when the device fails to update
+    BatchNorm running statistics, hooks every BatchNorm layer to update them.
+
+    Args:
+        model: Module already moved to ``device``.
+        device: The Neuron device.
+
+    Returns:
+        list: The hook handles added (empty when none were needed).
+    """
+    neuron = getattr(torch, NEURON_DEVICE_TYPE, None)
+    if neuron is not None and neuron.is_initialized():
+        neuron.manual_seed_all(neuron.initial_seed())
+    layers = [
+        m
+        for m in model.modules()
+        if isinstance(m, torch.nn.modules.batchnorm._BatchNorm)
+        and m.track_running_stats
+    ]
+    if not layers or _batchnorm_stats_update_on(device):
+        return []
+    logging.info(
+        f"  Neuron: updating BatchNorm running statistics for {len(layers)} layer(s)"
+    )
+    return [m.register_forward_hook(_update_batchnorm_stats) for m in layers]
+
+
+class _NeuronWorkarounds:
+    """Strategy mixin that calls :func:`apply_neuron_workarounds` after setup."""
+
+    def setup(self, trainer) -> None:
+        super().setup(trainer)
+        if self.root_device.type == NEURON_DEVICE_TYPE:
+            self._neuron_hooks = apply_neuron_workarounds(
+                self.lightning_module, self.root_device
+            )
+
+
+class NeuronSingleDeviceStrategy(_NeuronWorkarounds, SingleDeviceStrategy):
+    """Single Neuron device."""
+
+
+class NeuronDDPStrategy(_NeuronWorkarounds, DDPStrategy):
     """DDP across Neuron devices, one process per device."""
 
     def determine_ddp_device_ids(self) -> None:
@@ -143,7 +245,7 @@ class NeuronDDPStrategy(DDPStrategy):
 
 def make_neuron_strategy(
     devices: int = 1, **kwargs
-) -> Union[SingleDeviceStrategy, NeuronDDPStrategy]:
+) -> Union[NeuronSingleDeviceStrategy, NeuronDDPStrategy]:
     """Build the strategy bound to the Neuron device(s).
 
     Args:
@@ -155,7 +257,7 @@ def make_neuron_strategy(
     """
     if devices > 1:
         return NeuronDDPStrategy(**kwargs)
-    return SingleDeviceStrategy(device=f"{NEURON_DEVICE_TYPE}:0")
+    return NeuronSingleDeviceStrategy(device=f"{NEURON_DEVICE_TYPE}:0")
 
 
 def make_neuron_precision(precision: str = "bf16-mixed") -> MixedPrecision:

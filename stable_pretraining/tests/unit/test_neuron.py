@@ -244,3 +244,88 @@ class TestManager:
         assert isinstance(trainer.precision_plugin, MixedPrecision)
         assert trainer.precision_plugin.device == "xla"
         assert trainer.precision_plugin.precision == "bf16-mixed"
+
+
+class TestWorkarounds:
+    """The BatchNorm running-statistics hook and when it is installed."""
+
+    @staticmethod
+    def _hooked_step(bn, x):
+        """Run ``bn`` with its native update undone, then apply the hook alone."""
+        stats = (bn.running_mean.clone(), bn.running_var.clone())
+        out = bn(x)
+        bn.running_mean.copy_(stats[0])
+        bn.running_var.copy_(stats[1])
+        neuron._update_batchnorm_stats(bn, (x,), out)
+
+    @pytest.mark.parametrize(
+        "make, shape",
+        [
+            (lambda: torch.nn.BatchNorm1d(8), (16, 8)),
+            (lambda: torch.nn.BatchNorm1d(8, momentum=None), (16, 8)),
+            (lambda: torch.nn.BatchNorm2d(8, affine=False), (4, 8, 5, 5)),
+            (lambda: torch.nn.BatchNorm3d(8, momentum=0.3), (2, 8, 3, 4, 4)),
+        ],
+    )
+    def test_hook_matches_native_update(self, make, shape):
+        torch.manual_seed(0)
+        ref, hooked = make().train(), make().train()
+        for step in range(3):
+            x = torch.randn(shape) * (step + 1) + step
+            ref(x)
+            self._hooked_step(hooked, x)
+        torch.testing.assert_close(hooked.running_mean, ref.running_mean)
+        torch.testing.assert_close(hooked.running_var, ref.running_var)
+
+    def test_hook_takes_half_precision_input(self):
+        ref, hooked = torch.nn.BatchNorm1d(4).train(), torch.nn.BatchNorm1d(4).train()
+        x = (torch.randn(32, 4) + 2).bfloat16()
+        ref(x.float())
+        neuron._update_batchnorm_stats(hooked, (x,), None)
+        torch.testing.assert_close(hooked.running_mean, ref.running_mean)
+        torch.testing.assert_close(hooked.running_var, ref.running_var)
+
+    def test_hook_keeps_autograd_version(self):
+        bn = torch.nn.BatchNorm1d(4).train()
+        x = torch.randn(8, 4, requires_grad=True)
+        y = (x * bn.running_mean.mul(0).add(1)).sum()  # graph that saved the buffer
+        versions = (bn.running_mean._version, bn.running_var._version)
+        neuron._update_batchnorm_stats(bn, (x,), None)
+        assert (bn.running_mean._version, bn.running_var._version) == versions
+        assert bn.running_mean.abs().sum() > 0
+        y.backward()
+
+    def test_hook_skips_eval_and_untracked(self):
+        x = torch.randn(8, 4) + 3
+        for bn in (
+            torch.nn.BatchNorm1d(4).eval(),
+            torch.nn.BatchNorm1d(4, track_running_stats=False),
+        ):
+            neuron._update_batchnorm_stats(bn, (x,), None)
+            if bn.track_running_stats:
+                assert bn.running_mean.abs().sum() == 0
+
+    def test_device_check_on_cpu(self):
+        assert neuron._batchnorm_stats_update_on(torch.device("cpu"))
+
+    def test_no_hooks_when_device_updates_stats(self):
+        model = torch.nn.Sequential(torch.nn.Linear(4, 4), torch.nn.BatchNorm1d(4))
+        assert neuron.apply_neuron_workarounds(model, torch.device("cpu")) == []
+
+    def test_hooks_every_tracking_batchnorm(self, monkeypatch):
+        monkeypatch.setattr(neuron, "_batchnorm_stats_update_on", lambda device: False)
+        model = torch.nn.Sequential(
+            torch.nn.BatchNorm1d(4),
+            torch.nn.Linear(4, 4),
+            torch.nn.BatchNorm1d(4, track_running_stats=False),
+            torch.nn.SyncBatchNorm(4),
+            torch.nn.LayerNorm(4),
+        )
+        handles = neuron.apply_neuron_workarounds(model, torch.device("cpu"))
+        assert len(handles) == 2
+        for h in handles:
+            h.remove()
+
+    def test_single_device_strategy(self, neuron_available):
+        strategy = neuron.make_neuron_strategy(devices=1)
+        assert isinstance(strategy, neuron.NeuronSingleDeviceStrategy)
