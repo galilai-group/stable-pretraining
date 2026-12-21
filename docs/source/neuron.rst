@@ -61,6 +61,12 @@ script as usual (``python train.py``) or under ``torchrun``. ``auto`` uses every
 visible device; restrict them with ``NEURON_RT_VISIBLE_CORES``. Only DDP is
 supported (``strategy`` unset, ``auto`` or ``ddp*``).
 
+``torch-neuronx`` collectives span 2, 4, 8, 16 or a multiple of 32 processes; other
+counts (for example 12) fail at the first barrier, and spt warns about them. A
+single device runs without a process group, so train it with ``devices=1`` rather
+than ``torchrun --nproc_per_node=1``, where collectives fail with "unsupported
+world size 1".
+
 Notes
 -----
 

@@ -74,6 +74,24 @@ class TestAccelerator:
     def test_parse_devices(self, neuron_available, devices):
         assert neuron.NeuronAccelerator.parse_devices(devices) == 4
 
+    @pytest.mark.parametrize(
+        "devices, warns",
+        [
+            (1, False),
+            (2, False),
+            (8, False),
+            (16, False),
+            (64, False),
+            (12, True),
+            (3, True),
+        ],
+    )
+    def test_unsupported_count_warns(self, monkeypatch, devices, warns):
+        seen = []
+        monkeypatch.setattr(neuron.logging, "warning", seen.append)
+        assert neuron.NeuronAccelerator.parse_devices(devices) == devices
+        assert bool(seen) is warns
+
     @pytest.mark.parametrize("devices", [0, [], [2, 3]])
     def test_parse_invalid_devices(self, devices):
         with pytest.raises(ValueError, match="devices="):

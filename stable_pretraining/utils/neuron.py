@@ -89,6 +89,20 @@ def is_neuron_available() -> bool:
     return accelerator.current_accelerator().type == NEURON_DEVICE_TYPE
 
 
+def _check_device_count(count: int) -> int:
+    """Warn when ``torch-neuronx`` collectives cannot span ``count`` processes.
+
+    They accept 2, 4, 8, 16 or a multiple of 32 ranks; other counts fail at the
+    first barrier with ``Failed to execute the device barrier``.
+    """
+    if count > 1 and count not in (2, 4, 8, 16) and count % 32:
+        logging.warning(
+            f"devices={count}: torch-neuronx collectives support 2, 4, 8, 16 or a "
+            "multiple of 32 processes, so DDP is expected to fail at the first barrier."
+        )
+    return count
+
+
 class NeuronAccelerator(Accelerator):
     """Lightning accelerator for AWS Trainium via ``torch-neuronx``."""
 
@@ -108,7 +122,7 @@ class NeuronAccelerator(Accelerator):
     @staticmethod
     def parse_devices(devices: Any) -> int:
         if devices in (None, "auto", -1, "-1"):
-            return NeuronAccelerator.auto_device_count()
+            return _check_device_count(NeuronAccelerator.auto_device_count())
         if isinstance(devices, (list, tuple, ListConfig)):
             # ranks always map to devices 0..n-1, so a subset cannot be honored
             if list(devices) != list(range(len(devices))):
@@ -120,7 +134,7 @@ class NeuronAccelerator(Accelerator):
         count = int(devices)
         if count < 1:
             raise ValueError(f"`devices={devices!r}` is not a valid device count.")
-        return count
+        return _check_device_count(count)
 
     @staticmethod
     def get_parallel_devices(devices: int) -> list[torch.device]:
