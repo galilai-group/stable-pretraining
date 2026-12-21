@@ -27,16 +27,28 @@ Example::
 """
 
 from dataclasses import dataclass
-from transformers.utils import ModelOutput
+from functools import cache
+from importlib.util import find_spec
 from typing import Optional
 
 import timm
 import torch
 import torch.nn as nn
-from torch.distributed.nn import all_reduce
+from torch.distributed import ReduceOp
+from transformers.utils import ModelOutput
 
 from stable_pretraining import Module
 from stable_pretraining.backbone import MLP
+from stable_pretraining.utils import distributed
+
+
+@cache
+def _supports_triton(device: torch.device) -> bool:
+    return (
+        torch.version.cuda is not None
+        and torch.cuda.get_device_capability(device)[0] >= 8
+        and find_spec("triton") is not None
+    )
 
 
 class EppsPulley(nn.Module):
@@ -46,16 +58,14 @@ class EppsPulley(nn.Module):
 
     :param t_max: Integration upper bound.
     :param n_points: Number of integration points.
+    :param fused: Use the optional Triton implementation on supported CUDA inputs.
     """
 
-    def __init__(self, t_max: float = 3.0, n_points: int = 17):
+    def __init__(self, t_max: float = 3.0, n_points: int = 17, fused: bool = False):
         super().__init__()
         assert n_points % 2 == 1
-
-        self._is_ddp = (
-            torch.distributed.is_available() and torch.distributed.is_initialized()
-        )
-        self.world_size = torch.distributed.get_world_size() if self._is_ddp else 1
+        self.fused = fused
+        self._warned_fallback = False
 
         t = torch.linspace(0, t_max, n_points)
         dt = t_max / (n_points - 1)
@@ -68,22 +78,44 @@ class EppsPulley(nn.Module):
         weights[[0, -1]] = dt
         self.register_buffer("weights", weights * phi)
 
+    def _can_fuse(self, x: torch.Tensor) -> bool:
+        # Bound the unrolled rotation to limit compilation cost and rounding error.
+        return (
+            x.is_cuda
+            and not torch.compiler.is_compiling()
+            and x.dtype in (torch.float16, torch.bfloat16, torch.float32)
+            and 0 < x.numel() < 2**31  # The kernel uses 32-bit input offsets.
+            and self.t.dtype == torch.float32
+            and self.t.numel() <= 33
+            and _supports_triton(x.device)
+        )
+
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """:param x: Samples [N, S] (N samples, S slices).
 
         :return: Per-slice statistic [S].
         """
         N = x.size(0)
-        x_t = x.unsqueeze(-1) * self.t
-        cos_mean = x_t.cos().mean(0)
-        sin_mean = x_t.sin().mean(0)
+        if self.fused and self._can_fuse(x):
+            from ._sigreg_triton import _FusedMoments
 
-        if self._is_ddp:
-            all_reduce(cos_mean, op=torch.distributed.ReduceOp.AVG)
-            all_reduce(sin_mean, op=torch.distributed.ReduceOp.AVG)
+            cos_mean, sin_mean = _FusedMoments.apply(x.contiguous(), self.t)
+        else:
+            if self.fused and not self._warned_fallback:
+                distributed.rank_zero_warn(
+                    "Fused SIGReg is unavailable for this input or environment. "
+                    "Falling back to PyTorch."
+                )
+                self._warned_fallback = True
+            x_t = x.unsqueeze(-1) * self.t
+            cos_mean = x_t.cos().mean(0)
+            sin_mean = x_t.sin().mean(0)
+
+        cos_mean = distributed.all_reduce(cos_mean, op=ReduceOp.AVG)
+        sin_mean = distributed.all_reduce(sin_mean, op=ReduceOp.AVG)
 
         err = (cos_mean - self.phi).square() + sin_mean.square()
-        return (err @ self.weights) * N * self.world_size
+        return (err @ self.weights) * N * distributed.get_world_size()
 
 
 class SlicedEppsPulley(nn.Module):
@@ -96,15 +128,19 @@ class SlicedEppsPulley(nn.Module):
     :param num_slices: Number of random 1-D projections.
     :param t_max: EP integration upper bound.
     :param n_points: EP quadrature nodes.
+    :param fused: Request fused Epps-Pulley statistics.
     """
 
-    def __init__(self, num_slices: int = 1024, t_max: float = 3.0, n_points: int = 17):
+    def __init__(
+        self,
+        num_slices: int = 1024,
+        t_max: float = 3.0,
+        n_points: int = 17,
+        fused: bool = False,
+    ):
         super().__init__()
-        self._is_ddp = (
-            torch.distributed.is_available() and torch.distributed.is_initialized()
-        )
         self.num_slices = num_slices
-        self.ep = EppsPulley(t_max=t_max, n_points=n_points)
+        self.ep = EppsPulley(t_max=t_max, n_points=n_points, fused=fused)
         self.register_buffer("global_step", torch.zeros((), dtype=torch.long))
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
@@ -113,16 +149,10 @@ class SlicedEppsPulley(nn.Module):
         :return: Scalar mean EP statistic.
         """
         with torch.no_grad():
-            step = self.global_step.clone()
+            if distributed.is_dist_avail_and_initialized():
+                torch.distributed.broadcast(self.global_step, src=0)
 
-            if self._is_ddp:
-                # All ranks increment global_step in lockstep, so this
-                # broadcast is redundant under normal synchronous training.
-                # It is kept as a safety net against step drift from
-                # uneven batches (e.g. drop_last=False).
-                torch.distributed.broadcast(step, src=0)
-
-            g = torch.Generator(device=x.device).manual_seed(step.item())
+            g = torch.Generator(device=x.device).manual_seed(self.global_step.item())
             A = torch.randn(x.size(-1), self.num_slices, device=x.device, generator=g)
             A = A / A.norm(p=2, dim=0)
             self.global_step.add_(1)
@@ -168,6 +198,12 @@ class LeJEPA(Module):
     :param n_points: EP quadrature nodes (default: 17)
     :param lamb: SIGReg weight λ (default: 0.02)
     :param pretrained: Load pretrained timm weights
+    :param fused_sigreg: Use Triton for first-order SIGReg on NVIDIA Ampere or
+        newer GPUs, including DDP and mixed precision. Requires FP32 buffers
+        and at most 33 quadrature points. On H200, fusion can be slower at
+        256 samples and typically helps from about 1,024 samples per GPU.
+        Unsupported inputs and torch.compile fall back to PyTorch. Leave
+        disabled for higher-order gradients.
 
     Example::
 
@@ -216,6 +252,7 @@ class LeJEPA(Module):
         lamb: float = 0.02,
         pretrained: bool = False,
         drop_path_rate: float = 0.1,
+        fused_sigreg: bool = False,
     ):
         super().__init__()
 
@@ -245,7 +282,7 @@ class LeJEPA(Module):
         self.projector = projector
 
         self.sigreg = SlicedEppsPulley(
-            num_slices=n_slices, t_max=t_max, n_points=n_points
+            num_slices=n_slices, t_max=t_max, n_points=n_points, fused=fused_sigreg
         )
         self.lamb = lamb
         self.embed_dim = embed_dim
