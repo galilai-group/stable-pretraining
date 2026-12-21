@@ -171,6 +171,7 @@ scripts/
 *.out
 .vscode/launch.json
 *.lock
+!uv.lock
 
 *.sbatch
 *.sh

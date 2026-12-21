@@ -2,6 +2,30 @@
 Unreleased
 ----------
 
+**Packaging**
+
+- uv project support: ``requires-python = ">=3.11"`` (the version CI tests), a
+  committed ``uv.lock``, a ``dev`` dependency group (``uv sync`` gives the full
+  dev environment) and ``.python-version``. CI installs with ``uv sync --locked``; the pins from
+  ``requirements-ci.txt`` moved to ``[tool.uv] constraint-dependencies``, so
+  unit tests now run against the locked versions too. ``pip install -e ".[dev]"``
+  is unchanged.
+
+**TPU support (experimental)**
+
+- ``accelerator: tpu`` in a trainer config now runs on Google TPUs through
+  ``torch_tpu``: ``Manager`` swaps in
+  ``stable_pretraining.utils.tpu.TPUAccelerator`` with a TPU strategy and
+  ``bf16-mixed`` autocast. New ``tpu`` extra, ``tpu`` pytest marker and
+  ``docs/source/tpu.rst``.
+- ``devices: N`` trains over every chip of a multi-chip host with DDP
+  (``stable_pretraining.utils.tpu.TPUDDPStrategy``), one process per chip.
+  Start it with ``torchrun``, or with plain ``python``: ``Manager`` then
+  launches the workers itself the way ``torch_tpu`` documents
+  (``set_tpu_launch_env`` + ``elastic_launch``).
+- ``Manager`` no longer fails on a struct-mode (Hydra) trainer config, which
+  ``spt run`` hands over for ``accelerator: tpu``.
+
 **New method**
 
 - ``PMSN`` (Prior Matching for Siamese Networks): extends ``MSN`` by replacing
@@ -17,6 +41,13 @@ Unreleased
   mix ``(1 - lamb) * invariance + lamb * visreg``. Registered in
   ``stable_pretraining.methods`` and ``METHODS.md``, with an Imagenette
   ViT-S/16 benchmark under ``benchmarks/imagenet10/visreg-vit-small.py``.
+
+**Performance**
+
+- ``LeJEPA(fused_sigreg=True)`` optionally computes SIGReg moments with Triton
+  to reduce peak memory on CUDA, including DDP. The default remains PyTorch.
+- LeJEPA now computes SIGReg over the global batch under DDP, including when
+  the model is constructed before the process group is initialized.
 
 **Discoverability improvements**
 
@@ -153,6 +184,14 @@ Unreleased
   with autocomplete (populated from tags on other runs) adds new ones. All
   changes are persisted via ``PATCH /api/run-meta`` with optimistic updates and
   revert on failure.
+
+**Bug fixes**
+
+- ``stable_pretraining.registry`` scanner: always record the discovered
+  ``run_dir`` instead of ``setdefault`` (which preserved the pre-move path in
+  ``sidecar.json``), rebase ``checkpoint_path`` when it lives under the
+  original ``run_dir``, and re-upsert on incremental scans when a run directory
+  has moved, so relocated caches are no longer marked ``orphaned``.
 
 **Dependencies**
 
