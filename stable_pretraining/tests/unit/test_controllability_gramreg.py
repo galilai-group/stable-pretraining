@@ -234,3 +234,54 @@ def test_controllability_rank_callback_logs_via_online_queue(tmp_path):
     )
     trainer.fit(model, train_dataloaders=train_loader, val_dataloaders=val_loader)
     assert float(trainer.callback_metrics["val/ctrl_rank"].item()) == 2.0
+
+
+def test_target_trace_immune_to_clutter_variance_inflation():
+    """Target controllable trace stays anchored at d_ctrl * min_var_per_ctrl_dim even under 25x clutter."""
+    z_low, act_low, zn_low, _ = _make_mixed_control_and_distractor_transitions(
+        n_samples=256, distractor_scale=1.0, seed=31
+    )
+    z_high, act_high, zn_high, _ = _make_mixed_control_and_distractor_transitions(
+        n_samples=256, distractor_scale=25.0, seed=31
+    )
+    loss_fn = ControllabilityGramRegLoss(
+        horizon=5, min_var_per_ctrl_dim=0.90, gather_distributed=False
+    )
+    _, diag_low = loss_fn(z_low, act_low, zn_low, return_diagnostics=True)
+    _, diag_high = loss_fn(z_high, act_high, zn_high, return_diagnostics=True)
+    assert diag_low["controllable_rank"] == 2
+    assert diag_high["controllable_rank"] == 2
+    assert diag_high["target_trace"] == pytest.approx(diag_low["target_trace"], rel=1e-6)
+    assert diag_high["target_trace"] == pytest.approx(1.80, rel=1e-6)
+
+
+def test_preprojector_anchor_recovers_controllable_modes_through_bottleneck():
+    """Passing pre-projector (h_t, h_next) recovers exact controllable state through a bottleneck under 15x slow clutter."""
+    h_t, act, h_next, q_rot = _make_mixed_control_and_distractor_transitions(
+        n_samples=640, distractor_scale=15.0, seed=77
+    )
+    s_true = (h_t @ q_rot)[:, :2]
+    torch.manual_seed(77)
+    proj = torch.nn.Linear(12, 4)
+    loss_fn = ControllabilityGramRegLoss(
+        horizon=5, nullspace_weight=0.90, gather_distributed=False
+    )
+    opt = torch.optim.AdamW(proj.parameters(), lr=3.5e-2)
+    for _ in range(420):
+        opt.zero_grad()
+        z0 = proj(h_t)
+        z1 = proj(h_next)
+        loss = loss_fn(z0, act, z1, h_t=h_t, h_next=h_next)
+        loss.backward()
+        opt.step()
+
+    with torch.no_grad():
+        z_raw = proj(h_t)
+        z_ctrl = z_raw[:, :2] - z_raw[:, :2].mean(0, keepdim=True)
+        s_c = s_true - s_true.mean(0, keepdim=True)
+        w_p = torch.linalg.lstsq(z_ctrl, s_c).solution
+        s_hat = z_ctrl @ w_p
+        r2 = 1.0 - (s_c - s_hat).square().sum() / s_c.square().sum()
+        null_energy = (z_raw[:, 2:] - z_raw[:, 2:].mean(0, keepdim=True)).square().mean()
+    assert float(r2.item()) > 0.98
+    assert float(null_energy.item()) < 0.02

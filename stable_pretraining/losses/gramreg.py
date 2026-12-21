@@ -381,6 +381,7 @@ class ControllabilityGramRegLoss(nn.Module):
         self.min_shrinkage = float(min_shrinkage)
         self.gather_distributed = bool(gather_distributed)
         self.last_diagnostics: Optional[dict[str, Any]] = None
+        self._prev_preproj_basis: Optional[Tensor] = None
 
     def forward(
         self,
@@ -388,6 +389,8 @@ class ControllabilityGramRegLoss(nn.Module):
         action: Tensor,
         z_next: Tensor,
         *,
+        h_t: Optional[Tensor] = None,
+        h_next: Optional[Tensor] = None,
         return_diagnostics: bool = False,
     ) -> Tensor | tuple[Tensor, dict[str, Any]]:
         """Compute the Controllability-Gramian regularization loss.
@@ -396,6 +399,12 @@ class ControllabilityGramRegLoss(nn.Module):
             z_t: Current latent representations ``[B, D]``.
             action: Applied continuous or embedded actions ``[B, M]``.
             z_next: Next-step latent representations ``[B, D]``.
+            h_t: Optional pre-projector backbone features ``[B, D_pre]`` at step ``t``.
+                When both ``h_t`` and ``h_next`` are provided, ``U_ctrl`` is estimated in
+                ``O(D_pre)``-invariant pre-projector space and aligned onto canonical
+                latent coordinates ``z_t[:, :d_ctrl]``, preventing bottleneck projectors
+                from mixing slow high-variance background clutter into ``U_ctrl``.
+            h_next: Optional pre-projector backbone features ``[B, D_pre]`` at step ``t+1``.
             return_diagnostics: When ``True``, returns ``(loss, diagnostics_dict)``.
 
         Returns:
@@ -405,17 +414,72 @@ class ControllabilityGramRegLoss(nn.Module):
             z_t = torch.cat(all_gather(z_t), dim=0)
             action = torch.cat(all_gather(action), dim=0)
             z_next = torch.cat(all_gather(z_next), dim=0)
+            if h_t is not None and h_next is not None:
+                h_t = torch.cat(all_gather(h_t), dim=0)
+                h_next = torch.cat(all_gather(h_next), dim=0)
 
         out_dtype = z_t.dtype if z_t.dtype.is_floating_point else torch.float32
-        u_ctrl, evals_ctrl, diag = infer_controllable_subspace(
-            z_t,
-            action,
-            z_next,
-            horizon=self.horizon,
-            ridge=self.ridge,
-            mp_safety=self.mp_safety,
-            controllable_dim=self.controllable_dim,
-        )
+        use_preproj = h_t is not None and h_next is not None
+        if use_preproj:
+            assert h_t is not None and h_next is not None
+            with _no_tf32_float64_context():
+                h0_raw = h_t.detach().to(dtype=torch.float64)
+                h1_raw = h_next.detach().to(dtype=torch.float64)
+                mu_h_pre = 0.5 * (
+                    h0_raw.mean(dim=0, keepdim=True) + h1_raw.mean(dim=0, keepdim=True)
+                )
+                hc0 = h0_raw - mu_h_pre
+                hc1 = h1_raw - mu_h_pre
+                cov_h = (hc0.T @ hc0) / float(max(1, h0_raw.shape[0]))
+                ev_h, vc_h = torch.linalg.eigh(0.5 * (cov_h + cov_h.T))
+                fl_h = max(1.0e-6, 1.0e-6 * float(ev_h.max().clamp(min=0.0).item()))
+                mh_inv_sqrt = (
+                    vc_h * torch.rsqrt(torch.clamp(ev_h, min=fl_h)).unsqueeze(0)
+                ) @ vc_h.T
+                hw0 = hc0 @ mh_inv_sqrt
+                hw1 = hc1 @ mh_inv_sqrt
+
+            u_hw_raw, evals_h, diag = infer_controllable_subspace(
+                hw0,
+                action,
+                hw1,
+                horizon=self.horizon,
+                ridge=self.ridge,
+                mp_safety=self.mp_safety,
+                quenched_var_floor=1.0e-5,
+                controllable_dim=self.controllable_dim,
+            )
+            d_ctrl = min(int(z_t.shape[1]), int(u_hw_raw.shape[1]))
+            u_hw = u_hw_raw[:, :d_ctrl].to(dtype=torch.float64)
+            evals_ctrl = evals_h[:d_ctrl].to(dtype=torch.float64)
+            if (
+                self._prev_preproj_basis is not None
+                and self._prev_preproj_basis.shape == u_hw.shape
+                and self._prev_preproj_basis.device == u_hw.device
+            ):
+                ov = self._prev_preproj_basis.T @ u_hw
+                uo, _, vho = torch.linalg.svd(ov, full_matrices=False)
+                u_aligned = u_hw @ (uo @ vho).T
+                blended = 0.75 * self._prev_preproj_basis + 0.25 * u_aligned
+                ub, _, vhb = torch.linalg.svd(blended, full_matrices=False)
+                u_hw = ub @ vhb
+            self._prev_preproj_basis = u_hw.detach().clone()
+            u_ctrl = torch.eye(
+                z_t.shape[1], device=z_t.device, dtype=torch.float64
+            )[:, :d_ctrl]
+            diag["active_controllable_dim"] = int(d_ctrl)
+        else:
+            u_ctrl_t, evals_t, diag = infer_controllable_subspace(
+                z_t,
+                action,
+                z_next,
+                horizon=self.horizon,
+                ridge=self.ridge,
+                mp_safety=self.mp_safety,
+                controllable_dim=self.controllable_dim,
+            )
+            u_ctrl = u_ctrl_t.detach().to(dtype=torch.float64)
+            evals_ctrl = evals_t.detach().to(dtype=torch.float64)
 
         with _no_tf32_float64_context():
             z0_64 = z_t.to(dtype=torch.float64)
@@ -425,11 +489,7 @@ class ControllabilityGramRegLoss(nn.Module):
             )
             d_ctrl = int(u_ctrl.shape[1])
 
-            s_trace = torch.clamp(
-                torch.trace(cov_shrunk).detach(),
-                min=max(1.0, float(d_ctrl) * self.min_var_per_ctrl_dim),
-                max=float(dim) * 4.0,
-            )
+            s_trace = max(1.0, float(d_ctrl) * self.min_var_per_ctrl_dim)
 
             l_ref = torch.clamp(torch.median(evals_ctrl).detach(), min=1.0e-8)
             raw_w = 1.0 + self.temper_alpha * torch.log1p(evals_ctrl / l_ref)
@@ -440,6 +500,26 @@ class ControllabilityGramRegLoss(nn.Module):
             sigma_target = 0.5 * (sigma_target + sigma_target.T)
             loss_cov64 = F.mse_loss(cov_shrunk, sigma_target)
 
+            loss_align64 = torch.zeros((), device=z0_64.device, dtype=torch.float64)
+            if use_preproj and d_ctrl > 0:
+                z1_64 = z_next.to(dtype=torch.float64)
+                s_h0 = hw0 @ u_hw
+                s_h1 = hw1 @ u_hw
+                cov_sh = (s_h0.T @ s_h0) / float(max(1, n_samples)) + 1.0e-5 * torch.eye(
+                    d_ctrl, device=z0_64.device, dtype=torch.float64
+                )
+                ev_sh, vc_sh = torch.linalg.eigh(0.5 * (cov_sh + cov_sh.T))
+                mw_sh = (
+                    vc_sh * torch.rsqrt(torch.clamp(ev_sh, min=1.0e-6)).unsqueeze(0)
+                ) @ vc_sh.T
+                scale_w = torch.sqrt(w_ctrl.detach()).unsqueeze(0)
+                tgt0 = (s_h0 @ mw_sh) * scale_w
+                tgt1 = (s_h1 @ mw_sh) * scale_w
+                mu_z = 0.5 * (z0_64.mean(dim=0, keepdim=True) + z1_64.mean(dim=0, keepdim=True))
+                zc0 = (z0_64 - mu_z)[:, :d_ctrl]
+                zc1 = (z1_64 - mu_z)[:, :d_ctrl]
+                loss_align64 = 1.5 * (F.mse_loss(zc0, tgt0) + F.mse_loss(zc1, tgt1))
+
             n_null = dim - d_ctrl
             if n_null > 0 and self.nullspace_weight > 0.0:
                 zc = z0_64 - z0_64.mean(dim=0, keepdim=True)
@@ -449,7 +529,7 @@ class ControllabilityGramRegLoss(nn.Module):
             else:
                 loss_null64 = torch.zeros((), device=z0_64.device, dtype=torch.float64)
 
-            total64 = loss_cov64 + self.nullspace_weight * loss_null64
+            total64 = loss_cov64 + loss_align64 + self.nullspace_weight * loss_null64
 
         loss_out = total64.to(dtype=out_dtype)
         full_diag = dict(diag)
@@ -458,6 +538,7 @@ class ControllabilityGramRegLoss(nn.Module):
                 "loss_total": float(loss_out.detach().item()),
                 "loss_cov": float(loss_cov64.detach().item()),
                 "loss_nullspace": float(loss_null64.detach().item()),
+                "target_trace": float(s_trace),
                 "shrinkage_delta": float(shrinkage),
             }
         )
