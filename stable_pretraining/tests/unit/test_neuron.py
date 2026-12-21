@@ -15,6 +15,7 @@ import pytest
 import torch
 from lightning.pytorch.plugins.precision import MixedPrecision
 from lightning.pytorch.strategies import DDPStrategy
+from lightning.pytorch.utilities.rank_zero import rank_zero_only
 from omegaconf import OmegaConf
 
 from stable_pretraining import Manager, _fast
@@ -105,6 +106,8 @@ class TestDDPStrategy:
         }
         for name, value in env.items():
             monkeypatch.setenv(name, value)
+        # the Trainer sets the global rank-zero rank; restore it for later tests
+        monkeypatch.setattr(rank_zero_only, "rank", rank_zero_only.rank)
         trainer = pl.Trainer(
             accelerator=neuron.NeuronAccelerator(),
             devices=4,
