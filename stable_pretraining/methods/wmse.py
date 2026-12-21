@@ -52,7 +52,13 @@ def _eigen_whiten(z: torch.Tensor, eps: float = 1e-3) -> torch.Tensor:
         z32 = z32 - z32.mean(dim=0, keepdim=True)
         cov = (z32.T @ z32) / max(z32.shape[0] - 1, 1)
         cov = (cov + cov.T) * 0.5
-        eigvals, eigvecs = torch.linalg.eigh(cov)
+        if cov.device.type == "mps":
+            # MPS lacks aten::_linalg_eigh; offload the small [D, D] eigensolve.
+            eigvals, eigvecs = torch.linalg.eigh(cov.cpu())
+            eigvals = eigvals.to(cov.device)
+            eigvecs = eigvecs.to(cov.device)
+        else:
+            eigvals, eigvecs = torch.linalg.eigh(cov)
         eigvals = eigvals.clamp(min=eps)
         inv_sqrt = eigvecs @ torch.diag(eigvals.rsqrt()) @ eigvecs.T
         out = z32 @ inv_sqrt

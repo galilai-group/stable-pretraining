@@ -75,11 +75,12 @@ class VCRegLoss(torch.nn.Module):
 
         z_i = z_i - z_i.mean(dim=0)
 
-        std_i = torch.sqrt(z_i.var(dim=0) + self.epsilon)
+        cov_i = (z_i.T @ z_i) / (z_i.size(0) - 1)
+        var_i = cov_i.diagonal()
+        std_i = torch.sqrt(var_i.clamp(min=0) + self.epsilon)
         std_loss = torch.mean(F.relu(1 - std_i)) / 2
 
-        cov_i = (z_i.T @ z_i) / (z_i.size(0) - 1)
-        cov_loss = off_diagonal(cov_i).pow_(2).sum().div(z_i.size(1))
+        cov_loss = (cov_i.square().sum() - var_i.square().sum()).div(z_i.size(1))
 
         loss = self.std_coeff * std_loss + self.cov_coeff * cov_loss
         return loss
@@ -122,35 +123,39 @@ def sinkhorn_knopp(
                           num_samples=n_masked_patches_tensor)
     """
     teacher_output = teacher_output.float()
+    is_dist = dist.is_available() and dist.is_initialized()
 
-    # Q is K-by-B for consistency with paper notations
-    Q = torch.exp(teacher_output / teacher_temp).t()
-    K = Q.shape[0]  # number of prototypes
-
-    # Handle num_samples as tensor or int
     if isinstance(num_samples, torch.Tensor):
         num_samples = num_samples.clone()
-        if dist.is_available() and dist.is_initialized():
+        if is_dist:
             dist.all_reduce(num_samples)
 
-    # Make the matrix sum to 1
-    sum_Q = torch.sum(Q)
-    if dist.is_available() and dist.is_initialized():
-        dist.all_reduce(sum_Q)
-    Q /= sum_Q
+    # Global scalar shift cancels out identically in Sinkhorn normalization
+    # while preventing float32 overflow in exp() at low temperatures.
+    max_val = teacher_output.max()
+    if is_dist:
+        dist.all_reduce(max_val, op=dist.ReduceOp.MAX)
 
-    # Sinkhorn iterations
+    Q = torch.exp((teacher_output - max_val) / teacher_temp)
+    B, K = Q.shape
+
+    if n_iterations == 0:
+        sum_Q = torch.sum(Q)
+        if is_dist:
+            dist.all_reduce(sum_Q)
+        return Q * (num_samples / sum_Q)
+
+    # Track row/column scaling in 1-D vectors so each iteration uses read-only
+    # GEMVs instead of mutating the full [B, K] matrix in place.
+    u = torch.ones(B, device=Q.device, dtype=Q.dtype)
+    inv_K = 1.0 / K
+    inv_B = 1.0 / num_samples
+
     for _ in range(n_iterations):
-        # Normalize each row: total weight per prototype must be 1/K
-        sum_of_rows = torch.sum(Q, dim=1, keepdim=True)
-        if dist.is_available() and dist.is_initialized():
-            dist.all_reduce(sum_of_rows)
-        Q /= sum_of_rows
-        Q /= K
+        col_sum = u @ Q
+        if is_dist:
+            dist.all_reduce(col_sum)
+        v = inv_K / col_sum
+        u = inv_B / (Q @ v)
 
-        # Normalize each column: total weight per sample must be 1/num_samples
-        Q /= torch.sum(Q, dim=0, keepdim=True)
-        Q /= num_samples
-
-    Q *= num_samples  # the columns must sum to 1 so that Q is an assignment
-    return Q.t()
+    return (u.unsqueeze(1) * num_samples) * Q * v.unsqueeze(0)
