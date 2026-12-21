@@ -305,7 +305,8 @@ def make_it_fast(
 
     - ``torch.set_float32_matmul_precision(matmul_precision)`` — TF32 path for
       fp32 matmuls (``"high"`` = TF32, ``"medium"`` = bf16, ``"highest"`` =
-      full fp32).
+      full fp32). ``"high"`` is skipped when ``torch_tpu`` is installed: a
+      TPU's default is the recommended setting there.
     - ``cuda.matmul.allow_tf32`` / ``cudnn.allow_tf32`` — TF32 for matmul and
       cuDNN convolutions (CUDA only).
     - ``cudnn.benchmark`` — autotune conv algorithms per input shape. A clear
@@ -362,8 +363,12 @@ def make_it_fast(
     applied["fast_mode"] = True
 
     if matmul_precision is not None:
-        torch.set_float32_matmul_precision(matmul_precision)
-        applied["matmul_precision"] = matmul_precision
+        if matmul_precision == "high" and _find_spec("torch_tpu") is not None:
+            # "high" is the CUDA TF32 setting; on a TPU it only costs speed
+            applied["matmul_precision"] = "skipped: torch_tpu installed"
+        else:
+            torch.set_float32_matmul_precision(matmul_precision)
+            applied["matmul_precision"] = matmul_precision
 
     cuda = torch.cuda.is_available()
 
