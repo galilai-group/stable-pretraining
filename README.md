@@ -510,6 +510,10 @@ Sharding trades a little throughput for memory; the per-GPU saving scales with m
 
 At batch 64 *both* DDP and FSDP2 OOM (activations, which neither shards, become the wall) — combine sharding with activation checkpointing for the largest models. The trade-off sharpens with scale: FSDP2 is the throughput-friendly default, while DeepSpeed ZeRO-3 buys the most memory headroom at a real speed cost.
 
+### Google TPUs (experimental)
+
+Train on a Google TPU through [`torch_tpu`](https://github.com/google-pytorch/torch_tpu) with the same trainer switch you use for a GPU: `accelerator: tpu`, `devices: 1`, `precision: bf16-mixed`. Install the `".[tpu]"` extra on the TPU machine. Use `devices: 4` (or 8) to train over every chip of a multi-chip host with DDP. See [`docs/source/tpu.rst`](docs/source/tpu.rst).
+
 <a id="global-configuration"></a>
 ## Global Configuration
 
@@ -1021,7 +1025,15 @@ or GPU. The onboarding CI runs on Python 3.11.
 python -m pip install stable-pretraining
 ```
 
-For development, from a checkout:
+For development, from a checkout, [uv](https://docs.astral.sh/uv/) installs the
+locked environment that CI uses:
+
+```bash
+uv sync                # add --extra jax / trackio / swanlab / deepspeed as needed
+uv run spt --help
+```
+
+or, with pip:
 
 ```bash
 python -m pip install -e ".[dev]"
@@ -1034,6 +1046,7 @@ python -m pip install "stable-pretraining[trackio]"
 python -m pip install "stable-pretraining[swanlab]"
 python -m pip install "stable-pretraining[jax]"
 python -m pip install "stable-pretraining[deepspeed]"
+python -m pip install "stable-pretraining[tpu]"
 ```
 
 The default install already includes the vision, dataset, and Lightning
@@ -1152,8 +1165,8 @@ reproduction commands:
 
 | Method | Family | KNN top-1 | Linear top-1 |
 |---|---|---:|---:|
-| VISReg        | multi-view + sliced wasserstein| 86.5% | **90.2%** |
-| SwAV          | multi-crop clustering          | 86.4% | **89.7%** |
+| VISReg        | multi-view + sliced wasserstein| **86.5%** | **90.2%** |
+| SwAV          | multi-crop clustering          | 86.4% | 89.7% |
 | LeJEPA        | multi-view + sliced Epps-Pulley | 85.4% | 87.1% |
 | DINO          | self-distill + multi-crop      | 83.8% | 86.1% |
 | MoCo v3       | contrastive + EMA              | 82.6% | 84.7% |

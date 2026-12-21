@@ -28,7 +28,9 @@ GitHub, clone, and develop on a branch. Steps:
 
 3. Install the package in editable mode with the development dependencies, as well as the pre-commit hooks that will run on every commit::
 
-      $ pip install -e .[dev,doc] && pre-commit install
+      $ uv sync && uv run pre-commit install
+
+   This uses `uv <https://docs.astral.sh/uv/>`_ and the committed ``uv.lock``. With pip, run ``pip install -e ".[dev]" && pre-commit install`` instead. If you change dependencies in ``pyproject.toml``, run ``uv lock`` and commit the updated ``uv.lock``.
 
 4. Create a ``feature`` branch to hold your development changes::
 

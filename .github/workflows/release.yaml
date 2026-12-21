@@ -26,8 +26,8 @@ jobs:
           fetch-tags: true
       - name: Install uv
         uses: astral-sh/setup-uv@v6
-      - name: Install Python 3.10
-        run: uv python install 3.10
+      - name: Install Python 3.11
+        run: uv python install 3.11
       - name: Build
         run: uv build
       # Optional smoke tests.
