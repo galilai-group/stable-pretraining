@@ -225,8 +225,7 @@ def _install_sigterm_preempt_handler() -> None:
     prior_term = signal.getsignal(signal.SIGTERM)
     logging.info(f"  prior SIGTERM handler   = {_describe_handler(prior_term)}")
     logging.info(
-        f"  prior {usr_sig_enum.name} handler   = "
-        f"{_describe_handler(prior_usr)}"
+        f"  prior {usr_sig_enum.name} handler   = {_describe_handler(prior_usr)}"
     )
     if not callable(prior_usr):
         logging.warning(

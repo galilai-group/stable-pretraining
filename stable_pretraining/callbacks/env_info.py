@@ -339,7 +339,11 @@ class EnvironmentDumpCallback(Callback):
                     continue
                 seen_norm.add(norm_name)
 
-                version = (meta.get("Version") if meta is not None else None) or dist.version or ""
+                version = (
+                    (meta.get("Version") if meta is not None else None)
+                    or dist.version
+                    or ""
+                )
                 line = f"{name}=={version}" if version else name
 
                 try:
@@ -360,7 +364,9 @@ class EnvironmentDumpCallback(Callback):
                         sub_frag = f"#subdirectory={subdir}" if subdir else ""
                         if isinstance(vcs_info, dict) and vcs_info.get("vcs"):
                             vcs = vcs_info["vcs"]
-                            rev = vcs_info.get("commit_id") or vcs_info.get("requested_revision")
+                            rev = vcs_info.get("commit_id") or vcs_info.get(
+                                "requested_revision"
+                            )
                             if rev:
                                 line = f"{name} @ {vcs}+{url}@{rev}{sub_frag}"
                             else:
@@ -411,7 +417,10 @@ class EnvironmentDumpCallback(Callback):
                 err_output = raw_out
             else:
                 err_output = ""
-            if "No module named pip" in err_output or "No module named 'pip'" in err_output:
+            if (
+                "No module named pip" in err_output
+                or "No module named 'pip'" in err_output
+            ):
                 logger.debug(
                     "  pip module not installed; falling back to importlib.metadata snapshot..."
                 )

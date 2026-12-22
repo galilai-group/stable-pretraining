@@ -62,7 +62,9 @@ class _FakeDist:
         if isinstance(direct_url, str):
             self._direct_url = direct_url
         else:
-            self._direct_url = json.dumps(direct_url) if direct_url is not None else None
+            self._direct_url = (
+                json.dumps(direct_url) if direct_url is not None else None
+            )
 
     def read_text(self, filename: str):
         if filename == "direct_url.json":
@@ -109,7 +111,9 @@ def test_packages_info_falls_back_to_importlib_metadata_when_pip_absent(monkeypa
     ]
 
     monkeypatch.setattr(env_info.subprocess, "check_output", _raise_no_pip)
-    monkeypatch.setattr(env_info.importlib.metadata, "distributions", lambda: fake_dists)
+    monkeypatch.setattr(
+        env_info.importlib.metadata, "distributions", lambda: fake_dists
+    )
 
     info = env_info.EnvironmentDumpCallback()._get_packages_info()
     assert info["total_packages"] == 4
@@ -153,4 +157,3 @@ def test_live_runtime_package_snapshot_populates_real_distributions():
     assert "torch" in norm_keys
     assert "pytest" in norm_keys
     assert len(info["pip_freeze"].strip().splitlines()) >= info["total_packages"]
-
