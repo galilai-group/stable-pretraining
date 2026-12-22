@@ -1,12 +1,17 @@
 """Pytest configuration and shared fixtures."""
 
+import copy
 import shutil
 from pathlib import Path
 
 import pytest
 import torch
 
+from stable_pretraining._config import get_config
 from stable_pretraining.utils.tpu import is_tpu_available
+
+# Snapshot of the global spt config before any test module is imported.
+_PRISTINE_SPT_CONFIG = copy.deepcopy(vars(get_config()))
 
 
 def pytest_configure(config):
@@ -102,19 +107,24 @@ def _isolate_spt_config(tmp_path):
     filesystem-backed, so isolation just means pointing the cache at
     a scratch dir.  The ``_scanner``'s in-process TTL is invalidated
     too so successive tests never see each other's scans.
+
+    Every other ``spt.set`` option is reset to its value at session start
+    before and after each test, so a test (or a benchmark script it runs)
+    that calls e.g. ``spt.set(requeue_checkpoint=False)`` cannot change the
+    behaviour of later tests.
     """
     from stable_pretraining._config import get_config
     from stable_pretraining.registry import _scanner
 
     cfg = get_config()
-    original = cfg._cache_dir
+    vars(cfg).update(copy.deepcopy(_PRISTINE_SPT_CONFIG))
     cfg._cache_dir = str(tmp_path)
     _scanner.invalidate_ttl()
 
     yield
 
     _scanner.invalidate_ttl()
-    cfg._cache_dir = original
+    vars(cfg).update(copy.deepcopy(_PRISTINE_SPT_CONFIG))
     # Clean up empty outputs/ dir that Hydra creates when cache_dir is None
     outputs = Path("outputs")
     if outputs.is_dir():

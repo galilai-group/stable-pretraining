@@ -18,7 +18,7 @@ import stable_pretraining as spt
 from stable_pretraining.data import transforms
 
 sys.path.append(str(Path(__file__).parent.parent))
-from utils import get_data_dir  # noqa: E402
+from utils import imagenette  # noqa: E402
 
 
 def two_view_train_transform():
@@ -61,16 +61,14 @@ def val_transform():
     )
 
 
-def make_imagenette_data(batch_size: int = 256, num_workers: int = 8):
-    data_dir = str(get_data_dir("imagenet10"))
+def make_imagenette_data(
+    batch_size: int = 256, num_workers: int = 8, train_transform=None
+):
     return spt.data.DataModule(
         train=torch.utils.data.DataLoader(
-            dataset=spt.data.HFDataset(
-                "frgfm/imagenette",
-                split="train",
-                revision="refs/convert/parquet",
-                cache_dir=data_dir,
-                transform=two_view_train_transform(),
+            dataset=imagenette(
+                "train",
+                transform=train_transform or two_view_train_transform(),
             ),
             batch_size=batch_size,
             num_workers=num_workers,
@@ -79,11 +77,8 @@ def make_imagenette_data(batch_size: int = 256, num_workers: int = 8):
             shuffle=True,
         ),
         val=torch.utils.data.DataLoader(
-            dataset=spt.data.HFDataset(
-                "frgfm/imagenette",
-                split="validation",
-                revision="refs/convert/parquet",
-                cache_dir=data_dir,
+            dataset=imagenette(
+                "validation",
                 transform=val_transform(),
             ),
             batch_size=batch_size,
@@ -124,13 +119,16 @@ def make_two_view_forward(method_cls):
             n_repeat = max(embedding.shape[0] // B, 1)
             label_views = [views[i]["label"] for i in range(n_repeat)]
             out["label"] = torch.cat(label_views, dim=0).long()
-        self.log(
-            f"{stage}/loss",
-            output.loss,
-            on_step=True,
-            on_epoch=True,
-            sync_dist=True,
-        )
+        if not issubclass(method_cls, spt.methods.Method):
+            # A Method's forward function logs ``{stage}/loss`` itself; logging
+            # it again with other arguments makes Lightning raise.
+            self.log(
+                f"{stage}/loss",
+                output.loss,
+                on_step=True,
+                on_epoch=True,
+                sync_dist=True,
+            )
         return out
 
     return fwd

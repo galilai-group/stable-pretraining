@@ -112,11 +112,12 @@ def test_nepa_loss_matches_detached_next_patch_targets(rope, swiglu):
     assert torch.isfinite(model.patch_embed.proj.weight.grad).all()
     model.eval()
     evaluation = model(x)
-    assert evaluation.loss.item() == 0.0
+    assert evaluation.loss is None
     torch.testing.assert_close(model.get_dense_features(x), evaluation.embeddings)
     torch.testing.assert_close(
         model.get_classifier_features(x), evaluation.embeddings[:, -1]
     )
+    torch.testing.assert_close(model.get_classifier_features(x), evaluation.embedding)
     model.freeze_patch_embed()
     assert all(not p.requires_grad for p in model.patch_embed.parameters())
 

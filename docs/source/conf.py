@@ -118,7 +118,17 @@ mathjax3_config = {
 }
 
 # bibliography
-bibtex_bibfiles = ["references.bib"]
+# ``_generated/methods.bib`` holds the method papers; it is written (with the
+# method pages) from the method folders by the generator call below.
+bibtex_bibfiles = ["references.bib", "_generated/methods.bib"]
+
+# Method pages, the methods index and the method bibliography are generated
+# from ``stable_pretraining/methods/<name>/`` at every build (never committed).
+from stable_pretraining._generate import collect as _collect_methods  # noqa: E402
+from stable_pretraining._generate import docs_files as _method_docs  # noqa: E402
+from stable_pretraining._generate import write as _write_files  # noqa: E402
+
+_write_files(_method_docs(_collect_methods()))
 bibtex_reference_style = "author_year"
 bibtex_default_style = "alpha"
 

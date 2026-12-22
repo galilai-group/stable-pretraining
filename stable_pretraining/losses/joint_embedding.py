@@ -2,14 +2,13 @@
 
 This module contains joint embedding methods that learn to embed different views
 of the same image close together in representation space. Includes both contrastive
-(NTXentLoss) and non-contrastive (BYOL, VICReg, Barlow Twins) methods.
+(NTXentLoss) and non-contrastive (BYOL, VICReg, Barlow Twins, CPLearn, SACReg, TWIST) methods.
 """
 
 from typing import Optional
 
 import torch
 import torch.nn.functional as F
-
 from ..utils import all_gather, all_reduce, get_rank, get_world_size
 from .utils import off_diagonal, VCRegLoss
 
@@ -289,6 +288,45 @@ class InfoNCELoss(torch.nn.Module):
         return self._compute(anchors, candidates, targets, mask, logit_scale)
 
 
+def _gather_paired_views(z_i: torch.Tensor, z_j: torch.Tensor):
+    """Anchors, global candidates, positive indices and self-mask for two views.
+
+    The local anchors ``[z_i; z_j]`` are scored against the candidates gathered
+    from every process (autograd-aware), so each anchor is contrasted against
+    the global set of negatives. The positive indices and the self-mask are
+    offset by ``rank`` so they point at the right rows of the global candidate
+    set. In a single process the gather is a no-op and the offset is zero.
+
+    Args:
+        z_i (torch.Tensor): First view, shape ``[N, D]``.
+        z_j (torch.Tensor): Second view, shape ``[N, D]``.
+
+    Returns:
+        tuple: ``(anchors [2N, D], candidates [2N * W, D], positives [2N],
+        self_mask [2N, 2N * W])``, where ``positives[a]`` is the column of
+        anchor ``a``'s other view and ``self_mask`` is ``True`` only at each
+        anchor's own copy.
+    """
+    anchors = torch.cat([z_i, z_j], dim=0)  # local: [2N, D]
+    candidates = torch.cat(all_gather(anchors), dim=0)  # global: [2N * W, D]
+
+    two_n = anchors.size(0)
+    offset = get_rank() * two_n  # where this rank's block sits in `candidates`
+    device = z_i.device
+
+    # Positive of local anchor a is its other view; in the global candidate
+    # block for this rank that is index ``offset + (a + N) % 2N``.
+    local_idx = torch.arange(two_n, device=device)
+    n = z_i.size(0)
+    positives = offset + (local_idx + n) % two_n
+
+    # Exclude only the anchor's own copy (global index ``offset + a``) — not
+    # its positive.
+    self_mask = torch.zeros(two_n, candidates.size(0), dtype=torch.bool, device=device)
+    self_mask[local_idx, offset + local_idx] = True
+    return anchors, candidates, positives, self_mask
+
+
 class NTXEntLoss(InfoNCELoss):
     """Normalized temperature-scaled cross entropy loss.
 
@@ -321,25 +359,11 @@ class NTXEntLoss(InfoNCELoss):
         Returns:
             float: The computed contrastive loss.
         """
-        anchors = torch.cat([z_i, z_j], dim=0)  # local: [2N, D]
-        # Gather every rank's anchors as candidates (autograd-aware), so each
-        # local anchor is contrasted against the GLOBAL set of negatives.
-        candidates = torch.cat(all_gather(anchors), dim=0)  # global: [2N * W, D]
-
-        two_n = anchors.size(0)
-        offset = get_rank() * two_n  # where this rank's block sits in `candidates`
-        device = z_i.device
-
-        # Positive of local anchor a is its other view; in the global candidate
-        # block for this rank that is index ``offset + (a + N) % 2N``.
-        local_idx = torch.arange(two_n, device=device)
-        n = z_i.size(0)
-        targets = offset + (local_idx + n) % two_n
-
-        # Exclude only the anchor's own copy (global index ``offset + a``) — not
-        # its positive. ``masked_fill`` with this boolean mask sends those logits
-        # to ``-inf``.
-        mask = torch.zeros(two_n, candidates.size(0), dtype=torch.bool, device=device)
-        mask[local_idx, offset + local_idx] = True
-
+        anchors, candidates, targets, mask = _gather_paired_views(z_i, z_j)
         return self._compute(anchors, candidates, targets, mask=mask)
+
+
+# Names that moved into method folders stay importable from here.
+from stable_pretraining._compat import moved_names_getattr as _moved_names_getattr  # noqa: E402
+
+__getattr__ = _moved_names_getattr(__name__)

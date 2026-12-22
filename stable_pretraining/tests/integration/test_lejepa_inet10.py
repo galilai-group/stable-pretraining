@@ -97,16 +97,9 @@ class TestLeJEPAImagenet10:
                 output = LeJEPA.forward(self, images=batch["image"])
                 labels = batch["label"].long()
 
-            self.log(
-                f"{stage}/loss",
-                output.loss,
-                on_step=True,
-                on_epoch=True,
-                sync_dist=True,
-            )
-
+            # LeJEPA's forward function logs f"{stage}/loss" itself.
             return {
-                "loss": output.loss,
+                **({"loss": output.loss} if output.loss is not None else {}),
                 "embedding": output.embedding,
                 "label": labels,
             }

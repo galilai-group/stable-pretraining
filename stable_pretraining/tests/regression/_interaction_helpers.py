@@ -127,6 +127,7 @@ def _run(
     max_epochs: int = 2,
     max_steps: int = -1,
     ckpt_path: Path | None = None,
+    data: spt.data.DataModule | None = None,
 ):
     trainer = pl.Trainer(
         accelerator="cpu",
@@ -142,10 +143,11 @@ def _run(
         log_every_n_steps=1,
         callbacks=callbacks,
     )
-    data = spt.data.DataModule(
-        train=DataLoader(_samples(), batch_size=2, shuffle=False),
-        val=DataLoader(_samples()[:4], batch_size=2, shuffle=False),
-    )
+    if data is None:
+        data = spt.data.DataModule(
+            train=DataLoader(_samples(), batch_size=2, shuffle=False),
+            val=DataLoader(_samples()[:4], batch_size=2, shuffle=False),
+        )
     spt.Manager(
         trainer=trainer,
         module=module,
