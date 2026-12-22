@@ -47,6 +47,7 @@ import os
 import signal
 import sys
 import uuid
+import warnings
 from typing import Any, Union
 
 import torch
@@ -72,6 +73,7 @@ __all__ = [
 TPU_DEVICE_TYPE = "tpu"
 
 _TARGET_PREFIX = "stable_pretraining.utils.tpu."
+_COMPILE_CACHE_ENV = "TORCH_TPU_TIER3_COMPILATION_CACHE_ROOT"
 _DDP_STRATEGIES = {
     "ddp": {},
     "ddp_find_unused_parameters_true": {"find_unused_parameters": True},
@@ -95,15 +97,33 @@ def is_tpu_available() -> bool:
     return accelerator.current_accelerator().type == TPU_DEVICE_TYPE
 
 
+def _default_compile_cache() -> None:
+    """Point ``torch_tpu``'s persistent compilation cache at the spt cache dir.
+
+    Only read when the TPU backend initialises, so this has to run before the
+    first device touch. An already set variable is kept.
+    """
+    from .._config import get_config
+
+    os.environ.setdefault(
+        _COMPILE_CACHE_ENV, os.path.join(get_config().cache_dir, "torch_tpu_cache")
+    )
+
+
 class TPUAccelerator(Accelerator):
     """Lightning accelerator for Google TPU chips via ``torch_tpu``."""
 
     def setup_device(self, device: torch.device) -> None:
         if device.type != TPU_DEVICE_TYPE:
             raise ValueError(f"Device should be a TPU, got {device} instead.")
+        _default_compile_cache()
 
     def get_device_stats(self, device: Union[str, torch.device]) -> dict[str, Any]:
-        return {}
+        return {
+            "memory_allocated": torch.accelerator.memory_allocated(),
+            "max_memory_allocated": torch.accelerator.max_memory_allocated(),
+            "memory_reserved": torch.accelerator.memory_reserved(),
+        }
 
     def setup(self, trainer) -> None:
         self._trainer = trainer
@@ -189,8 +209,10 @@ def launch_tpu_workers(devices: int) -> None:
 
     Raises:
         RuntimeError: In a notebook or a multi-task SLURM step, where the
-            command cannot be re-run per chip.
+            command cannot be re-run per chip, or when this process has already
+            touched the TPU.
     """
+    _default_compile_cache()
     if devices <= 1 or "LOCAL_RANK" in os.environ:
         return
     if _IS_INTERACTIVE or int(os.environ.get("SLURM_NTASKS", 1)) > 1:
@@ -199,6 +221,16 @@ def launch_tpu_workers(devices: int) -> None:
             "a multi-task SLURM step. Run the script with torchrun instead:\n"
             "  eval $(python -m torch.tpu.distributed | sed 's/^/export /')\n"
             "  torchrun --nproc_per_node=$WORLD_SIZE <script>"
+        )
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")  # experimental-API notice
+        initialized = torch.tpu.is_initialized()
+    if initialized:
+        raise RuntimeError(
+            "This process already touched the TPU, so the per-chip workers "
+            "cannot acquire it. Move every TPU or seeding call (e.g. "
+            "`seed_everything`) after `launch_tpu_workers` / into the Manager, "
+            "or use torchrun."
         )
     import __main__
 

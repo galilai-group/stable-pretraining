@@ -5,6 +5,7 @@ that the Trainer ends up with the TPU accelerator, strategy and precision.
 """
 
 import signal
+import os
 import sys
 import types
 
@@ -15,6 +16,7 @@ import torch
 from lightning.pytorch.plugins.precision import MixedPrecision
 from omegaconf import OmegaConf
 
+import stable_pretraining as spt
 from stable_pretraining import _fast
 from stable_pretraining.utils import tpu
 
@@ -92,8 +94,18 @@ class TestAccelerator:
         assert accelerator.name() == tpu.TPU_DEVICE_TYPE
         (device,) = accelerator.get_parallel_devices(accelerator.auto_device_count())
         assert device == torch.device(tpu.TPU_DEVICE_TYPE, 0)
+        monkeypatch.delenv(tpu._COMPILE_CACHE_ENV, raising=False)
         accelerator.setup_device(device)
-        assert accelerator.get_device_stats(device) == {}
+        assert os.environ[tpu._COMPILE_CACHE_ENV] == os.path.join(
+            spt.get_config().cache_dir, "torch_tpu_cache"
+        )
+        for name in ("memory_allocated", "max_memory_allocated", "memory_reserved"):
+            monkeypatch.setattr(torch.accelerator, name, lambda: 7, raising=False)
+        assert accelerator.get_device_stats(device) == {
+            "memory_allocated": 7,
+            "max_memory_allocated": 7,
+            "memory_reserved": 7,
+        }
         accelerator.teardown()
         with pytest.raises(ValueError, match="TPU"):
             accelerator.setup_device(torch.device("cpu"))
@@ -175,9 +187,16 @@ class TestLaunchWorkers:
         dist = types.SimpleNamespace(
             set_tpu_launch_env=lambda **kw: setattr(calls, "env", kw)
         )
+        calls.touched = False
         monkeypatch.setattr(
-            torch, "tpu", types.SimpleNamespace(distributed=dist), raising=False
+            torch,
+            "tpu",
+            types.SimpleNamespace(
+                distributed=dist, is_initialized=lambda: calls.touched
+            ),
+            raising=False,
         )
+        monkeypatch.delenv(tpu._COMPILE_CACHE_ENV, raising=False)
         monkeypatch.setattr(tpu, "elastic_launch", elastic_launch)
         monkeypatch.setattr(sys, "argv", ["train.py", "--lr", "1"])
         monkeypatch.delenv("LOCAL_RANK", raising=False)
@@ -216,6 +235,19 @@ class TestLaunchWorkers:
         monkeypatch.setenv("LOCAL_RANK", "0")
         tpu.launch_tpu_workers(4)
         assert launch.env is None and launch.argv is None
+
+    def test_compile_cache_default_keeps_user_value(self, launch, monkeypatch):
+        tpu.launch_tpu_workers(1)
+        assert os.environ[tpu._COMPILE_CACHE_ENV].endswith("torch_tpu_cache")
+        monkeypatch.setenv(tpu._COMPILE_CACHE_ENV, "gs://bucket/cache")
+        tpu.launch_tpu_workers(1)
+        assert os.environ[tpu._COMPILE_CACHE_ENV] == "gs://bucket/cache"
+
+    def test_refuses_after_tpu_touch(self, launch):
+        launch.touched = True
+        with pytest.raises(RuntimeError, match="already touched the TPU"):
+            tpu.launch_tpu_workers(4)
+        assert launch.argv is None
 
     def test_refuses_notebook_and_slurm_step(self, launch, monkeypatch):
         monkeypatch.setenv("SLURM_NTASKS", "4")

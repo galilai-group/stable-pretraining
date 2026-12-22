@@ -127,6 +127,51 @@ def test_fit_checkpoint_and_resume(tmp_path, precision):
     assert second._trainer.global_step == 2 * steps
 
 
+def _eigh(x):
+    return torch.linalg.eigh(x @ x.T)[0]
+
+
+def _slogdet(x):
+    return torch.linalg.slogdet(x @ x.T)[1]
+
+
+def _smooth_l1(x):
+    return nn.functional.smooth_l1_loss(x, x.flip(0))
+
+
+def _huber(x):
+    return nn.functional.huber_loss(x, x.flip(0))
+
+
+def _antialias_resize_backward(x):
+    x = x.reshape(1, 1, 16, 16).requires_grad_()
+    out = nn.functional.interpolate(x, size=8, mode="bicubic", antialias=True)
+    out.sum().backward()
+    return x.grad
+
+
+def _batch_norm_stats(x):
+    return torch.batch_norm_stats(x, 1e-5)[0]
+
+
+# Known torch_tpu gaps listed in docs/source/tpu.rst. When one of these starts
+# to pass, the strict xfail fails: remove it here and from the docs table.
+@pytest.mark.parametrize(
+    "op",
+    [
+        _eigh,
+        _slogdet,
+        _smooth_l1,
+        _huber,
+        _antialias_resize_backward,
+        _batch_norm_stats,
+    ],
+)
+@pytest.mark.xfail(strict=True, raises=(RuntimeError, NotImplementedError))
+def test_known_torch_tpu_gap(op):
+    op(torch.randn(16, 16, device="tpu")).cpu()
+
+
 if __name__ == "__main__":
     spt.set(cache_dir=os.path.join(sys.argv[1], "spt_cache"))
     manager = _make_manager(1, "bf16-mixed", devices=int(sys.argv[2]))
