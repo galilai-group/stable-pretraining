@@ -7,7 +7,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>stable_pretraining.manager &#8212; stable-pretraining 0.1.dev1+g65e52b379 documentation</title>
+    <title>stable_pretraining.manager &#8212; stable-pretraining 0.1.dev1+g38b6d5bb6 documentation</title>
   
   
   
@@ -42,7 +42,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../../../_static/documentation_options.js?v=d4f772ce"></script>
+    <script src="../../../_static/documentation_options.js?v=4aec148c"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -176,7 +176,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g65e52b379 documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+g38b6d5bb6 documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -2669,7 +2669,12 @@
 
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">compile</span><span class="p">:</span>
             <span class="n">logging</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span><span class="s2">"Compiling module!"</span><span class="p">)</span>
-            <span class="bp">self</span><span class="o">.</span><span class="n">instantiated_module</span><span class="o">.</span><span class="n">compile</span><span class="p">()</span>
+            <span class="kn">from</span><span class="w"> </span><span class="nn">.utils.tpu</span><span class="w"> </span><span class="kn">import</span> <span class="n">TPU_DEVICE_TYPE</span><span class="p">,</span> <span class="n">TPUAccelerator</span>
+
+            <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_trainer</span><span class="o">.</span><span class="n">accelerator</span><span class="p">,</span> <span class="n">TPUAccelerator</span><span class="p">):</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">instantiated_module</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="n">backend</span><span class="o">=</span><span class="n">TPU_DEVICE_TYPE</span><span class="p">,</span> <span class="n">dynamic</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">instantiated_module</span><span class="o">.</span><span class="n">compile</span><span class="p">()</span>
 
         <span class="n">fit_kwargs</span> <span class="o">=</span> <span class="p">{</span>
             <span class="s2">"datamodule"</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">instantiated_data</span><span class="p">,</span>

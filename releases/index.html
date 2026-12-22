@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Releases &#8212; stable-pretraining 0.1.dev1+g65e52b379 documentation</title>
+    <title>Releases &#8212; stable-pretraining 0.1.dev1+g38b6d5bb6 documentation</title>
   
   
   
@@ -43,7 +43,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../_static/documentation_options.js?v=d4f772ce"></script>
+    <script src="../_static/documentation_options.js?v=4aec148c"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -181,7 +181,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g65e52b379 documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+g38b6d5bb6 documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -636,6 +636,11 @@ launches the workers itself the way <code class="docutils literal notranslate"><
 (<code class="docutils literal notranslate"><span class="pre">set_tpu_launch_env</span></code> + <code class="docutils literal notranslate"><span class="pre">elastic_launch</span></code>).</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">Manager</span></code> no longer fails on a struct-mode (Hydra) trainer config, which
 <code class="docutils literal notranslate"><span class="pre">spt</span> <span class="pre">run</span></code> hands over for <code class="docutils literal notranslate"><span class="pre">accelerator:</span> <span class="pre">tpu</span></code>.</p></li>
+<li><p>On a TPU, <code class="docutils literal notranslate"><span class="pre">ToDevice</span></code> and <code class="docutils literal notranslate"><span class="pre">GPUCompose(compile=True)</span></code> now target the chip,
+<code class="docutils literal notranslate"><span class="pre">make_it_fast()</span></code> keeps the default matmul precision, <code class="docutils literal notranslate"><span class="pre">compile=True</span></code>
+uses <code class="docutils literal notranslate"><span class="pre">backend=&quot;tpu&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">DeviceStatsMonitor</span></code> reports chip memory, and
+compiled programs are cached in <code class="docutils literal notranslate"><span class="pre">&lt;cache_dir&gt;/torch_tpu_cache</span></code>.
+<code class="docutils literal notranslate"><span class="pre">docs/source/tpu.rst</span></code> lists the known <code class="docutils literal notranslate"><span class="pre">torch_tpu</span></code> limitations.</p></li>
 </ul>
 <p><strong>New method</strong></p>
 <ul class="simple">
