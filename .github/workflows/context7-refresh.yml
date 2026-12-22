@@ -1,14 +1,10 @@
 name: Refresh Context7 documentation
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - README.md
-      - METHODS.md
-      - context7.json
-      - docs/source/**
-      - examples/starter/**
+  # Context7 accepts one refresh per 10 days, so refresh on a schedule rather
+  # than on every documentation push.
+  schedule:
+    - cron: "0 6 1,11,21 * *"
 permissions:
   contents: read
 jobs:
