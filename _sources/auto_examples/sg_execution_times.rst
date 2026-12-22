@@ -6,7 +6,7 @@
 
 Computation times
 =================
-**00:00.000** total execution time for 9 files **from auto_examples**:
+**00:00.000** total execution time for 18 files **from auto_examples**:
 
 .. container::
 
@@ -47,10 +47,37 @@ Computation times
    * - :ref:`sphx_glr_auto_examples_jax_simclr_minimal.py` (``jax_simclr_minimal.py``)
      - 00:00.000
      - 0.0
+   * - :ref:`sphx_glr_auto_examples_levljepa_ade20k.py` (``levljepa_ade20k.py``)
+     - 00:00.000
+     - 0.0
+   * - :ref:`sphx_glr_auto_examples_levljepa_flickr8k.py` (``levljepa_flickr8k.py``)
+     - 00:00.000
+     - 0.0
+   * - :ref:`sphx_glr_auto_examples_lewm_cube.py` (``lewm_cube.py``)
+     - 00:00.000
+     - 0.0
+   * - :ref:`sphx_glr_auto_examples_lfr_digits.py` (``lfr_digits.py``)
+     - 00:00.000
+     - 0.0
    * - :ref:`sphx_glr_auto_examples_multi_layer_probe.py` (``multi_layer_probe.py``)
      - 00:00.000
      - 0.0
+   * - :ref:`sphx_glr_auto_examples_pcl_cifar10_smoke.py` (``pcl_cifar10_smoke.py``)
+     - 00:00.000
+     - 0.0
+   * - :ref:`sphx_glr_auto_examples_plot_frossl_cifar10.py` (``plot_frossl_cifar10.py``)
+     - 00:00.000
+     - 0.0
+   * - :ref:`sphx_glr_auto_examples_rcaux_reacher_offline.py` (``rcaux_reacher_offline.py``)
+     - 00:00.000
+     - 0.0
+   * - :ref:`sphx_glr_auto_examples_rcaux_synthetic.py` (``rcaux_synthetic.py``)
+     - 00:00.000
+     - 0.0
    * - :ref:`sphx_glr_auto_examples_supervised_learning.py` (``supervised_learning.py``)
+     - 00:00.000
+     - 0.0
+   * - :ref:`sphx_glr_auto_examples_ts2vec_ucr.py` (``ts2vec_ucr.py``)
      - 00:00.000
      - 0.0
    * - :ref:`sphx_glr_auto_examples_wandb_figures.py` (``wandb_figures.py``)

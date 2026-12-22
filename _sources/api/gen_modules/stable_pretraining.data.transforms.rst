@@ -15,6 +15,7 @@
    .. autosummary::
    
       AdditiveGaussian
+      AlignedMultiCrop
       CenterCrop
       ColorJitter
       Compose
@@ -23,11 +24,13 @@
       ControlledTransform
       GaussianBlur
       GaussianNoise
+      IWMAction
       Lambda
       MultiViewTransform
       PILGaussianBlur
       PatchMasking
       RGB
+      RGBToLabViews
       RandomAdjustSharpness
       RandomAffine
       RandomAutocontrast

@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>TeacherStudentWrapper &#8212; stable-pretraining 0.1.dev1+g00e0a4866 documentation</title>
+    <title>TeacherStudentWrapper &#8212; stable-pretraining 0.1.dev1+g2d226fddb documentation</title>
   
   
   
@@ -43,7 +43,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../../../_static/documentation_options.js?v=ed31766c"></script>
+    <script src="../../../_static/documentation_options.js?v=fd32d655"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -181,7 +181,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g00e0a4866 documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+g2d226fddb documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -205,9 +205,17 @@
 <li class="toctree-l1"><a class="reference internal" href="../../../guides/quickstart/">Run your first SSL experiment</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../guides/custom_images/">Train SimCLR on your images</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../guides/online_evaluation/">Add an online probe</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guides/simco_cifar/">SimCo on CIFAR-10 and CIFAR-100</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guides/adnce/">ADNCE: adaptive contrastive comparisons</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guides/all4one/">All4One training and reference audit</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../guides/resume/">Resume training with full state</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../guides/jet/">Jet: invertible images, tokens, and exact logdet</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guides/cplearn/">CPLearn: collapse-proof non-contrastive learning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guides/mmcr/">MMCR: maximum manifold capacity representations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guides/levljepa/">LeVLJEPA integration and validation</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../guides/agents/">Use stable-pretraining with a coding agent</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../directclr/">DirectCLR</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../flip/">FLIP: masked image-text pretraining</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../cache_dir/">Cache directory &amp; run layout</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../cli/">CLI reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../tpu/">Google TPUs (experimental)</a></li>
@@ -217,14 +225,24 @@
 <li class="toctree-l1 current active has-children"><a class="reference internal" href="../../backbone/">stable_pretraining.backbone</a><details open="open"><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul class="current">
 <li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.backbone.MLP/">MLP</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.backbone.Resnet9/">Resnet9</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.backbone.NetworkInNetwork/">NetworkInNetwork</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.backbone.ConvMixer/">ConvMixer</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.backbone.Jet/">Jet</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.backbone.TS2VecEncoder/">TS2VecEncoder</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.backbone.capi_backbone/">capi_backbone</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.backbone.from_timm/">from_timm</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.backbone.from_torchvision/">from_torchvision</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.backbone.set_embedding_dim/">set_embedding_dim</a></li>
 <li class="toctree-l2 current active"><a class="current reference internal" href="#">TeacherStudentWrapper</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.backbone.DirectPredictor/">DirectPredictor</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.backbone.IterNorm/">IterNorm</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.backbone.EvalOnly/">EvalOnly</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.backbone.PointTokenizer/">PointTokenizer</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.backbone.PointSequencer/">PointSequencer</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.backbone.PointTokenTransformer/">PointTokenTransformer</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.backbone.DIMEmbedding/">DIMEmbedding</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.backbone.LocalGlobalCritic/">LocalGlobalCritic</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.backbone.farthest_point_indices/">farthest_point_indices</a></li>
 </ul>
 </details></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../data/">stable_pretraining.data</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
@@ -261,6 +279,52 @@
 <li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.losses.NegativeCosineSimilarity/">NegativeCosineSimilarity</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.losses.VICRegLoss/">VICRegLoss</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.losses.BarlowTwinsLoss/">BarlowTwinsLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.losses.ADNCELoss/">ADNCELoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.losses.AlignUniformLoss/">AlignUniformLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.losses.All4OneLoss/">All4OneLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.losses.BatchwiseBarlowTwinsLoss/">BatchwiseBarlowTwinsLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.losses.BayesNCLLoss/">BayesNCLLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.losses.BudgetConditionedReachabilityHead/">BudgetConditionedReachabilityHead</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.losses.CAPILoss/">CAPILoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.losses.CLIPLoss/">CLIPLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.losses.CorInfoMaxLoss/">CorInfoMaxLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.losses.COSTARLoss/">COSTARLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.losses.CPLearnLoss/">CPLearnLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.losses.DCLLoss/">DCLLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.losses.DenseCLLoss/">DenseCLLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.losses.DIMPriorLoss/">DIMPriorLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.losses.FlatNCELoss/">FlatNCELoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.losses.FroSSLLoss/">FroSSLLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.losses.HCLLoss/">HCLLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.losses.JEMLoss/">JEMLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.losses.LeHamiLoss/">LeHamiLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.losses.LeVLJEPALoss/">LeVLJEPALoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.losses.LeWMLoss/">LeWMLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.losses.LocalDIMLoss/">LocalDIMLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.losses.MECLoss/">MECLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.losses.MMCRLoss/">MMCRLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.losses.MSFLoss/">MSFLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.losses.ProtoNCELoss/">ProtoNCELoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.losses.PVCLoss/">PVCLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.losses.RCauxLoss/">RCauxLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.losses.RDMReg/">RDMReg</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.losses.ReSALoss/">ReSALoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.losses.ReSSLLoss/">ReSSLLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.losses.RINCELoss/">RINCELoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.losses.SACRegLoss/">SACRegLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.losses.SCELoss/">SCELoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.losses.SFRIKLoss/">SFRIKLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.losses.SigLIPLoss/">SigLIPLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.losses.SimCoLoss/">SimCoLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.losses.SimDINOv2Loss/">SimDINOv2Loss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.losses.SlicedWassersteinDistance/">SlicedWassersteinDistance</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.losses.SpectralContrastiveLoss/">SpectralContrastiveLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.losses.SSLEYLoss/">SSLEYLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.losses.SubJEPALoss/">SubJEPALoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.losses.SufficientStatisticsLoss/">SufficientStatisticsLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.losses.TS2VecLoss/">TS2VecLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.losses.TWISTLoss/">TWISTLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.losses.VIbCRegLoss/">VIbCRegLoss</a></li>
 </ul>
 </details></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../manager/">stable_pretraining.manager</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
@@ -277,10 +341,40 @@
 <li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.SimSiam/">SimSiam</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.PIRL/">PIRL</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.TiCO/">TiCO</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.ADNCE/">ADNCE</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.AlignUniform/">AlignUniform</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.All4One/">All4One</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.BayesNCL/">BayesNCL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.CMC/">CMC</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.COSTAR/">COSTAR</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.DCL/">DCL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.DenseCL/">DenseCL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.DirectCLR/">DirectCLR</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.EquiMod/">EquiMod</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.FlatNCE/">FlatNCE</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.HCL/">HCL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.LocalDIM/">LocalDIM</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.MEC/">MEC</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.MSF/">MSF</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.PCL/">PCL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.PolyView/">PolyView</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.ReSA/">ReSA</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.RINCE/">RINCE</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.SCE/">SCE</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.SpectralCL/">SpectralCL</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.VICReg/">VICReg</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.VICRegL/">VICRegL</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.BarlowTwins/">BarlowTwins</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.WMSE/">WMSE</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.CorInfoMax/">CorInfoMax</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.FroSSL/">FroSSL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.LFR/">LFR</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.LpJEPA/">LpJEPA</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.MMCR/">MMCR</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.SFRIK/">SFRIK</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.SimCo/">SimCo</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.SSLEY/">SSLEY</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.VIbCReg/">VIbCReg</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.DINO/">DINO</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.DINOv2/">DINOv2</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.DINOv3/">DINOv3</a></li>
@@ -288,6 +382,11 @@
 <li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.SwAV/">SwAV</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.MSN/">MSN</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.Data2Vec/">Data2Vec</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.CPLearn/">CPLearn</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.JEM/">JEM</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.ReSSL/">ReSSL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.SimDINOv2/">SimDINOv2</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.TWIST/">TWIST</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.MAE/">MAE</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.BEiT/">BEiT</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.CMAE/">CMAE</a></li>
@@ -299,7 +398,22 @@
 <li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.LeJEPA/">LeJEPA</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.VISReg/">VISReg</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.SALT/">SALT</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.CAPI/">CAPI</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.IWM/">IWM</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.LambdaJEPA/">LambdaJEPA</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.FLIP/">FLIP</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.LeVLJEPA/">LeVLJEPA</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.SigLIP/">SigLIP</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.LeHami/">LeHami</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.LeWM/">LeWM</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.RCaux/">RCaux</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.SubJEPA/">SubJEPA</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.NEPA/">NEPA</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.DIET/">DIET</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.PointJEPA/">PointJEPA</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.RotNet/">RotNet</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.TS2Vec/">TS2Vec</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.methods.cplearn.CPLearnProjector/">CPLearnProjector</a></li>
 </ul>
 </details></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../../module/">stable_pretraining.module</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
@@ -311,6 +425,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.callbacks.OnlineKNN/">OnlineKNN</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.callbacks.OnlineWriter/">OnlineWriter</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.callbacks.RankMe/">RankMe</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.callbacks.Sparsity/">Sparsity</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.callbacks.LiDAR/">LiDAR</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.callbacks.EarlyStopping/">EarlyStopping</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../stable_pretraining.callbacks.TrainerInfo/">TrainerInfo</a></li>
@@ -521,16 +636,16 @@
 <h1>TeacherStudentWrapper<a class="headerlink" href="#teacherstudentwrapper" title="Link to this heading">#</a></h1>
 <dl class="py class">
 <dt class="sig sig-object py" id="stable_pretraining.backbone.TeacherStudentWrapper">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">stable_pretraining.backbone.</span></span><span class="sig-name descname"><span class="pre">TeacherStudentWrapper</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">student</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.pytorch.org/docs/stable/generated/torch.nn.Module.html#torch.nn.Module" title="(in PyTorch v2.16)"><span class="pre">Module</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">warm_init</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">base_ema_coefficient</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0.996</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">final_ema_coefficient</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">1</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../../_modules/stable_pretraining/backbone/utils/#TeacherStudentWrapper"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#stable_pretraining.backbone.TeacherStudentWrapper" title="Link to this definition">#</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">stable_pretraining.backbone.</span></span><span class="sig-name descname"><span class="pre">TeacherStudentWrapper</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">student</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.pytorch.org/docs/stable/generated/torch.nn.Module.html#torch.nn.Module" title="(in PyTorch v2.16)"><span class="pre">Module</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">warm_init</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">base_ema_coefficient</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0.996</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">final_ema_coefficient</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">1</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">update_buffers</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ema_schedule</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Literal" title="(in Python v3.15)"><span class="pre">Literal</span></a><span class="p"><span class="pre">[</span></span><span class="s"><span class="pre">'epoch'</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="s"><span class="pre">'step'</span></span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'epoch'</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../../_modules/stable_pretraining/backbone/utils/#TeacherStudentWrapper"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#stable_pretraining.backbone.TeacherStudentWrapper" title="Link to this definition">#</a></dt>
 <dd><p>Bases: <a class="reference external" href="https://docs.pytorch.org/docs/stable/generated/torch.nn.Module.html#torch.nn.Module" title="(in PyTorch v2.16)"><code class="xref py py-class docutils literal notranslate"><span class="pre">Module</span></code></a></p>
 <p>Backbone wrapper that implements teacher-student distillation via EMA.</p>
 <p>This is a wrapper for backbones that creates a teacher model as an exponential moving average (EMA) of the student model.
 It should be passed as the backbone to stable_pretraining.Module and accessed via
 forward_student() and forward_teacher() methods in your custom forward function.</p>
 <p>The teacher model is updated by taking a running average of the student’s
-parameters and buffers. When <cite>ema_coefficient == 0.0</cite>, the teacher and student
-are literally the same object, saving memory but forward passes through the teacher
-will not produce any gradients.</p>
+parameters and, by default, buffers. When both EMA endpoints are zero and
+<code class="docutils literal notranslate"><span class="pre">update_buffers=True</span></code>, the teacher and student are the same object, saving
+memory. Forward passes through the teacher will not produce any gradients.</p>
 <p>Usage example:</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">backbone</span> <span class="o">=</span> <span class="n">ResNet18</span><span class="p">()</span>
 <span class="n">wrapped_backbone</span> <span class="o">=</span> <span class="n">TeacherStudentWrapper</span><span class="p">(</span><span class="n">backbone</span><span class="p">)</span>
@@ -556,9 +671,24 @@ the teacher remains unchanged.
 Default is 0.996.</p></li>
 <li><p><strong>final_ema_coefficient</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a><em>, </em><em>optional</em>) – EMA decay factor at the end of training.
 Default is 1.</p></li>
+<li><p><strong>update_buffers</strong> – Whether EMA also updates floating-point buffers and
+copies integer buffers. Default is True. If False, teacher buffers
+evolve only through the teacher’s own forward passes (e.g. batch
+normalization in train mode); student buffers are not copied.</p></li>
+<li><p><strong>ema_schedule</strong> – Schedule clock used by <code class="docutils literal notranslate"><span class="pre">TeacherStudentCallback</span></code>.
+Default is <code class="docutils literal notranslate"><span class="pre">&quot;epoch&quot;</span></code>, which sets the coefficient before updating
+the teacher. <code class="docutils literal notranslate"><span class="pre">&quot;step&quot;</span></code> updates the teacher with the current
+coefficient, then schedules the next one using completed optimizer
+steps. The first step uses <code class="docutils literal notranslate"><span class="pre">base_ema_coefficient</span></code>.</p></li>
 </ul>
 </dd>
 </dl>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>Reconstruct the wrapper with the same <code class="docutils literal notranslate"><span class="pre">update_buffers</span></code> and
+<code class="docutils literal notranslate"><span class="pre">ema_schedule</span></code> settings when loading a state dict. These configuration
+options add no checkpoint keys; existing checkpoints remain compatible.</p>
+</div>
 <dl class="py method">
 <dt class="sig sig-object py" id="stable_pretraining.backbone.TeacherStudentWrapper.forward">
 <span class="sig-name descname"><span class="pre">forward</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../../_modules/stable_pretraining/backbone/utils/#TeacherStudentWrapper.forward"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#stable_pretraining.backbone.TeacherStudentWrapper.forward" title="Link to this definition">#</a></dt>
@@ -577,9 +707,8 @@ Commonly the teacher is evaluated, so we default to that.</p>
 <dt class="sig sig-object py" id="stable_pretraining.backbone.TeacherStudentWrapper.forward_teacher">
 <span class="sig-name descname"><span class="pre">forward_teacher</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../../_modules/stable_pretraining/backbone/utils/#TeacherStudentWrapper.forward_teacher"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#stable_pretraining.backbone.TeacherStudentWrapper.forward_teacher" title="Link to this definition">#</a></dt>
 <dd><p>Forward pass through the teacher network.</p>
-<p>By default, the teacher network does not require grad.
-If ema_coefficient == 0, then teacher==student,
-so we wrap in torch.no_grad() to ensure no gradients flow.</p>
+<p>The no-grad context also covers the shared teacher/student case when
+both EMA endpoints are zero and buffer updates are enabled.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -606,7 +735,7 @@ only one subtree exists, so it is sharded once.</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="stable_pretraining.backbone.TeacherStudentWrapper.update_ema_coefficient">
-<span class="sig-name descname"><span class="pre">update_ema_coefficient</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">epoch</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">total_epochs</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../../_modules/stable_pretraining/backbone/utils/#TeacherStudentWrapper.update_ema_coefficient"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#stable_pretraining.backbone.TeacherStudentWrapper.update_ema_coefficient" title="Link to this definition">#</a></dt>
+<span class="sig-name descname"><span class="pre">update_ema_coefficient</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">epoch</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">total_epochs</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span></span><a class="reference internal" href="../../../_modules/stable_pretraining/backbone/utils/#TeacherStudentWrapper.update_ema_coefficient"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#stable_pretraining.backbone.TeacherStudentWrapper.update_ema_coefficient" title="Link to this definition">#</a></dt>
 <dd><p>Update the EMA coefficient following a cosine schedule.</p>
 <dl class="simple">
 <dt>The EMA coefficient is updated following a cosine schedule:</dt><dd><p>ema_coefficient = final_ema_coefficient -
@@ -617,8 +746,10 @@ only one subtree exists, so it is sharded once.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
-<li><p><strong>epoch</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><em>int</em></a>) – Current epoch in the training loop.</p></li>
-<li><p><strong>total_epochs</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><em>int</em></a>) – Total number of epochs in the training loop.</p></li>
+<li><p><strong>epoch</strong> – Current epoch, or completed optimizer steps when the callback
+uses <code class="docutils literal notranslate"><span class="pre">ema_schedule=&quot;step&quot;</span></code>. The argument name is retained for
+compatibility with existing callers.</p></li>
+<li><p><strong>total_epochs</strong> – Total epochs, or total optimizer steps in step mode.</p></li>
 </ul>
 </dd>
 </dl>
@@ -626,7 +757,7 @@ only one subtree exists, so it is sharded once.</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="stable_pretraining.backbone.TeacherStudentWrapper.update_teacher">
-<span class="sig-name descname"><span class="pre">update_teacher</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="../../../_modules/stable_pretraining/backbone/utils/#TeacherStudentWrapper.update_teacher"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#stable_pretraining.backbone.TeacherStudentWrapper.update_teacher" title="Link to this definition">#</a></dt>
+<span class="sig-name descname"><span class="pre">update_teacher</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span></span><a class="reference internal" href="../../../_modules/stable_pretraining/backbone/utils/#TeacherStudentWrapper.update_teacher"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#stable_pretraining.backbone.TeacherStudentWrapper.update_teacher" title="Link to this definition">#</a></dt>
 <dd><p>Perform one EMA update step on the teacher’s parameters.</p>
 <dl class="simple">
 <dt>The update rule is:</dt><dd><p>teacher_param = ema_coefficient * teacher_param
@@ -635,7 +766,9 @@ only one subtree exists, so it is sharded once.</p>
 </dl>
 <p>This is done in a <cite>no_grad</cite> context to ensure the teacher’s parameters do
 not accumulate gradients, but the student remains fully trainable.</p>
-<p>Everything is updated, including buffers (e.g. batch norm running averages).</p>
+<p>Buffers (e.g. batch norm running averages) are updated only when
+<code class="docutils literal notranslate"><span class="pre">update_buffers=True</span></code>. Parameter-only EMA keeps a separate teacher
+even at zero decay so its buffers remain independent.</p>
 </dd></dl>
 
 </dd></dl>

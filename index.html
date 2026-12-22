@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>stable-pretraining &#8212; stable-pretraining 0.1.dev1+g00e0a4866 documentation</title>
+    <title>stable-pretraining &#8212; stable-pretraining 0.1.dev1+g2d226fddb documentation</title>
   
   
   
@@ -43,7 +43,7 @@
   <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="_static/documentation_options.js?v=ed31766c"></script>
+    <script src="_static/documentation_options.js?v=fd32d655"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/sg-tags.js?v=d80f6fa4"></script>
@@ -182,7 +182,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g00e0a4866 documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+g2d226fddb documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -206,9 +206,17 @@
 <li class="toctree-l1"><a class="reference internal" href="guides/quickstart/">Run your first SSL experiment</a></li>
 <li class="toctree-l1"><a class="reference internal" href="guides/custom_images/">Train SimCLR on your images</a></li>
 <li class="toctree-l1"><a class="reference internal" href="guides/online_evaluation/">Add an online probe</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guides/simco_cifar/">SimCo on CIFAR-10 and CIFAR-100</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guides/adnce/">ADNCE: adaptive contrastive comparisons</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guides/all4one/">All4One training and reference audit</a></li>
 <li class="toctree-l1"><a class="reference internal" href="guides/resume/">Resume training with full state</a></li>
 <li class="toctree-l1"><a class="reference internal" href="guides/jet/">Jet: invertible images, tokens, and exact logdet</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guides/cplearn/">CPLearn: collapse-proof non-contrastive learning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guides/mmcr/">MMCR: maximum manifold capacity representations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guides/levljepa/">LeVLJEPA integration and validation</a></li>
 <li class="toctree-l1"><a class="reference internal" href="guides/agents/">Use stable-pretraining with a coding agent</a></li>
+<li class="toctree-l1"><a class="reference internal" href="directclr/">DirectCLR</a></li>
+<li class="toctree-l1"><a class="reference internal" href="flip/">FLIP: masked image-text pretraining</a></li>
 <li class="toctree-l1"><a class="reference internal" href="cache_dir/">Cache directory &amp; run layout</a></li>
 <li class="toctree-l1"><a class="reference internal" href="cli/">CLI reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="tpu/">Google TPUs (experimental)</a></li>
@@ -218,14 +226,24 @@
 <li class="toctree-l1 has-children"><a class="reference internal" href="api/backbone/">stable_pretraining.backbone</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
 <li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.backbone.MLP/">MLP</a></li>
 <li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.backbone.Resnet9/">Resnet9</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.backbone.NetworkInNetwork/">NetworkInNetwork</a></li>
 <li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.backbone.ConvMixer/">ConvMixer</a></li>
 <li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.backbone.Jet/">Jet</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.backbone.TS2VecEncoder/">TS2VecEncoder</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.backbone.capi_backbone/">capi_backbone</a></li>
 <li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.backbone.from_timm/">from_timm</a></li>
 <li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.backbone.from_torchvision/">from_torchvision</a></li>
 <li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.backbone.set_embedding_dim/">set_embedding_dim</a></li>
 <li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.backbone.TeacherStudentWrapper/">TeacherStudentWrapper</a></li>
 <li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.backbone.DirectPredictor/">DirectPredictor</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.backbone.IterNorm/">IterNorm</a></li>
 <li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.backbone.EvalOnly/">EvalOnly</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.backbone.PointTokenizer/">PointTokenizer</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.backbone.PointSequencer/">PointSequencer</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.backbone.PointTokenTransformer/">PointTokenTransformer</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.backbone.DIMEmbedding/">DIMEmbedding</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.backbone.LocalGlobalCritic/">LocalGlobalCritic</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.backbone.farthest_point_indices/">farthest_point_indices</a></li>
 </ul>
 </details></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="api/data/">stable_pretraining.data</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
@@ -262,6 +280,52 @@
 <li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.losses.NegativeCosineSimilarity/">NegativeCosineSimilarity</a></li>
 <li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.losses.VICRegLoss/">VICRegLoss</a></li>
 <li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.losses.BarlowTwinsLoss/">BarlowTwinsLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.losses.ADNCELoss/">ADNCELoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.losses.AlignUniformLoss/">AlignUniformLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.losses.All4OneLoss/">All4OneLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.losses.BatchwiseBarlowTwinsLoss/">BatchwiseBarlowTwinsLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.losses.BayesNCLLoss/">BayesNCLLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.losses.BudgetConditionedReachabilityHead/">BudgetConditionedReachabilityHead</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.losses.CAPILoss/">CAPILoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.losses.CLIPLoss/">CLIPLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.losses.CorInfoMaxLoss/">CorInfoMaxLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.losses.COSTARLoss/">COSTARLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.losses.CPLearnLoss/">CPLearnLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.losses.DCLLoss/">DCLLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.losses.DenseCLLoss/">DenseCLLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.losses.DIMPriorLoss/">DIMPriorLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.losses.FlatNCELoss/">FlatNCELoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.losses.FroSSLLoss/">FroSSLLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.losses.HCLLoss/">HCLLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.losses.JEMLoss/">JEMLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.losses.LeHamiLoss/">LeHamiLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.losses.LeVLJEPALoss/">LeVLJEPALoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.losses.LeWMLoss/">LeWMLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.losses.LocalDIMLoss/">LocalDIMLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.losses.MECLoss/">MECLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.losses.MMCRLoss/">MMCRLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.losses.MSFLoss/">MSFLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.losses.ProtoNCELoss/">ProtoNCELoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.losses.PVCLoss/">PVCLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.losses.RCauxLoss/">RCauxLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.losses.RDMReg/">RDMReg</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.losses.ReSALoss/">ReSALoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.losses.ReSSLLoss/">ReSSLLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.losses.RINCELoss/">RINCELoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.losses.SACRegLoss/">SACRegLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.losses.SCELoss/">SCELoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.losses.SFRIKLoss/">SFRIKLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.losses.SigLIPLoss/">SigLIPLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.losses.SimCoLoss/">SimCoLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.losses.SimDINOv2Loss/">SimDINOv2Loss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.losses.SlicedWassersteinDistance/">SlicedWassersteinDistance</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.losses.SpectralContrastiveLoss/">SpectralContrastiveLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.losses.SSLEYLoss/">SSLEYLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.losses.SubJEPALoss/">SubJEPALoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.losses.SufficientStatisticsLoss/">SufficientStatisticsLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.losses.TS2VecLoss/">TS2VecLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.losses.TWISTLoss/">TWISTLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.losses.VIbCRegLoss/">VIbCRegLoss</a></li>
 </ul>
 </details></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="api/manager/">stable_pretraining.manager</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
@@ -278,10 +342,40 @@
 <li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.SimSiam/">SimSiam</a></li>
 <li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.PIRL/">PIRL</a></li>
 <li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.TiCO/">TiCO</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.ADNCE/">ADNCE</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.AlignUniform/">AlignUniform</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.All4One/">All4One</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.BayesNCL/">BayesNCL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.CMC/">CMC</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.COSTAR/">COSTAR</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.DCL/">DCL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.DenseCL/">DenseCL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.DirectCLR/">DirectCLR</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.EquiMod/">EquiMod</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.FlatNCE/">FlatNCE</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.HCL/">HCL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.LocalDIM/">LocalDIM</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.MEC/">MEC</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.MSF/">MSF</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.PCL/">PCL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.PolyView/">PolyView</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.ReSA/">ReSA</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.RINCE/">RINCE</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.SCE/">SCE</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.SpectralCL/">SpectralCL</a></li>
 <li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.VICReg/">VICReg</a></li>
 <li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.VICRegL/">VICRegL</a></li>
 <li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.BarlowTwins/">BarlowTwins</a></li>
 <li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.WMSE/">WMSE</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.CorInfoMax/">CorInfoMax</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.FroSSL/">FroSSL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.LFR/">LFR</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.LpJEPA/">LpJEPA</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.MMCR/">MMCR</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.SFRIK/">SFRIK</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.SimCo/">SimCo</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.SSLEY/">SSLEY</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.VIbCReg/">VIbCReg</a></li>
 <li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.DINO/">DINO</a></li>
 <li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.DINOv2/">DINOv2</a></li>
 <li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.DINOv3/">DINOv3</a></li>
@@ -289,6 +383,11 @@
 <li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.SwAV/">SwAV</a></li>
 <li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.MSN/">MSN</a></li>
 <li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.Data2Vec/">Data2Vec</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.CPLearn/">CPLearn</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.JEM/">JEM</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.ReSSL/">ReSSL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.SimDINOv2/">SimDINOv2</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.TWIST/">TWIST</a></li>
 <li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.MAE/">MAE</a></li>
 <li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.BEiT/">BEiT</a></li>
 <li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.CMAE/">CMAE</a></li>
@@ -300,7 +399,22 @@
 <li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.LeJEPA/">LeJEPA</a></li>
 <li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.VISReg/">VISReg</a></li>
 <li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.SALT/">SALT</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.CAPI/">CAPI</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.IWM/">IWM</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.LambdaJEPA/">LambdaJEPA</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.FLIP/">FLIP</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.LeVLJEPA/">LeVLJEPA</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.SigLIP/">SigLIP</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.LeHami/">LeHami</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.LeWM/">LeWM</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.RCaux/">RCaux</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.SubJEPA/">SubJEPA</a></li>
 <li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.NEPA/">NEPA</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.DIET/">DIET</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.PointJEPA/">PointJEPA</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.RotNet/">RotNet</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.TS2Vec/">TS2Vec</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.methods.cplearn.CPLearnProjector/">CPLearnProjector</a></li>
 </ul>
 </details></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="api/module/">stable_pretraining.module</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
@@ -312,6 +426,7 @@
 <li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.callbacks.OnlineKNN/">OnlineKNN</a></li>
 <li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.callbacks.OnlineWriter/">OnlineWriter</a></li>
 <li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.callbacks.RankMe/">RankMe</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.callbacks.Sparsity/">Sparsity</a></li>
 <li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.callbacks.LiDAR/">LiDAR</a></li>
 <li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.callbacks.EarlyStopping/">EarlyStopping</a></li>
 <li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.callbacks.TrainerInfo/">TrainerInfo</a></li>
@@ -594,8 +709,8 @@ dict; attach online probes and representation diagnostics; run through
 <a class="reference external" href="https://galilai-group.github.io/stable-pretraining/guides/resume/">Resume training</a> ·
 <a class="reference external" href="https://galilai-group.github.io/stable-pretraining/guides/jet/">Jet invertible encoder</a> ·
 <a class="reference external" href="https://galilai-group.github.io/stable-pretraining/guides/agents/">Using AI agents</a> · <a class="reference external" href="https://discord.gg/adzpqWKM25">Discord</a></p>
-<p>The method catalog includes SimCLR, DINO, MAE, BYOL, VICReg, LeJEPA, and more.
-The experimental <a class="reference internal" href="#jax-backend"><span class="xref myst">JAX backend</span></a> is opt-in.</p>
+<p>The method catalog includes SimCLR, DINO, MAE, BYOL, VICReg, DIET, LeJEPA,
+and more. The experimental <a class="reference internal" href="#jax-backend"><span class="xref myst">JAX backend</span></a> is opt-in.</p>
 <section id="table-of-contents">
 <h2>Table of Contents<a class="headerlink" href="#table-of-contents" title="Link to this heading">#</a></h2>
 <ul class="simple">
@@ -1533,30 +1648,70 @@ spt<span class="w"> </span>registry<span class="w"> </span>migrate<span class="w
 <td><p><code class="docutils literal notranslate"><span class="pre">NTXEntLoss</span></code></p></td>
 <td><p>Contrastive learning with 2 augmented views</p></td>
 </tr>
-<tr class="row-even"><td><p>BYOL</p></td>
+<tr class="row-even"><td><p>TS2Vec</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">forward.ts2vec</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">TS2VecLoss</span></code></p></td>
+<td><p>Hierarchical contrast over aligned time-series contexts</p></td>
+</tr>
+<tr class="row-odd"><td><p>BYOL</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">forward.byol</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">BYOLLoss</span></code></p></td>
 <td><p>Momentum-based self-distillation without negatives</p></td>
+</tr>
+<tr class="row-even"><td><p>MEC</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">forward.mec</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">MECLoss</span></code></p></td>
+<td><p>Maximum entropy coding of the cross-view correlation</p></td>
 </tr>
 <tr class="row-odd"><td><p>VICReg</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">forward.vicreg</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">VICRegLoss</span></code></p></td>
 <td><p>Variance-invariance-covariance regularization</p></td>
 </tr>
+<tr class="row-even"><td><p>Rectified LpJEPA</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">forward.lpjepa</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">RDMReg</span></code></p></td>
+<td><p>Two-view invariance and rectified distribution matching</p></td>
+</tr>
+<tr class="row-odd"><td><p>VIbCReg</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">forward.vibcreg</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">VIbCRegLoss</span></code></p></td>
+<td><p>VICReg with IterNorm and scale-invariant feature decorrelation</p></td>
+</tr>
 <tr class="row-even"><td><p>Barlow Twins</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">forward.barlow_twins</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">BarlowTwinsLoss</span></code></p></td>
 <td><p>Cross-correlation matrix alignment to identity</p></td>
 </tr>
-<tr class="row-odd"><td><p>SwAV</p></td>
+<tr class="row-odd"><td><p>SSL-EY</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">forward.ssley</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">SSLEYLoss</span></code></p></td>
+<td><p>Unconstrained stochastic CCA on two views</p></td>
+</tr>
+<tr class="row-even"><td><p>SwAV</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">forward.swav</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">SwAVLoss</span></code></p></td>
 <td><p>Online clustering with Sinkhorn-Knopp normalization</p></td>
 </tr>
-<tr class="row-even"><td><p>NNCLR</p></td>
+<tr class="row-odd"><td><p>CPLearn</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">forward.cplearn</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">CPLearnLoss</span></code></p></td>
+<td><p>Invariance + uniform prior matching over a frozen random code dictionary</p></td>
+</tr>
+<tr class="row-even"><td><p>TWIST</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">forward.twist</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">TWISTLoss</span></code></p></td>
+<td><p>Twin class distributions: consistency + sharpness − diversity</p></td>
+</tr>
+<tr class="row-odd"><td><p>NNCLR</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">forward.nnclr</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">NTXEntLoss</span></code></p></td>
 <td><p>Nearest-neighbor contrastive learning</p></td>
+</tr>
+<tr class="row-even"><td><p>ReSA</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">forward.resa</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">ReSALoss</span></code></p></td>
+<td><p>Contrastive learning with Sinkhorn self-assigned soft targets</p></td>
 </tr>
 <tr class="row-odd"><td><p>DINO</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">forward.dino</span></code></p></td>
@@ -1568,10 +1723,40 @@ spt<span class="w"> </span>registry<span class="w"> </span>migrate<span class="w
 <td><p><code class="docutils literal notranslate"><span class="pre">DINOv2Loss</span></code>, <code class="docutils literal notranslate"><span class="pre">iBOTPatchLoss</span></code></p></td>
 <td><p>DINO + iBOT masked patch prediction</p></td>
 </tr>
+<tr class="row-odd"><td><p>CAPI</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">forward.capi</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">CAPILoss</span></code></p></td>
+<td><p>Masked prediction of position-wise balanced teacher clusters</p></td>
+</tr>
+<tr class="row-even"><td><p>SimDINOv2</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">forward.simdinov2</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">SimDINOv2Loss</span></code></p></td>
+<td><p>DINOv2 without prototypes: cosine + coding-rate + masked patches</p></td>
+</tr>
+<tr class="row-odd"><td><p>Local DIM</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">forward.local_dim</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">LocalDIMLoss</span></code>, <code class="docutils literal notranslate"><span class="pre">DIMPriorLoss</span></code></p></td>
+<td><p>Mutual information between global and local features</p></td>
+</tr>
+<tr class="row-even"><td><p>JEM</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">forward.jem</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">JEMLoss</span></code></p></td>
+<td><p>Patch-level alignment across views on one patch grid</p></td>
+</tr>
+<tr class="row-odd"><td><p>EquiMod</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">forward.equimod</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">NTXEntLoss</span></code></p></td>
+<td><p>SimCLR + augmentation-equivariance predictor on 3 views</p></td>
+</tr>
+<tr class="row-even"><td><p>RotNet</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">forward.rotnet</span></code></p></td>
+<td><p>cross-entropy</p></td>
+<td><p>Predict which of four rotations was applied to the image</p></td>
+</tr>
 </tbody>
 </table>
 </div>
-<p>The table above covers forward functions for use with <code class="docutils literal notranslate"><span class="pre">spt.Module</span></code>. For 30 full <code class="docutils literal notranslate"><span class="pre">LightningModule</span></code> implementations (BEiT, CMAE, Data2Vec, iBOT, iGPT, IJEPA, LeJEPA, MAE, MaskFeat, MIMRefiner, MoCov2, MoCov3, MSN, PIRL, SimMIM, SimSiam, TiCO, VICRegL, VISReg, WMSE, and more), see <a class="reference external" href="METHODS.md"><span class="xref myst"><code class="docutils literal notranslate"><span class="pre">METHODS.md</span></code></span></a> and <code class="docutils literal notranslate"><span class="pre">stable_pretraining/methods/</span></code>.</p>
+<p>The table above covers forward functions for use with <code class="docutils literal notranslate"><span class="pre">spt.Module</span></code>. For the full <code class="docutils literal notranslate"><span class="pre">LightningModule</span></code> implementations of every method (BEiT, CMAE, Data2Vec, iBOT, iGPT, IJEPA, LeJEPA, MAE, MaskFeat, MIMRefiner, MoCov2, MoCov3, MSN, PIRL, SimMIM, SimSiam, TiCO, VICRegL, VISReg, WMSE, and more), see <a class="reference external" href="METHODS.md"><span class="xref myst"><code class="docutils literal notranslate"><span class="pre">METHODS.md</span></code></span></a> and <code class="docutils literal notranslate"><span class="pre">stable_pretraining/methods/</span></code>.</p>
 <p><a id="backbones"></a></p>
 </section>
 <section id="backbones">
@@ -1945,12 +2130,11 @@ scaled to the batch size used here. <strong>No per-method hyperparameter
 tuning was performed.</strong> Several methods (e.g. MIM-family at short
 schedules, whitening methods at small batch) are known to need
 longer training or larger batches to reach their headline accuracy.
-Treat the table as a sanity-check sweep over the 27 method classes,
+Treat the table as a sanity-check sweep over the 29 method classes,
 not a SOTA comparison.</p>
 </div></blockquote>
-<p>Online linear probe and 20-NN probe top-1 accuracy on Imagenette,
-single A100, no W&amp;B. Full details, hyperparameters per method, and
-reproduction commands:
+<p>Best online linear-probe and 20-NN top-1 accuracy on Imagenette, no W&amp;B.
+Full details, per-method hyperparameters, and reproduction commands:
 <a class="reference external" href="benchmarks/imagenet10/RESULTS.md"><span class="xref myst"><code class="docutils literal notranslate"><span class="pre">benchmarks/imagenet10/RESULTS.md</span></code></span></a>.</p>
 <div class="pst-scrollable-table-container"><table class="table">
 <thead>
@@ -2011,30 +2195,40 @@ reproduction commands:
 <td class="text-right"><p>73.3%</p></td>
 <td class="text-right"><p>74.9%</p></td>
 </tr>
-<tr class="row-even"><td><p>VICRegL</p></td>
+<tr class="row-even"><td><p>SimDINOv2</p></td>
+<td><p>self-distill (comp + expa)</p></td>
+<td class="text-right"><p>73.6%</p></td>
+<td class="text-right"><p>74.8%</p></td>
+</tr>
+<tr class="row-odd"><td><p>VICRegL</p></td>
 <td><p>VICReg + local matching</p></td>
 <td class="text-right"><p>67.2%</p></td>
 <td class="text-right"><p>72.7%</p></td>
 </tr>
-<tr class="row-odd"><td><p>CMAE</p></td>
+<tr class="row-even"><td><p>CMAE</p></td>
 <td><p>MAE + contrastive</p></td>
 <td class="text-right"><p>61.9%</p></td>
 <td class="text-right"><p>72.2%</p></td>
 </tr>
-<tr class="row-even"><td><p>MoCo v2</p></td>
+<tr class="row-odd"><td><p>MoCo v2</p></td>
 <td><p>momentum + queue</p></td>
 <td class="text-right"><p>70.0%</p></td>
 <td class="text-right"><p>70.8%</p></td>
 </tr>
-<tr class="row-odd"><td><p>BYOL</p></td>
+<tr class="row-even"><td><p>BYOL</p></td>
 <td><p>EMA target + predictor</p></td>
 <td class="text-right"><p>56.0%</p></td>
 <td class="text-right"><p>63.9%</p></td>
 </tr>
-<tr class="row-even"><td><p>SimSiam</p></td>
+<tr class="row-odd"><td><p>SimSiam</p></td>
 <td><p>siamese + stop-grad</p></td>
 <td class="text-right"><p>54.9%</p></td>
 <td class="text-right"><p>62.8%</p></td>
+</tr>
+<tr class="row-even"><td><p>IWM †</p></td>
+<td><p>predictive + action-conditioned</p></td>
+<td class="text-right"><p>48.1%</p></td>
+<td class="text-right"><p>60.3%</p></td>
 </tr>
 <tr class="row-odd"><td><p>iBOT</p></td>
 <td><p>DINO + masked-patch loss</p></td>
@@ -2104,7 +2298,9 @@ reproduction commands:
 </tbody>
 </table>
 </div>
-<p>* = run still climbing at time of writing.</p>
+<p>* = run still climbing at time of writing.
+† = batch 64 on 1 GPU; an I-JEPA re-run in that same setup reaches 50.8% /
+69.9%, above IWM (the IJEPA row is the original sweep run).</p>
 </section>
 </section>
 <div class="toctree-wrapper compound">
@@ -2113,9 +2309,17 @@ reproduction commands:
 <li class="toctree-l1"><a class="reference internal" href="guides/quickstart/">Run your first SSL experiment</a></li>
 <li class="toctree-l1"><a class="reference internal" href="guides/custom_images/">Train SimCLR on your images</a></li>
 <li class="toctree-l1"><a class="reference internal" href="guides/online_evaluation/">Add an online probe</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guides/simco_cifar/">SimCo on CIFAR-10 and CIFAR-100</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guides/adnce/">ADNCE: adaptive contrastive comparisons</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guides/all4one/">All4One training and reference audit</a></li>
 <li class="toctree-l1"><a class="reference internal" href="guides/resume/">Resume training with full state</a></li>
 <li class="toctree-l1"><a class="reference internal" href="guides/jet/">Jet: invertible images, tokens, and exact logdet</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guides/cplearn/">CPLearn: collapse-proof non-contrastive learning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guides/mmcr/">MMCR: maximum manifold capacity representations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guides/levljepa/">LeVLJEPA integration and validation</a></li>
 <li class="toctree-l1"><a class="reference internal" href="guides/agents/">Use stable-pretraining with a coding agent</a></li>
+<li class="toctree-l1"><a class="reference internal" href="directclr/">DirectCLR</a></li>
+<li class="toctree-l1"><a class="reference internal" href="flip/">FLIP: masked image-text pretraining</a></li>
 <li class="toctree-l1"><a class="reference internal" href="cache_dir/">Cache directory &amp; run layout</a></li>
 <li class="toctree-l1"><a class="reference internal" href="cli/">CLI reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="tpu/">Google TPUs (experimental)</a></li>
