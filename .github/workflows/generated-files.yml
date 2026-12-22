@@ -4,7 +4,7 @@ name: generated-files
 # README.md / THIRD_PARTY_NOTICES.md / stable_pretraining/__init__.pyi) after a
 # merge to main. Pull requests that add or change a method only touch their
 # folder; this job brings the listings up to date and commits only if they
-# changed. It never runs on pull requests, so forks need no permissions.
+# changed. It never runs on pull requests, so forks never see its token.
 
 on:
   push:
@@ -25,13 +25,20 @@ concurrency:
 jobs:
   regenerate:
     # Never react to this workflow's own commit.
-    if: github.actor != 'github-actions[bot]'
+    if: >-
+      github.actor != 'github-actions[bot]' &&
+      !startsWith(github.event.head_commit.message, '[Bot] Regenerate method listings')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           ref: main
           fetch-depth: 0
+          # main requires pull requests and the built-in Actions token cannot be
+          # allowed to bypass that, so pushes use a fine-grained token (Contents:
+          # read and write on this repository only) of a maintainer who can.
+          # Falls back to the built-in token when the secret is not set.
+          token: ${{ secrets.GENERATED_FILES_TOKEN || github.token }}
       - uses: astral-sh/setup-uv@v6
         with:
           enable-cache: true
