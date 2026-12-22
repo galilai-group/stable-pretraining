@@ -92,8 +92,10 @@ def visreg_forward(self, batch, stage):
         output: VISRegOutput = self.model.forward(images=images)
         out["label"] = batch["label"].long()
 
-    out["loss"] = output.loss
     out["embedding"] = output.embedding
+    if output.loss is None:  # eval mode computes no loss
+        return out
+    out["loss"] = output.loss
 
     self.log(
         f"{stage}/visreg",
@@ -105,7 +107,7 @@ def visreg_forward(self, batch, stage):
     self.log(
         f"{stage}/inv", output.inv_loss, on_step=True, on_epoch=True, sync_dist=True
     )
-    self.log(f"{stage}/loss", output.loss, on_step=True, on_epoch=True, sync_dist=True)
+    # The forward function logs ``{stage}/loss`` (and its terms) itself.
     return out
 
 

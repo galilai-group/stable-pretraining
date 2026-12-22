@@ -9,6 +9,7 @@ import lightning as pl
 import torch
 
 import stable_pretraining as spt
+from stable_pretraining.methods.costar.forward import _costar_ssl
 
 from .common import evaluation, move, require
 from .components import OutcomeModel, loss_statistics, weighted_loss
@@ -114,14 +115,16 @@ class SSLValidationLoss(pl.Callback):
         dataloader_idx: int = 0,
     ) -> None:
         # COSTAR's validation stage emits clean embeddings, so evaluate the
-        # contrastive objective on two augmented views through the tensor API.
+        # contrastive objective on two augmented views directly (no logging,
+        # no EMA update).
         history, mask = batch["dynamic_history"], batch["valid_mask"]
-        loss = pl_module(
+        loss = _costar_ssl(
+            pl_module,
             pl_module.augmentation(history, mask),
             pl_module.augmentation(history, mask),
-            static_features=batch["static_features"],
-            valid_mask=mask,
-        ).loss
+            batch["static_features"],
+            mask,
+        )["loss"]
         pl_module.log(
             "val/loss",
             loss,

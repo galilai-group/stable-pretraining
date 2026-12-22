@@ -48,4 +48,4 @@ repos:
         require_serial: true
         args:
           - --skip=logs/**,data/**,*.ipynb
-          - --ignore-words-list=socio-economic,nce,nin,reacher,carin
+          - --ignore-words-list=socio-economic,nce,nin,reacher,carin,enver

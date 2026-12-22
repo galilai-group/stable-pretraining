@@ -8,7 +8,7 @@ import torch
 from torch.utils.data import DataLoader
 
 import stable_pretraining as spt
-from stable_pretraining.tests.unit.test_flip import TinyTextEncoder, tiny_flip
+from stable_pretraining.tests.methods.flip.test_flip import TinyTextEncoder, tiny_flip
 
 pytestmark = [pytest.mark.regression, pytest.mark.usefixtures("interaction_runtime")]
 

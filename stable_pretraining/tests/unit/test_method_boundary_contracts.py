@@ -9,7 +9,8 @@ from torch import nn
 from timm.models.vision_transformer import VisionTransformer
 
 from stable_pretraining import methods
-from stable_pretraining.methods.data2vec import _BlockHook
+from stable_pretraining.methods.cmae.forward import _split as _cmae_split
+from stable_pretraining.methods.data2vec.forward import _BlockHook
 
 pytestmark = pytest.mark.unit
 
@@ -52,7 +53,11 @@ def test_joint_embedding_methods_accept_existing_encoder_for_evaluation(name):
     with torch.no_grad():
         output = model(images)
     assert output.embedding.shape == (2, 24) and torch.isfinite(output.embedding).all()
-    assert output.loss.item() == 0
+    if isinstance(model, methods.Method):
+        # Migrated methods compute no loss in eval mode (uniform tensor API).
+        assert output.loss is None
+    else:
+        assert output.loss.item() == 0
 
 
 @pytest.mark.parametrize(
@@ -86,7 +91,7 @@ def test_beit_evaluation_with_existing_encoder_needs_no_tokenizer(has_cls):
         encoder_name=encoder(has_cls), patch_size=8, image_size=32, vocab_size=8
     ).eval()
     result = model(torch.randn(2, 3, 32, 32))
-    assert result.embedding.shape == (2, 24) and result.loss.item() == 0
+    assert result.embedding.shape == (2, 24) and result.loss is None
 
 
 @pytest.mark.parametrize("name", ["CMAE", "VICRegL"])
@@ -106,7 +111,7 @@ def test_methods_without_cls_pool_all_patch_features(name):
     torch.testing.assert_close(result.embedding, expected)
     if name == "CMAE":
         tokens = torch.randn(2, 4, 24)
-        pooled, patches = model._split(tokens)
+        pooled, patches = _cmae_split(model, tokens)
         torch.testing.assert_close(pooled, tokens.mean(1))
         assert patches is tokens
 
@@ -133,7 +138,7 @@ def test_patch_only_encoders_keep_all_tokens(name):
 
 
 @pytest.mark.parametrize("name", ["DINO", "iBOT"])
-def test_teacher_temperature_reaches_final_value_after_warmup(name):
+def test_teacher_temperature_reaches_final_value_after_warmup(name, monkeypatch):
     args = dict(
         encoder_name=encoder(), projector_hidden_dim=16, projector_bottleneck_dim=8
     )
@@ -143,13 +148,29 @@ def test_teacher_temperature_reaches_final_value_after_warmup(name):
         else {"n_cls_prototypes": 8, "n_patch_prototypes": 8, "image_size": 32}
     )
     model = getattr(methods, name)(**args)
-    model._trainer = SimpleNamespace(
-        current_epoch=model.warmup_epochs_temperature_teacher + 5
-    )
-    assert model._teacher_temperature() == model.temperature_teacher
+    epoch = model.warmup_epochs_temperature_teacher + 5
     if name == "iBOT":
-        with pytest.raises(ValueError, match="global_views"):
+        from stable_pretraining.methods.ibot.forward import _teacher_temperature
+
+        model._trainer = SimpleNamespace(current_epoch=epoch)
+        assert _teacher_temperature(model) == model.temperature_teacher
+        model._trainer = None
+        # Migrated methods pack tensors with ``multi_crop``, which raises TypeError.
+        with pytest.raises(TypeError, match="global_views"):
             model()
+        return
+    # DINO: the temperature forward.dino hands to the centering step.
+    monkeypatch.setattr(type(model), "current_epoch", property(lambda self: epoch))
+    temperatures = []
+    center = model.dino_loss.softmax_center_teacher
+
+    def record(logits, teacher_temp, **kwargs):
+        temperatures.append(teacher_temp)
+        return center(logits, teacher_temp=teacher_temp, **kwargs)
+
+    model.dino_loss.softmax_center_teacher = record
+    model(global_views=[torch.randn(2, 3, 32, 32) for _ in range(2)])
+    assert temperatures == [model.temperature_teacher]
 
 
 def test_dinov3_requires_cls_and_handles_pooled_features():
@@ -168,7 +189,7 @@ def test_dinov3_requires_cls_and_handles_pooled_features():
 
 
 def test_shuffle_patches_resizes_nondivisible_square_and_rejects_rectangle():
-    from stable_pretraining.methods.pirl import _shuffle_patches
+    from stable_pretraining.methods.pirl.forward import _shuffle_patches
 
     image = torch.rand(2, 3, 7, 7, requires_grad=True)
     result = _shuffle_patches(image, grid=3)
@@ -204,7 +225,7 @@ def test_distribution_regularized_methods_evaluate_without_views(monkeypatch, na
     images = torch.randn(2, 3, 32, 32)
     result = model(images=images)
     torch.testing.assert_close(result.embedding, backbone(images))
-    assert result.loss.item() == result.inv_loss.item() == 0
+    assert result.loss is None and "inv_loss" not in result
 
 
 @pytest.mark.parametrize("backbone", [None, {}, 4])

@@ -1,4 +1,3 @@
-from .capi import CAPIEMA
 from .checkpoint_sklearn import (
     SklearnCheckpoint,
     WandbCheckpoint,
@@ -20,7 +19,6 @@ from .hardware_monitor import HardwareMonitor
 from .rankme import RankMe
 from .sparsity import Sparsity
 from .teacher_student import TeacherStudentCallback
-from .ts2vec import TS2VecAveraging
 from .trainer_info import LoggingCallback, ModuleSummary, TrainerInfo, SLURMInfo
 from .utils import EarlyStopping
 from .writer import OnlineWriter
@@ -35,7 +33,6 @@ from .unused_parameters import LogUnusedParametersOnce
 from .hf_models import HuggingFaceCheckpointCallback
 
 __all__ = [
-    CAPIEMA,
     OnlineProbe,
     OnlineImageDecoder,
     ReconViz,
@@ -57,7 +54,6 @@ __all__ = [
     LiDAR,
     ImageRetrieval,
     TeacherStudentCallback,
-    TS2VecAveraging,
     CLIPZeroShot,
     EmbeddingCache,
     EpochMilestones,
@@ -73,3 +69,8 @@ __all__ = [
     OrderedQueue,
     UnsortedQueue,
 ]
+
+# Method-specific callbacks live in their method folder (``methods/<name>/callbacks.py``).
+from stable_pretraining._compat import moved_names_getattr as _moved_names_getattr  # noqa: E402
+
+__getattr__ = _moved_names_getattr(__name__)

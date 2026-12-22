@@ -119,13 +119,16 @@ def make_two_view_forward(method_cls):
             n_repeat = max(embedding.shape[0] // B, 1)
             label_views = [views[i]["label"] for i in range(n_repeat)]
             out["label"] = torch.cat(label_views, dim=0).long()
-        self.log(
-            f"{stage}/loss",
-            output.loss,
-            on_step=True,
-            on_epoch=True,
-            sync_dist=True,
-        )
+        if not issubclass(method_cls, spt.methods.Method):
+            # A Method's forward function logs ``{stage}/loss`` itself; logging
+            # it again with other arguments makes Lightning raise.
+            self.log(
+                f"{stage}/loss",
+                output.loss,
+                on_step=True,
+                on_epoch=True,
+                sync_dist=True,
+            )
         return out
 
     return fwd

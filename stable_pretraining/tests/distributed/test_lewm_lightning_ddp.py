@@ -5,7 +5,7 @@ import pytest
 import torch
 from torch.utils.data import DataLoader
 
-from stable_pretraining.tests.unit.test_lewm_training import (
+from stable_pretraining.tests.methods.lewm.test_lewm_training import (
     SyntheticSequences,
     make_method,
 )

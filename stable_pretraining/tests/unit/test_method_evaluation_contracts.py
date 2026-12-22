@@ -8,6 +8,7 @@ import torch
 from timm.models.vision_transformer import VisionTransformer
 
 from stable_pretraining import methods
+from stable_pretraining.methods.igpt.forward import _causal_forward_features
 
 pytestmark = pytest.mark.unit
 
@@ -73,7 +74,11 @@ def test_evaluation_with_prebuilt_encoder_returns_finite_features_and_zero_loss(
         )
     assert output.embedding.shape == (2, 24)
     assert torch.isfinite(output.embedding).all()
-    assert output.loss.item() == 0
+    if isinstance(model, methods.Method):
+        # Migrated methods compute no loss in eval mode (uniform tensor API).
+        assert output.loss is None
+    else:
+        assert output.loss.item() == 0
     assert not output.embedding.requires_grad
 
 
@@ -112,7 +117,8 @@ def test_local_crops_receive_gradients_and_teacher_remains_detached(name):
     output.loss.backward()
     assert local.grad is not None and local.grad.abs().sum() > 0
     assert all(p.grad is None for p in model.backbone.teacher.parameters())
-    with pytest.raises(ValueError, match="global_views"):
+    # Migrated methods pack tensors with ``multi_crop``, which raises TypeError.
+    with pytest.raises(TypeError, match="global_views"):
         model()
 
 
@@ -123,22 +129,22 @@ def test_igpt_legacy_attention_fallback_preserves_causality(monkeypatch, cls_tok
     )
     model = methods.iGPT(encoder_name=encoder, patch_size=8, image_size=32)
     images = torch.randn(2, 3, 32, 32)
-    expected = model._causal_forward_features(images)
+    expected = _causal_forward_features(model, images)
     changed = images.clone()
     changed[:, :, -8:, -8:] += 20
     torch.testing.assert_close(
-        model._causal_forward_features(changed)[:, :-1], expected[:, :-1]
+        _causal_forward_features(model, changed)[:, :-1], expected[:, :-1]
     )
     for block in encoder.blocks:
         monkeypatch.setattr(
             block, "forward", Mock(side_effect=TypeError("unexpected attn_mask"))
         )
-    actual = model._causal_forward_features(images)
+    actual = _causal_forward_features(model, images)
     torch.testing.assert_close(actual, expected)
     changed = images.clone()
     changed[:, :, -8:, -8:] += 20
     torch.testing.assert_close(
-        model._causal_forward_features(changed)[:, :-1], actual[:, :-1]
+        _causal_forward_features(model, changed)[:, :-1], actual[:, :-1]
     )
     loss = model(images).loss
     loss.backward()

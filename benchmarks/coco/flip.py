@@ -1,6 +1,6 @@
 """Reduced-scale FLIP training and full-candidate retrieval on COCO 2017.
 
-See docs/source/flip.rst for the data layout and experiment commands.
+See stable_pretraining/methods/flip/guide.rst for the data layout and experiment commands.
 """
 
 import argparse

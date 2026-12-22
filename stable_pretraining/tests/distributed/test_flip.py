@@ -10,7 +10,7 @@ import torch.multiprocessing as mp
 import torch.nn.functional as F
 from torch.nn.parallel import DistributedDataParallel
 
-from stable_pretraining.tests.unit.test_flip import tiny_flip
+from stable_pretraining.tests.methods.flip.test_flip import tiny_flip
 
 
 def _compare_global_batch(rank, rendezvous):

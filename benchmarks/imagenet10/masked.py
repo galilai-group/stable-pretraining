@@ -71,14 +71,8 @@ def make_masked_forward(method_cls):
         out = method_cls.forward(self, batch["image"])
         result = {"embedding": out.embedding}
         if self.training:
+            # The method's forward function logs f"{stage}/loss" itself.
             result["loss"] = out.loss
-            self.log(
-                f"{stage}/loss",
-                out.loss,
-                on_step=True,
-                on_epoch=True,
-                sync_dist=True,
-            )
         if "label" in batch:
             result["label"] = batch["label"].long()
         return result

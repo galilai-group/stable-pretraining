@@ -322,7 +322,7 @@ def test_poly_view_forward_backward_three_views(loss: str):
     v1, v2 = _two_views()
     output = model(v1, v2, v1.flip(-1))
     assert output.embedding.shape == (3 * B, model.embed_dim)
-    assert output.projection.shape == (3 * B, 64)
+    assert "projection" not in output  # forward.poly_view returns no projection
     _assert_loss_and_backward(model, output)
 
 
@@ -413,7 +413,7 @@ def test_cmc_forward_backward():
     model.eval()
     with torch.no_grad():
         output = model(torch.cat([l_view, ab_view], dim=1))
-    assert output.loss.item() == 0.0
+    assert output.loss is None
     assert output.embedding.shape == (B, 2 * model.embed_dim)
 
 
@@ -685,7 +685,7 @@ def test_local_dim_forward_backward():
     g = torch.Generator().manual_seed(0)
     images = torch.randn(B, C, 32, 32, generator=g)
     output = model(images)
-    assert output.local_features.shape == (B, 256, 8, 8)
+    assert output["layer3"].shape == (B, 256, 8, 8)  # local map, by layer name
     _assert_loss_and_backward(model, output)
 
 
@@ -803,10 +803,11 @@ def test_rotnet_forward_backward():
     ],
 )
 def test_eval_mode_no_loss(method_name: str, kwargs: dict) -> None:
-    """Eval-mode smoke: each method returns a finite loss + usable embedding.
+    """Eval-mode smoke: each method returns a usable embedding.
 
-    Loss should be zero (or at least finite) and the embedding tensor must
-    have the expected shape so the method is wireable into a probe.
+    The loss is ``None`` when the method computes none in eval mode, finite
+    otherwise, and the embedding tensor must have the expected shape so the
+    method is wireable into a probe.
     """
     cls = getattr(M, method_name)
     model = cls(encoder_name=TINY_VIT, **kwargs)
@@ -814,7 +815,7 @@ def test_eval_mode_no_loss(method_name: str, kwargs: dict) -> None:
     v, _ = _two_views()
     with torch.no_grad():
         output = model(v)
-    assert torch.isfinite(output.loss).all()
+    assert output.loss is None or torch.isfinite(output.loss).all()
     assert output.embedding is not None and output.embedding.shape[0] == B
 
 

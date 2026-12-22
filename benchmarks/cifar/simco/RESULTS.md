@@ -31,5 +31,5 @@ measured at epoch 500. The official test images are held out throughout.
 [results.json](results.json) contains full-precision metrics and the SHA256
 fingerprints for each run's protocol and split. To repeat either run, launch
 [simco_cifar.py](simco_cifar.py) with two processes. The
-[SimCo guide](../../../docs/source/guides/simco_cifar.md) gives the exact
+[SimCo guide](../../../stable_pretraining/methods/simco/guide.md) gives the exact
 commands for both datasets.

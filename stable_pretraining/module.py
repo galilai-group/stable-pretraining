@@ -221,10 +221,13 @@ class Module(pl.LightningModule):
 
         logging.info("  Setting custom forward method.")
         if forward is None:
-            logging.warning(
-                "! You didn't pass a forward method. "
-                "This will fail unless you implemented your own Module class."
-            )
+            # Subclasses that define ``forward`` themselves (e.g. ``methods.Method``)
+            # need no forward argument.
+            if type(self).forward is Module.forward:
+                logging.warning(
+                    "! You didn't pass a forward method. "
+                    "This will fail unless you implemented your own Module class."
+                )
         elif not callable(forward):
             msg = "! You passed a `forward' object that is not callable!"
             logging.warning(msg)
