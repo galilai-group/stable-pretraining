@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>stable_pretraining.methods &#8212; stable-pretraining 0.1.dev1+g2d226fddb documentation</title>
+    <title>stable_pretraining.methods &#8212; stable-pretraining 0.1.dev1+g478c7ceb1 documentation</title>
   
   
   
@@ -43,7 +43,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../../_static/documentation_options.js?v=fd32d655"></script>
+    <script src="../../_static/documentation_options.js?v=f10f4c21"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -52,7 +52,7 @@
     <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
     <link rel="index" title="Index" href="../../genindex/" />
     <link rel="search" title="Search" href="../../search/" />
-    <link rel="next" title="SimCLR" href="../gen_modules/stable_pretraining.methods.SimCLR/" />
+    <link rel="next" title="ADNCE" href="adnce/" />
     <link rel="prev" title="Manager" href="../gen_modules/stable_pretraining.manager.Manager/" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
@@ -181,7 +181,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g2d226fddb documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+g478c7ceb1 documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -205,17 +205,9 @@
 <li class="toctree-l1"><a class="reference internal" href="../../guides/quickstart/">Run your first SSL experiment</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guides/custom_images/">Train SimCLR on your images</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guides/online_evaluation/">Add an online probe</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guides/simco_cifar/">SimCo on CIFAR-10 and CIFAR-100</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guides/adnce/">ADNCE: adaptive contrastive comparisons</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guides/all4one/">All4One training and reference audit</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guides/resume/">Resume training with full state</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guides/jet/">Jet: invertible images, tokens, and exact logdet</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guides/cplearn/">CPLearn: collapse-proof non-contrastive learning</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guides/mmcr/">MMCR: maximum manifold capacity representations</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guides/levljepa/">LeVLJEPA integration and validation</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guides/agents/">Use stable-pretraining with a coding agent</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../directclr/">DirectCLR</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../flip/">FLIP: masked image-text pretraining</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../cache_dir/">Cache directory &amp; run layout</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../cli/">CLI reference</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../tpu/">Google TPUs (experimental)</a></li>
@@ -279,52 +271,16 @@
 <li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.losses.NegativeCosineSimilarity/">NegativeCosineSimilarity</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.losses.VICRegLoss/">VICRegLoss</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.losses.BarlowTwinsLoss/">BarlowTwinsLoss</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.losses.ADNCELoss/">ADNCELoss</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.losses.AlignUniformLoss/">AlignUniformLoss</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.losses.All4OneLoss/">All4OneLoss</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.losses.BatchwiseBarlowTwinsLoss/">BatchwiseBarlowTwinsLoss</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.losses.BayesNCLLoss/">BayesNCLLoss</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.losses.BudgetConditionedReachabilityHead/">BudgetConditionedReachabilityHead</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.losses.CAPILoss/">CAPILoss</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.losses.CLIPLoss/">CLIPLoss</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.losses.CorInfoMaxLoss/">CorInfoMaxLoss</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.losses.COSTARLoss/">COSTARLoss</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.losses.CPLearnLoss/">CPLearnLoss</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.losses.DCLLoss/">DCLLoss</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.losses.DenseCLLoss/">DenseCLLoss</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.losses.DIMPriorLoss/">DIMPriorLoss</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.losses.FlatNCELoss/">FlatNCELoss</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.losses.FroSSLLoss/">FroSSLLoss</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.losses.HCLLoss/">HCLLoss</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.losses.JEMLoss/">JEMLoss</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.losses.LeHamiLoss/">LeHamiLoss</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.losses.LeVLJEPALoss/">LeVLJEPALoss</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.losses.LeWMLoss/">LeWMLoss</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.losses.LocalDIMLoss/">LocalDIMLoss</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.losses.MECLoss/">MECLoss</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.losses.MMCRLoss/">MMCRLoss</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.losses.MSFLoss/">MSFLoss</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.losses.ProtoNCELoss/">ProtoNCELoss</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.losses.PVCLoss/">PVCLoss</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.losses.RCauxLoss/">RCauxLoss</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.losses.RDMReg/">RDMReg</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.losses.ReSALoss/">ReSALoss</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.losses.ReSSLLoss/">ReSSLLoss</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.losses.RINCELoss/">RINCELoss</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.losses.SACRegLoss/">SACRegLoss</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.losses.SCELoss/">SCELoss</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.losses.SFRIKLoss/">SFRIKLoss</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.losses.SigLIPLoss/">SigLIPLoss</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.losses.SimCoLoss/">SimCoLoss</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.losses.SimDINOv2Loss/">SimDINOv2Loss</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.losses.SlicedWassersteinDistance/">SlicedWassersteinDistance</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.losses.SpectralContrastiveLoss/">SpectralContrastiveLoss</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.losses.SSLEYLoss/">SSLEYLoss</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.losses.SubJEPALoss/">SubJEPALoss</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.losses.SufficientStatisticsLoss/">SufficientStatisticsLoss</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.losses.TS2VecLoss/">TS2VecLoss</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.losses.TWISTLoss/">TWISTLoss</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.losses.VIbCRegLoss/">VIbCRegLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.losses.BYOLLoss/">BYOLLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.losses.DINOv2Loss/">DINOv2Loss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.losses.iBOTPatchLoss/">iBOTPatchLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.losses.MAELoss/">MAELoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.losses.SwAVLoss/">SwAVLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.losses.VCRegLoss/">VCRegLoss</a></li>
 </ul>
 </details></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../manager/">stable_pretraining.manager</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
@@ -332,88 +288,116 @@
 </ul>
 </details></li>
 <li class="toctree-l1 current active has-children"><a class="current reference internal" href="#">stable_pretraining.methods</a><details open="open"><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.SimCLR/">SimCLR</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.BYOL/">BYOL</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.DirectPred/">DirectPred</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.NNCLR/">NNCLR</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.MoCov2/">MoCov2</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.MoCov3/">MoCov3</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.SimSiam/">SimSiam</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.PIRL/">PIRL</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.TiCO/">TiCO</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.ADNCE/">ADNCE</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.AlignUniform/">AlignUniform</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.All4One/">All4One</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.BayesNCL/">BayesNCL</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.CMC/">CMC</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.COSTAR/">COSTAR</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.DCL/">DCL</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.DenseCL/">DenseCL</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.DirectCLR/">DirectCLR</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.EquiMod/">EquiMod</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.FlatNCE/">FlatNCE</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.HCL/">HCL</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.LocalDIM/">LocalDIM</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.MEC/">MEC</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.MSF/">MSF</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.PCL/">PCL</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.PolyView/">PolyView</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.ReSA/">ReSA</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.RINCE/">RINCE</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.SCE/">SCE</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.SpectralCL/">SpectralCL</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.VICReg/">VICReg</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.VICRegL/">VICRegL</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.BarlowTwins/">BarlowTwins</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.WMSE/">WMSE</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.CorInfoMax/">CorInfoMax</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.FroSSL/">FroSSL</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.LFR/">LFR</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.LpJEPA/">LpJEPA</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.MMCR/">MMCR</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.SFRIK/">SFRIK</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.SimCo/">SimCo</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.SSLEY/">SSLEY</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.VIbCReg/">VIbCReg</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.DINO/">DINO</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.DINOv2/">DINOv2</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.DINOv3/">DINOv3</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.iBOT/">iBOT</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.SwAV/">SwAV</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.MSN/">MSN</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.Data2Vec/">Data2Vec</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.CPLearn/">CPLearn</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.JEM/">JEM</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.ReSSL/">ReSSL</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.SimDINOv2/">SimDINOv2</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.TWIST/">TWIST</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.MAE/">MAE</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.BEiT/">BEiT</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.CMAE/">CMAE</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.MaskFeat/">MaskFeat</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.SimMIM/">SimMIM</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.MIMRefiner/">MIMRefiner</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.iGPT/">iGPT</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.IJEPA/">IJEPA</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.LeJEPA/">LeJEPA</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.VISReg/">VISReg</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.SALT/">SALT</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.CAPI/">CAPI</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.IWM/">IWM</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.LambdaJEPA/">LambdaJEPA</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.FLIP/">FLIP</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.LeVLJEPA/">LeVLJEPA</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.SigLIP/">SigLIP</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.LeHami/">LeHami</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.LeWM/">LeWM</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.RCaux/">RCaux</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.SubJEPA/">SubJEPA</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.NEPA/">NEPA</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.DIET/">DIET</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.PointJEPA/">PointJEPA</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.RotNet/">RotNet</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.TS2Vec/">TS2Vec</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../gen_modules/stable_pretraining.methods.cplearn.CPLearnProjector/">CPLearnProjector</a></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="adnce/">ADNCE</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l3"><a class="reference internal" href="adnce_guide/">ADNCE: adaptive contrastive comparisons</a></li>
+</ul>
+</details></li>
+<li class="toctree-l2"><a class="reference internal" href="align_uniform/">Alignment &amp; Uniformity</a></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="all4one/">All4One</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l3"><a class="reference internal" href="all4one_guide/">All4One training and reference audit</a></li>
+</ul>
+</details></li>
+<li class="toctree-l2"><a class="reference internal" href="barlow_twins/">Barlow Twins</a></li>
+<li class="toctree-l2"><a class="reference internal" href="bayesncl/">BayesNCL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="beit/">BEiT</a></li>
+<li class="toctree-l2"><a class="reference internal" href="byol/">BYOL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="capi/">CAPI</a></li>
+<li class="toctree-l2"><a class="reference internal" href="cmae/">CMAE</a></li>
+<li class="toctree-l2"><a class="reference internal" href="cmc/">CMC</a></li>
+<li class="toctree-l2"><a class="reference internal" href="corinfomax/">CorInfoMax</a></li>
+<li class="toctree-l2"><a class="reference internal" href="costar/">COSTAR</a></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="cplearn/">CPLearn</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l3"><a class="reference internal" href="cplearn_guide/">CPLearn: collapse-proof non-contrastive learning</a></li>
+</ul>
+</details></li>
+<li class="toctree-l2"><a class="reference internal" href="cross_mae/">CrossMAE</a></li>
+<li class="toctree-l2"><a class="reference internal" href="data2vec/">Data2Vec</a></li>
+<li class="toctree-l2"><a class="reference internal" href="dcl/">DCL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="densecl/">DenseCL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="diet/">DIET</a></li>
+<li class="toctree-l2"><a class="reference internal" href="dino/">DINO</a></li>
+<li class="toctree-l2"><a class="reference internal" href="dinov2/">DINOv2</a></li>
+<li class="toctree-l2"><a class="reference internal" href="dinov3/">DINOv3</a></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="directclr/">DirectCLR</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l3"><a class="reference internal" href="directclr_guide/">DirectCLR</a></li>
+</ul>
+</details></li>
+<li class="toctree-l2"><a class="reference internal" href="directpred/">DirectPred</a></li>
+<li class="toctree-l2"><a class="reference internal" href="equimod/">EquiMod</a></li>
+<li class="toctree-l2"><a class="reference internal" href="flatnce/">FlatNCE</a></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="flip/">FLIP</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l3"><a class="reference internal" href="flip_guide/">FLIP: masked image-text pretraining</a></li>
+</ul>
+</details></li>
+<li class="toctree-l2"><a class="reference internal" href="frossl/">FroSSL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="hcl/">HCL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="ijepa/">I-JEPA</a></li>
+<li class="toctree-l2"><a class="reference internal" href="ibot/">iBOT</a></li>
+<li class="toctree-l2"><a class="reference internal" href="igpt/">iGPT</a></li>
+<li class="toctree-l2"><a class="reference internal" href="iwm/">IWM</a></li>
+<li class="toctree-l2"><a class="reference internal" href="jem/">JEM</a></li>
+<li class="toctree-l2"><a class="reference internal" href="lehami/">LeHami</a></li>
+<li class="toctree-l2"><a class="reference internal" href="lejepa/">LeJEPA</a></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="levljepa/">LeVLJEPA</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l3"><a class="reference internal" href="levljepa_guide/">LeVLJEPA integration and validation</a></li>
+</ul>
+</details></li>
+<li class="toctree-l2"><a class="reference internal" href="lewm/">LeWM</a></li>
+<li class="toctree-l2"><a class="reference internal" href="lfr/">LFR</a></li>
+<li class="toctree-l2"><a class="reference internal" href="dim/">Local DIM (JSD)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="mae/">MAE</a></li>
+<li class="toctree-l2"><a class="reference internal" href="maskfeat/">MaskFeat</a></li>
+<li class="toctree-l2"><a class="reference internal" href="mec/">MEC</a></li>
+<li class="toctree-l2"><a class="reference internal" href="mim_refiner/">MIMRefiner</a></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="mmcr/">MMCR</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l3"><a class="reference internal" href="mmcr_guide/">MMCR: maximum manifold capacity representations</a></li>
+</ul>
+</details></li>
+<li class="toctree-l2"><a class="reference internal" href="mocov2/">MoCov2</a></li>
+<li class="toctree-l2"><a class="reference internal" href="mocov3/">MoCov3</a></li>
+<li class="toctree-l2"><a class="reference internal" href="msf/">MSF</a></li>
+<li class="toctree-l2"><a class="reference internal" href="msn/">MSN</a></li>
+<li class="toctree-l2"><a class="reference internal" href="nepa/">NEPA</a></li>
+<li class="toctree-l2"><a class="reference internal" href="nnclr/">NNCLR</a></li>
+<li class="toctree-l2"><a class="reference internal" href="pcl/">PCL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="pirl/">PIRL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="pmsn/">PMSN</a></li>
+<li class="toctree-l2"><a class="reference internal" href="point_jepa/">Point-JEPA</a></li>
+<li class="toctree-l2"><a class="reference internal" href="poly_view/">Poly-View</a></li>
+<li class="toctree-l2"><a class="reference internal" href="rcaux/">RC-aux</a></li>
+<li class="toctree-l2"><a class="reference internal" href="lpjepa/">Rectified LpJEPA</a></li>
+<li class="toctree-l2"><a class="reference internal" href="resa/">ReSA</a></li>
+<li class="toctree-l2"><a class="reference internal" href="ressl/">ReSSL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="rince/">RINCE</a></li>
+<li class="toctree-l2"><a class="reference internal" href="rotnet/">RotNet</a></li>
+<li class="toctree-l2"><a class="reference internal" href="salt/">SALT</a></li>
+<li class="toctree-l2"><a class="reference internal" href="sce/">SCE</a></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="sfrik/">SFRIK</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l3"><a class="reference internal" href="sfrik_guide/">SFRIK</a></li>
+</ul>
+</details></li>
+<li class="toctree-l2"><a class="reference internal" href="siglip/">SigLIP</a></li>
+<li class="toctree-l2"><a class="reference internal" href="simclr/">SimCLR</a></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="simco/">SimCo</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l3"><a class="reference internal" href="simco_guide/">SimCo on CIFAR-10 and CIFAR-100</a></li>
+</ul>
+</details></li>
+<li class="toctree-l2"><a class="reference internal" href="simdinov2/">SimDINOv2</a></li>
+<li class="toctree-l2"><a class="reference internal" href="simmim/">SimMIM</a></li>
+<li class="toctree-l2"><a class="reference internal" href="simsiam/">SimSiam</a></li>
+<li class="toctree-l2"><a class="reference internal" href="spectral_cl/">SpectralCL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="ssley/">SSL-EY</a></li>
+<li class="toctree-l2"><a class="reference internal" href="subjepa/">Sub-JEPA</a></li>
+<li class="toctree-l2"><a class="reference internal" href="swav/">SwAV</a></li>
+<li class="toctree-l2"><a class="reference internal" href="tico/">TiCO</a></li>
+<li class="toctree-l2"><a class="reference internal" href="ts2vec/">TS2Vec</a></li>
+<li class="toctree-l2"><a class="reference internal" href="twist/">TWIST</a></li>
+<li class="toctree-l2"><a class="reference internal" href="vibcreg/">VIbCReg</a></li>
+<li class="toctree-l2"><a class="reference internal" href="vicreg/">VICReg</a></li>
+<li class="toctree-l2"><a class="reference internal" href="vicregl/">VICRegL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="visreg/">VISReg</a></li>
+<li class="toctree-l2"><a class="reference internal" href="wmse/">WMSE</a></li>
+<li class="toctree-l2"><a class="reference internal" href="lambda_jepa/">λ-JEPA</a></li>
 </ul>
 </details></li>
 <li class="toctree-l1 has-children"><a class="reference internal" href="../module/">stable_pretraining.module</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
@@ -612,25 +596,27 @@
             </div>
             <nav aria-label="Page">
                 <ul class="pst-show_toc_level nav section-nav flex-column">
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#contrastive-methods">Contrastive Methods</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#base-class">Base class</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#stable_pretraining.methods.Method"><code class="docutils literal notranslate"><span class="pre">Method</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#stable_pretraining.methods.Method.forward"><code class="docutils literal notranslate"><span class="pre">Method.forward()</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#stable_pretraining.methods.MethodOutput"><code class="docutils literal notranslate"><span class="pre">MethodOutput</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#stable_pretraining.methods.MethodMeta"><code class="docutils literal notranslate"><span class="pre">MethodMeta</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#stable_pretraining.methods.Citation"><code class="docutils literal notranslate"><span class="pre">Citation</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#stable_pretraining.methods.list_methods"><code class="docutils literal notranslate"><span class="pre">list_methods()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#stable_pretraining.methods.two_views"><code class="docutils literal notranslate"><span class="pre">two_views()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#stable_pretraining.methods.images"><code class="docutils literal notranslate"><span class="pre">images()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#stable_pretraining.methods.multi_crop"><code class="docutils literal notranslate"><span class="pre">multi_crop()</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#contrastive">Contrastive</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#feature-redundancy-reduction">Feature Redundancy Reduction</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#self-distillation-and-clustering">Self-Distillation and Clustering</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#masked-image-modeling">Masked Image Modeling</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#language-image-pretraining">Language-Image Pretraining</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#world-models">World Models</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#other">Other</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#components">Components</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#method-notes">Method Notes</a><ul class="nav section-nav flex-column">
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#capi">CAPI</a><ul class="nav section-nav flex-column">
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#stable_pretraining.callbacks.CAPIEMA"><code class="docutils literal notranslate"><span class="pre">CAPIEMA</span></code></a></li>
-</ul>
-</li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#corinfomax">CorInfoMax</a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#diet">DIET</a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#rc-aux">RC-aux</a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#sub-jepa">Sub-JEPA</a></li>
-</ul>
-</li>
 </ul>
             </nav>
         </div>
@@ -644,116 +630,270 @@
                   
   <section id="module-stable_pretraining.methods">
 <span id="stable-pretraining-methods"></span><h1>stable_pretraining.methods<a class="headerlink" href="#module-stable_pretraining.methods" title="Link to this heading">#</a></h1>
-<p>The methods module provides ready-to-use <code class="docutils literal notranslate"><span class="pre">LightningModule</span></code> subclasses, one
-per SSL algorithm. Each class pre-wires the backbone, loss function, optimizer,
-and any required callbacks so you can start training with minimal boilerplate.</p>
-<p>All method classes are importable from the top-level namespace:</p>
+<p>Every method lives in its own folder, <code class="docutils literal notranslate"><span class="pre">stable_pretraining/methods/&lt;name&gt;/</span></code>, and
+comes as a preset class and a forward function that run the same code (see
+<a class="reference internal" href="#stable_pretraining.methods.Method" title="stable_pretraining.methods.Method"><code class="xref py py-class docutils literal notranslate"><span class="pre">Method</span></code></a>). All classes are importable from <code class="docutils literal notranslate"><span class="pre">stable_pretraining.methods</span></code>
+and from the top-level <code class="docutils literal notranslate"><span class="pre">stable_pretraining</span></code> namespace:</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">stable_pretraining</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">spt</span>
 
-<span class="n">model</span> <span class="o">=</span> <span class="n">spt</span><span class="o">.</span><span class="n">SimCLR</span><span class="p">(</span><span class="n">backbone</span><span class="o">=</span><span class="n">backbone</span><span class="p">,</span> <span class="n">projector</span><span class="o">=</span><span class="n">projector</span><span class="p">,</span> <span class="n">temperature</span><span class="o">=</span><span class="mf">0.1</span><span class="p">)</span>
+<span class="n">model</span> <span class="o">=</span> <span class="n">spt</span><span class="o">.</span><span class="n">methods</span><span class="o">.</span><span class="n">SimCLR</span><span class="p">(</span><span class="n">encoder_name</span><span class="o">=</span><span class="s2">"resnet18"</span><span class="p">,</span> <span class="n">low_resolution</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 </pre></div>
 </div>
-<p>Or directly from the sub-package:</p>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">stable_pretraining.methods</span><span class="w"> </span><span class="kn">import</span> <span class="n">SimCLR</span><span class="p">,</span> <span class="n">BYOL</span><span class="p">,</span> <span class="n">DINO</span>
-</pre></div>
-</div>
-<p>See <a class="reference internal" href="../forward/"><span class="doc">stable_pretraining.forward</span></a> for the stateless forward-function equivalents and
-<code class="docutils literal notranslate"><span class="pre">METHODS.md</span></code> at the repository root for the complete method catalog.</p>
-<section id="contrastive-methods">
-<h2>Contrastive Methods<a class="headerlink" href="#contrastive-methods" title="Link to this heading">#</a></h2>
-<p>Methods that learn representations by contrasting positive and negative pairs,
-or by bootstrapping without explicit negatives.</p>
-<div class="pst-scrollable-table-container"><table class="autosummary longtable table">
+<p>See <a class="reference internal" href="../forward/"><span class="doc">stable_pretraining.forward</span></a> for the forward functions and <code class="docutils literal notranslate"><span class="pre">METHODS.md</span></code> at the repository
+root for the catalog with losses and papers.</p>
+<section id="base-class">
+<h2>Base class<a class="headerlink" href="#base-class" title="Link to this heading">#</a></h2>
+<dl class="py class">
+<dt class="sig sig-object py" id="stable_pretraining.methods.Method">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">stable_pretraining.methods.</span></span><span class="sig-name descname"><span class="pre">Method</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../_modules/stable_pretraining/methods/_base/#Method"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#stable_pretraining.methods.Method" title="Link to this definition">#</a></dt>
+<dd><p>Bases: <a class="reference internal" href="../gen_modules/stable_pretraining.module.Module/#stable_pretraining.module.Module" title="stable_pretraining.module.Module"><code class="xref py py-class docutils literal notranslate"><span class="pre">Module</span></code></a></p>
+<p>Base class of every method preset.</p>
+<p>A concrete subclass sets three class attributes and builds its components in
+<code class="docutils literal notranslate"><span class="pre">__init__</span></code>:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">forward_fn</span></code>: the method’s forward function <code class="docutils literal notranslate"><span class="pre">fn(self,</span> <span class="pre">batch,</span> <span class="pre">stage)</span> <span class="pre">-&gt;</span> <span class="pre">dict</span></code>
+(the only implementation of the method’s logic);</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">meta</span></code>: a <a class="reference internal" href="#stable_pretraining.methods.MethodMeta" title="stable_pretraining.methods.MethodMeta"><code class="xref py py-class docutils literal notranslate"><span class="pre">MethodMeta</span></code></a>;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">inputs</span></code> (optional): packs tensors given to <code class="docutils literal notranslate"><span class="pre">model(...)</span></code> into the batch
+dict <code class="docutils literal notranslate"><span class="pre">forward_fn</span></code> expects. Defaults to <a class="reference internal" href="#stable_pretraining.methods.two_views" title="stable_pretraining.methods.two_views"><code class="xref py py-func docutils literal notranslate"><span class="pre">two_views()</span></code></a>.</p></li>
+</ul>
+<p>Subclasses may not define <code class="docutils literal notranslate"><span class="pre">forward</span></code> or the <code class="docutils literal notranslate"><span class="pre">*_step</span></code> hooks; this is checked
+when the class is created. Calling the model:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">model(batch,</span> <span class="pre">stage=&quot;fit&quot;)</span></code> (or <code class="docutils literal notranslate"><span class="pre">model(batch,</span> <span class="pre">&quot;fit&quot;)</span></code>) runs
+<code class="docutils literal notranslate"><span class="pre">forward_fn(self,</span> <span class="pre">batch,</span> <span class="pre">stage)</span></code> and returns its dict — this is what
+<code class="xref py py-class docutils literal notranslate"><span class="pre">Module</span></code> and the callbacks use;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">model(*tensors)</span></code> packs the tensors with <code class="docutils literal notranslate"><span class="pre">inputs</span></code> and runs the forward
+function with stage <code class="docutils literal notranslate"><span class="pre">&quot;fit&quot;</span></code> in train mode or <code class="docutils literal notranslate"><span class="pre">&quot;validate&quot;</span></code> in eval mode,
+returning a <a class="reference internal" href="#stable_pretraining.methods.MethodOutput" title="stable_pretraining.methods.MethodOutput"><code class="xref py py-class docutils literal notranslate"><span class="pre">MethodOutput</span></code></a>. A call that does not carry what training
+needs (see <code class="xref py py-func docutils literal notranslate"><span class="pre">trains_when()</span></code>, e.g. <code class="docutils literal notranslate"><span class="pre">model(images)</span></code> for a two-view
+method) runs <code class="docutils literal notranslate"><span class="pre">&quot;validate&quot;</span></code> in both modes: it only embeds.</p></li>
+</ul>
+<dl class="py method">
+<dt class="sig sig-object py" id="stable_pretraining.methods.Method.forward">
+<span class="sig-name descname"><span class="pre">forward</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">stage</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../_modules/stable_pretraining/methods/_base/#Method.forward"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#stable_pretraining.methods.Method.forward" title="Link to this definition">#</a></dt>
+<dd><p>Run the method’s forward function (see the class docstring).</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="stable_pretraining.methods.MethodOutput">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">stable_pretraining.methods.</span></span><span class="sig-name descname"><span class="pre">MethodOutput</span></span><a class="reference internal" href="../../_modules/stable_pretraining/methods/_base/#MethodOutput"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#stable_pretraining.methods.MethodOutput" title="Link to this definition">#</a></dt>
+<dd><p>Result of calling a method class on tensors.</p>
+<p>A <code class="docutils literal notranslate"><span class="pre">dict</span></code> (the forward function’s output) whose keys are also readable as
+attributes. <code class="docutils literal notranslate"><span class="pre">loss</span></code> and <code class="docutils literal notranslate"><span class="pre">embedding</span></code> read as <code class="docutils literal notranslate"><span class="pre">None</span></code> when the forward
+function did not produce them (e.g. no loss outside training); any other
+missing attribute raises <code class="docutils literal notranslate"><span class="pre">AttributeError</span></code>.</p>
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="stable_pretraining.methods.MethodMeta">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">stable_pretraining.methods.</span></span><span class="sig-name descname"><span class="pre">MethodMeta</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">family</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">summary</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">citation</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#stable_pretraining.methods.Citation" title="stable_pretraining.methods._base.Citation"><span class="pre">Citation</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">losses</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">tuple[str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">...]</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">()</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">callbacks</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">tuple[str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">...]</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">()</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">notice</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">extra</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict[str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">~typing.Any]</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;factory&gt;</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../_modules/stable_pretraining/methods/_base/#MethodMeta"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#stable_pretraining.methods.MethodMeta" title="Link to this definition">#</a></dt>
+<dd><p>Catalog information for a method, used to generate docs and indexes.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>name</strong> – Display name, e.g. <code class="docutils literal notranslate"><span class="pre">&quot;SimCLR&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;λ-JEPA&quot;</span></code>.</p></li>
+<li><p><strong>family</strong> – One of the keys of <code class="xref py py-data docutils literal notranslate"><span class="pre">FAMILIES</span></code>.</p></li>
+<li><p><strong>summary</strong> – One sentence describing the method, ending with a period.</p></li>
+<li><p><strong>citation</strong> – The paper that introduced the method, or <code class="docutils literal notranslate"><span class="pre">None</span></code> when there is
+no paper (the summary must then say where the method comes from).</p></li>
+<li><p><strong>losses</strong> – Names of the loss classes the method uses, resolvable through
+<a class="reference internal" href="../losses/#module-stable_pretraining.losses" title="stable_pretraining.losses"><code class="xref py py-mod docutils literal notranslate"><span class="pre">stable_pretraining.losses</span></code></a>.</p></li>
+<li><p><strong>callbacks</strong> – Callbacks needed when training through the forward function
+(e.g. <code class="docutils literal notranslate"><span class="pre">(&quot;TeacherStudentCallback&quot;,)</span></code>); the class wires them itself.</p></li>
+<li><p><strong>notice</strong> – File name of third-party license text shipped in the method
+folder (e.g. <code class="docutils literal notranslate"><span class="pre">&quot;NOTICE&quot;</span></code>), or <code class="docutils literal notranslate"><span class="pre">None</span></code>.</p></li>
+</ul>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="stable_pretraining.methods.Citation">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">stable_pretraining.methods.</span></span><span class="sig-name descname"><span class="pre">Citation</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">key</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">short</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">url</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">bibtex</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../_modules/stable_pretraining/methods/_base/#Citation"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#stable_pretraining.methods.Citation" title="Link to this definition">#</a></dt>
+<dd><p>Reference to the paper that introduced a method.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>key</strong> – BibTeX key, unique across the library (used by <code class="docutils literal notranslate"><span class="pre">:cite:</span></code> in docs).</p></li>
+<li><p><strong>short</strong> – Short in-text form, e.g. <code class="docutils literal notranslate"><span class="pre">&quot;Chen</span> <span class="pre">et</span> <span class="pre">al.,</span> <span class="pre">2020&quot;</span></code>.</p></li>
+<li><p><strong>url</strong> – Canonical link to the paper (arXiv abstract page when available).</p></li>
+<li><p><strong>bibtex</strong> – Full BibTeX entry whose key equals <code class="docutils literal notranslate"><span class="pre">key</span></code>.</p></li>
+</ul>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="stable_pretraining.methods.list_methods">
+<span class="sig-prename descclassname"><span class="pre">stable_pretraining.methods.</span></span><span class="sig-name descname"><span class="pre">list_methods</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">family</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#type" title="(in Python v3.15)"><span class="pre">type</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/stable_pretraining/methods/_registry/#list_methods"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#stable_pretraining.methods.list_methods" title="Link to this definition">#</a></dt>
+<dd><p>Return the method classes, optionally only those of one family.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>family</strong> – A key of <code class="xref py py-data docutils literal notranslate"><span class="pre">FAMILIES</span></code>
+(e.g. <code class="docutils literal notranslate"><span class="pre">&quot;contrastive&quot;</span></code>), or <code class="docutils literal notranslate"><span class="pre">None</span></code> for all methods.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="stable_pretraining.methods.two_views">
+<span class="sig-prename descclassname"><span class="pre">stable_pretraining.methods.</span></span><span class="sig-name descname"><span class="pre">two_views</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">view1</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">view2</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">more_views</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">label</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span></span><a class="reference internal" href="../../_modules/stable_pretraining/methods/_base/#two_views"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#stable_pretraining.methods.two_views" title="Link to this definition">#</a></dt>
+<dd><p>Pack tensors for a joint-embedding method into a batch dict.</p>
+<p><code class="docutils literal notranslate"><span class="pre">model(view1)</span></code> gives <code class="docutils literal notranslate"><span class="pre">{&quot;image&quot;:</span> <span class="pre">view1}</span></code> (one view, embedding only);
+<code class="docutils literal notranslate"><span class="pre">model(view1,</span> <span class="pre">view2,</span> <span class="pre">...)</span></code> gives <code class="docutils literal notranslate"><span class="pre">{&quot;views&quot;:</span> <span class="pre">[{&quot;image&quot;:</span> <span class="pre">v},</span> <span class="pre">...]}</span></code>.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="stable_pretraining.methods.images">
+<span class="sig-prename descclassname"><span class="pre">stable_pretraining.methods.</span></span><span class="sig-name descname"><span class="pre">images</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">images</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">label</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span></span><a class="reference internal" href="../../_modules/stable_pretraining/methods/_base/#images"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#stable_pretraining.methods.images" title="Link to this definition">#</a></dt>
+<dd><p>Pack a single image batch (masked-modeling methods) into a batch dict.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="stable_pretraining.methods.multi_crop">
+<span class="sig-prename descclassname"><span class="pre">stable_pretraining.methods.</span></span><span class="sig-name descname"><span class="pre">multi_crop</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">global_views</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">local_views</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">images</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a></span></span><a class="reference internal" href="../../_modules/stable_pretraining/methods/_base/#multi_crop"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#stable_pretraining.methods.multi_crop" title="Link to this definition">#</a></dt>
+<dd><p>Pack multi-crop inputs into named views <code class="docutils literal notranslate"><span class="pre">global_&lt;i&gt;</span></code> / <code class="docutils literal notranslate"><span class="pre">local_&lt;i&gt;</span></code>.</p>
+<p>With only <code class="docutils literal notranslate"><span class="pre">images</span></code> the batch is a single view (evaluation).</p>
+</dd></dl>
+
+</section>
+<section id="contrastive">
+<h2>Contrastive<a class="headerlink" href="#contrastive" title="Link to this heading">#</a></h2>
+<div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 20.0%" />
+<col style="width: 25.0%" />
+<col style="width: 55.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Class</p></th>
+<th class="head"><p>Summary</p></th>
+</tr>
+</thead>
 <tbody>
-<tr class="row-odd"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.SimCLR/#stable_pretraining.methods.SimCLR" title="stable_pretraining.methods.SimCLR"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SimCLR</span></code></a>([encoder_name, projector_dims, ...])</p></td>
-<td><p>SimCLR: contrastive joint-embedding self-supervised learning.</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="adnce/#method-adnce"><span class="std std-ref">ADNCE</span></a></p></td>
+<td><p><a class="reference internal" href="adnce/#stable_pretraining.methods.ADNCE" title="stable_pretraining.methods.ADNCE"><code class="xref py py-class docutils literal notranslate"><span class="pre">ADNCE</span></code></a></p></td>
+<td><p>SimCLR-style contrastive learning in which each negative is reweighted by a detached Gaussian function of its cosine similarity.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.BYOL/#stable_pretraining.methods.BYOL" title="stable_pretraining.methods.BYOL"><code class="xref py py-obj docutils literal notranslate"><span class="pre">BYOL</span></code></a>([encoder_name, projector_dims, ...])</p></td>
-<td><p>BYOL self-supervised learning with EMA target network.</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="align_uniform/#method-align-uniform"><span class="std std-ref">Alignment &amp; Uniformity</span></a></p></td>
+<td><p><a class="reference internal" href="align_uniform/#stable_pretraining.methods.AlignUniform" title="stable_pretraining.methods.AlignUniform"><code class="xref py py-class docutils literal notranslate"><span class="pre">AlignUniform</span></code></a></p></td>
+<td><p>Two-view learning that aligns positive pairs and spreads normalized projections uniformly over the hypersphere.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.DirectPred/#stable_pretraining.methods.DirectPred" title="stable_pretraining.methods.DirectPred"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DirectPred</span></code></a>([encoder_name, projector_dims, ...])</p></td>
-<td><p>DirectPred: BYOL whose linear predictor is set in closed form.</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="all4one/#method-all4one"><span class="std std-ref">All4One</span></a></p></td>
+<td><p><a class="reference internal" href="all4one/#stable_pretraining.methods.All4One" title="stable_pretraining.methods.All4One"><code class="xref py py-class docutils literal notranslate"><span class="pre">All4One</span></code></a></p></td>
+<td><p>Combines neighbour contrast, a self-attention centroid contrast over retrieved neighbours, and feature-wise redundancy reduction with momentum teachers.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.NNCLR/#stable_pretraining.methods.NNCLR" title="stable_pretraining.methods.NNCLR"><code class="xref py py-obj docutils literal notranslate"><span class="pre">NNCLR</span></code></a>([encoder_name, projector_dims, ...])</p></td>
-<td><p>NNCLR: SimCLR with a nearest-neighbour queue.</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="bayesncl/#method-bayesncl"><span class="std std-ref">BayesNCL</span></a></p></td>
+<td><p><a class="reference internal" href="bayesncl/#stable_pretraining.methods.BayesNCL" title="stable_pretraining.methods.BayesNCL"><code class="xref py py-class docutils literal notranslate"><span class="pre">BayesNCL</span></code></a></p></td>
+<td><p>Contrastive learning on nonnegative, binary-gated projections, regularized by a Bernoulli KL penalty on the gate probabilities.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.MoCov2/#stable_pretraining.methods.MoCov2" title="stable_pretraining.methods.MoCov2"><code class="xref py py-obj docutils literal notranslate"><span class="pre">MoCov2</span></code></a>([encoder_name, projector_dims, ...])</p></td>
-<td><p>MoCo v2 with a fixed-size FIFO queue of momentum-encoder keys.</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="byol/#method-byol"><span class="std std-ref">BYOL</span></a></p></td>
+<td><p><a class="reference internal" href="byol/#stable_pretraining.methods.BYOL" title="stable_pretraining.methods.BYOL"><code class="xref py py-class docutils literal notranslate"><span class="pre">BYOL</span></code></a></p></td>
+<td><p>Trains an online network with a predictor to regress the projection of another view produced by an exponential-moving-average target network, without negative pairs.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.MoCov3/#stable_pretraining.methods.MoCov3" title="stable_pretraining.methods.MoCov3"><code class="xref py py-obj docutils literal notranslate"><span class="pre">MoCov3</span></code></a>([encoder_name, projector_dims, ...])</p></td>
-<td><p>MoCo v3: ViT-friendly momentum contrastive learning.</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="cmc/#method-cmc"><span class="std std-ref">CMC</span></a></p></td>
+<td><p><a class="reference internal" href="cmc/#stable_pretraining.methods.CMC" title="stable_pretraining.methods.CMC"><code class="xref py py-class docutils literal notranslate"><span class="pre">CMC</span></code></a></p></td>
+<td><p>Contrasts the luminance (L) and chrominance (ab) channels of CIE Lab images, each encoded by its own network, with a bidirectional InfoNCE loss and an optional memory bank of negatives.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.SimSiam/#stable_pretraining.methods.SimSiam" title="stable_pretraining.methods.SimSiam"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SimSiam</span></code></a>([encoder_name, projector_dim, ...])</p></td>
-<td><p>SimSiam: simple siamese SSL with stop-gradient.</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="costar/#method-costar"><span class="std std-ref">COSTAR</span></a></p></td>
+<td><p><a class="reference internal" href="costar/#stable_pretraining.methods.COSTAR" title="stable_pretraining.methods.COSTAR"><code class="xref py py-class docutils literal notranslate"><span class="pre">COSTAR</span></code></a></p></td>
+<td><p>Contrasts two augmentations of every valid prefix of a longitudinal history with an online encoder, a prediction head and an EMA teacher, over the history and its covariate, treatment and outcome streams.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.PIRL/#stable_pretraining.methods.PIRL" title="stable_pretraining.methods.PIRL"><code class="xref py py-obj docutils literal notranslate"><span class="pre">PIRL</span></code></a>([encoder_name, projector_dim, ...])</p></td>
-<td><p>PIRL: jigsaw-invariant memory-bank SSL.</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="dcl/#method-dcl"><span class="std std-ref">DCL</span></a></p></td>
+<td><p><a class="reference internal" href="dcl/#stable_pretraining.methods.DCL" title="stable_pretraining.methods.DCL"><code class="xref py py-class docutils literal notranslate"><span class="pre">DCL</span></code></a></p></td>
+<td><p>Two-view contrastive learning whose loss denominator contains only negative pairs, removing the positive from the partition function.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.TiCO/#stable_pretraining.methods.TiCO" title="stable_pretraining.methods.TiCO"><code class="xref py py-obj docutils literal notranslate"><span class="pre">TiCO</span></code></a>([encoder_name, projector_dims, beta, ...])</p></td>
-<td><p>TiCO joint-embedding SSL.</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="densecl/#method-densecl"><span class="std std-ref">DenseCL</span></a></p></td>
+<td><p><a class="reference internal" href="densecl/#stable_pretraining.methods.DenseCL" title="stable_pretraining.methods.DenseCL"><code class="xref py py-class docutils literal notranslate"><span class="pre">DenseCL</span></code></a></p></td>
+<td><p>MoCo v2-style global contrast combined with a dense per-location contrast between matched feature-map locations of two views.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.ADNCE/#stable_pretraining.methods.ADNCE" title="stable_pretraining.methods.ADNCE"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ADNCE</span></code></a>([encoder_name, projector_dims, ...])</p></td>
-<td><p>ADNCE: SimCLR-style contrastive learning with Gaussian-reweighted negatives.</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="directclr/#method-directclr"><span class="std std-ref">DirectCLR</span></a></p></td>
+<td><p><a class="reference internal" href="directclr/#stable_pretraining.methods.DirectCLR" title="stable_pretraining.methods.DirectCLR"><code class="xref py py-class docutils literal notranslate"><span class="pre">DirectCLR</span></code></a></p></td>
+<td><p>Applies a symmetric InfoNCE loss directly to a fixed subset of the leading backbone feature coordinates, without a trainable projector.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.AlignUniform/#stable_pretraining.methods.AlignUniform" title="stable_pretraining.methods.AlignUniform"><code class="xref py py-obj docutils literal notranslate"><span class="pre">AlignUniform</span></code></a>([encoder_name, projector_dims, ...])</p></td>
-<td><p>Alignment and Uniformity self-supervised learning.</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="directpred/#method-directpred"><span class="std std-ref">DirectPred</span></a></p></td>
+<td><p><a class="reference internal" href="directpred/#stable_pretraining.methods.DirectPred" title="stable_pretraining.methods.DirectPred"><code class="xref py py-class docutils literal notranslate"><span class="pre">DirectPred</span></code></a></p></td>
+<td><p>BYOL whose linear predictor is not learned but set in closed form from the eigendecomposition of a running correlation estimate of the online projections.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.All4One/#stable_pretraining.methods.All4One" title="stable_pretraining.methods.All4One"><code class="xref py py-obj docutils literal notranslate"><span class="pre">All4One</span></code></a>([encoder_name, projector_dims, ...])</p></td>
-<td><p>All4One with momentum teachers and neighbour attention <span class="bibtex-citation" id="id1">[<a class="reference internal" href="../../bibliography/#id59" title="Imanol G. Estepa, Ignacio Sarasua, Bhalaji Nagarajan, and Petia Radeva. All4one: symbiotic neighbour contrastive learning via self-attention and redundancy reduction. In Proceedings of the IEEE/CVF International Conference on Computer Vision, 16243–16253. 2023.">Estepa <em>et al.</em>, 2023</a>]</span>.</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="equimod/#method-equimod"><span class="std std-ref">EquiMod</span></a></p></td>
+<td><p><a class="reference internal" href="equimod/#stable_pretraining.methods.EquiMod" title="stable_pretraining.methods.EquiMod"><code class="xref py py-class docutils literal notranslate"><span class="pre">EquiMod</span></code></a></p></td>
+<td><p>Adds to SimCLR an equivariance module that predicts each augmented view’s embedding from the un-augmented image and the augmentation parameters, trained with a second NT-Xent loss.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.BayesNCL/#stable_pretraining.methods.BayesNCL" title="stable_pretraining.methods.BayesNCL"><code class="xref py py-obj docutils literal notranslate"><span class="pre">BayesNCL</span></code></a>([encoder_name, projector_dims, ...])</p></td>
-<td><p>BayesNCL: contrastive learning with nonnegative, binary-gated projections.</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="flatnce/#method-flatnce"><span class="std std-ref">FlatNCE</span></a></p></td>
+<td><p><a class="reference internal" href="flatnce/#stable_pretraining.methods.FlatNCE" title="stable_pretraining.methods.FlatNCE"><code class="xref py py-class docutils literal notranslate"><span class="pre">FlatNCE</span></code></a></p></td>
+<td><p>SimCLR architecture trained with FlatNCE, a self-normalized contrastive objective that drops the positive from the partition function.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.CMC/#stable_pretraining.methods.CMC" title="stable_pretraining.methods.CMC"><code class="xref py py-obj docutils literal notranslate"><span class="pre">CMC</span></code></a>([encoder_name, projector_dims, ...])</p></td>
-<td><p>CMC: contrastive learning across CIE Lab color-space channels.</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="hcl/#method-hcl"><span class="std std-ref">HCL</span></a></p></td>
+<td><p><a class="reference internal" href="hcl/#stable_pretraining.methods.HCL" title="stable_pretraining.methods.HCL"><code class="xref py py-class docutils literal notranslate"><span class="pre">HCL</span></code></a></p></td>
+<td><p>SimCLR-style contrastive learning whose negatives are reweighted toward hard negatives, with the debiasing correction of Debiased Contrastive Learning.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.COSTAR/#stable_pretraining.methods.COSTAR" title="stable_pretraining.methods.COSTAR"><code class="xref py py-obj docutils literal notranslate"><span class="pre">COSTAR</span></code></a>(covariate_dim, treatment_dim, ...[, ...])</p></td>
-<td><p>COSTAR: self-supervised pretraining for longitudinal histories.</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="dim/#method-dim"><span class="std std-ref">Local DIM (JSD)</span></a></p></td>
+<td><p><a class="reference internal" href="dim/#stable_pretraining.methods.LocalDIM" title="stable_pretraining.methods.LocalDIM"><code class="xref py py-class docutils literal notranslate"><span class="pre">LocalDIM</span></code></a></p></td>
+<td><p>Maximizes a Jensen-Shannon estimate of the mutual information between an image’s global feature and every location of an intermediate feature map, with an optional adversarial prior on the global feature.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.DCL/#stable_pretraining.methods.DCL" title="stable_pretraining.methods.DCL"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DCL</span></code></a>([encoder_name, projector_dims, ...])</p></td>
-<td><p>DCL: decoupled contrastive learning with a shared encoder and projector.</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="mec/#method-mec"><span class="std std-ref">MEC</span></a></p></td>
+<td><p><a class="reference internal" href="mec/#stable_pretraining.methods.MEC" title="stable_pretraining.methods.MEC"><code class="xref py py-class docutils literal notranslate"><span class="pre">MEC</span></code></a></p></td>
+<td><p>BYOL-style online and EMA target networks trained to maximize the coding length of the cross-view correlation, a Taylor-series estimate of the representation entropy.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.DenseCL/#stable_pretraining.methods.DenseCL" title="stable_pretraining.methods.DenseCL"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DenseCL</span></code></a>([encoder_name, projector_dims, ...])</p></td>
-<td><p>DenseCL with momentum encoders and global/dense key queues.</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="mocov2/#method-mocov2"><span class="std std-ref">MoCov2</span></a></p></td>
+<td><p><a class="reference internal" href="mocov2/#stable_pretraining.methods.MoCov2" title="stable_pretraining.methods.MoCov2"><code class="xref py py-class docutils literal notranslate"><span class="pre">MoCov2</span></code></a></p></td>
+<td><p>Contrasts a query from the online encoder with its momentum-encoder key against a FIFO queue of past keys (InfoNCE), with the MoCo v2 MLP head.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.DirectCLR/#stable_pretraining.methods.DirectCLR" title="stable_pretraining.methods.DirectCLR"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DirectCLR</span></code></a>([encoder_name, subspace_dim, ...])</p></td>
-<td><p>Apply symmetric cross-view InfoNCE to fixed leading feature coordinates.</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="mocov3/#method-mocov3"><span class="std std-ref">MoCov3</span></a></p></td>
+<td><p><a class="reference internal" href="mocov3/#stable_pretraining.methods.MoCov3" title="stable_pretraining.methods.MoCov3"><code class="xref py py-class docutils literal notranslate"><span class="pre">MoCov3</span></code></a></p></td>
+<td><p>Symmetric InfoNCE between a predictor on the online encoder and the momentum encoder’s projection of the other view, without a memory queue.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.EquiMod/#stable_pretraining.methods.EquiMod" title="stable_pretraining.methods.EquiMod"><code class="xref py py-obj docutils literal notranslate"><span class="pre">EquiMod</span></code></a>([encoder_name, projector_dims, ...])</p></td>
-<td><p>EquiMod: SimCLR with an augmentation-conditioned equivariance module.</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="msf/#method-msf"><span class="std std-ref">MSF</span></a></p></td>
+<td><p><a class="reference internal" href="msf/#stable_pretraining.methods.MSF" title="stable_pretraining.methods.MSF"><code class="xref py py-class docutils literal notranslate"><span class="pre">MSF</span></code></a></p></td>
+<td><p>BYOL-style prediction of a momentum target, pulled toward the mean of the target’s nearest neighbours in a memory bank of past targets.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.FlatNCE/#stable_pretraining.methods.FlatNCE" title="stable_pretraining.methods.FlatNCE"><code class="xref py py-obj docutils literal notranslate"><span class="pre">FlatNCE</span></code></a>([encoder_name, projector_dims, ...])</p></td>
-<td><p>FlatNCE: SimCLR architecture trained with the FlatNCE objective.</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="nnclr/#method-nnclr"><span class="std std-ref">NNCLR</span></a></p></td>
+<td><p><a class="reference internal" href="nnclr/#stable_pretraining.methods.NNCLR" title="stable_pretraining.methods.NNCLR"><code class="xref py py-class docutils literal notranslate"><span class="pre">NNCLR</span></code></a></p></td>
+<td><p>Contrastive learning whose positive is the nearest neighbour of the other view’s projection in a queue of past projections.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.HCL/#stable_pretraining.methods.HCL" title="stable_pretraining.methods.HCL"><code class="xref py py-obj docutils literal notranslate"><span class="pre">HCL</span></code></a>([encoder_name, projector_dims, ...])</p></td>
-<td><p>HCL: contrastive learning with hard negative sampling.</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="pcl/#method-pcl"><span class="std std-ref">PCL</span></a></p></td>
+<td><p><a class="reference internal" href="pcl/#stable_pretraining.methods.PCL" title="stable_pretraining.methods.PCL"><code class="xref py py-class docutils literal notranslate"><span class="pre">PCL</span></code></a></p></td>
+<td><p>Instance InfoNCE against a queue of momentum keys plus ProtoNCE against multi-resolution k-means prototypes refreshed during training.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.LocalDIM/#stable_pretraining.methods.LocalDIM" title="stable_pretraining.methods.LocalDIM"><code class="xref py py-obj docutils literal notranslate"><span class="pre">LocalDIM</span></code></a>([encoder_name, local_layer, ...])</p></td>
-<td><p>Local Deep InfoMax (JSD) <span class="bibtex-citation" id="id2">[<a class="reference internal" href="../../bibliography/#id42" title="R Devon Hjelm, Alex Fedorov, Samuel Lavoie-Marchildon, Karan Grewal, Phil Bachman, Adam Trischler, and Yoshua Bengio. Learning deep representations by mutual information estimation and maximization. 2019. URL: https://arxiv.org/abs/1808.06670, arXiv:1808.06670.">Hjelm <em>et al.</em>, 2019</a>]</span>.</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="pirl/#method-pirl"><span class="std std-ref">PIRL</span></a></p></td>
+<td><p><a class="reference internal" href="pirl/#stable_pretraining.methods.PIRL" title="stable_pretraining.methods.PIRL"><code class="xref py py-class docutils literal notranslate"><span class="pre">PIRL</span></code></a></p></td>
+<td><p>Learns representations invariant to a jigsaw shuffle of the image by matching the jigsaw’s projection to the image’s against a memory bank of image projections.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.MEC/#stable_pretraining.methods.MEC" title="stable_pretraining.methods.MEC"><code class="xref py py-obj docutils literal notranslate"><span class="pre">MEC</span></code></a>([encoder_name, projector_dims, ...])</p></td>
-<td><p>MEC self-supervised learning with EMA target network.</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="poly_view/#method-poly-view"><span class="std std-ref">Poly-View</span></a></p></td>
+<td><p><a class="reference internal" href="poly_view/#stable_pretraining.methods.PolyView" title="stable_pretraining.methods.PolyView"><code class="xref py py-class docutils literal notranslate"><span class="pre">PolyView</span></code></a></p></td>
+<td><p>Generalizes two-view contrastive learning to M views per sample, contrasting all views of the same instance jointly.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.MSF/#stable_pretraining.methods.MSF" title="stable_pretraining.methods.MSF"><code class="xref py py-obj docutils literal notranslate"><span class="pre">MSF</span></code></a>([encoder_name, projector_dims, ...])</p></td>
-<td><p>MSF: BYOL with a k-nearest-neighbour target from a memory bank.</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="resa/#method-resa"><span class="std std-ref">ReSA</span></a></p></td>
+<td><p><a class="reference internal" href="resa/#stable_pretraining.methods.ReSA" title="stable_pretraining.methods.ReSA"><code class="xref py py-class docutils literal notranslate"><span class="pre">ReSA</span></code></a></p></td>
+<td><p>Contrastive learning against soft targets that Sinkhorn-Knopp builds from the similarities between student and EMA-teacher encoder features of a weakly augmented view.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.PCL/#stable_pretraining.methods.PCL" title="stable_pretraining.methods.PCL"><code class="xref py py-obj docutils literal notranslate"><span class="pre">PCL</span></code></a>([encoder_name, projector_dims, ...])</p></td>
-<td><p>Train with instance InfoNCE and, after warm-up, multi-resolution ProtoNCE.</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="rince/#method-rince"><span class="std std-ref">RINCE</span></a></p></td>
+<td><p><a class="reference internal" href="rince/#stable_pretraining.methods.RINCE" title="stable_pretraining.methods.RINCE"><code class="xref py py-class docutils literal notranslate"><span class="pre">RINCE</span></code></a></p></td>
+<td><p>SimCLR trained with Robust InfoNCE, a contrastive objective that is less sensitive to noisy (false) positive views.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.PolyView/#stable_pretraining.methods.PolyView" title="stable_pretraining.methods.PolyView"><code class="xref py py-obj docutils literal notranslate"><span class="pre">PolyView</span></code></a>([encoder_name, projector_dims, ...])</p></td>
-<td><p>Poly-View contrastive learning with M views per sample.</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="sce/#method-sce"><span class="std std-ref">SCE</span></a></p></td>
+<td><p><a class="reference internal" href="sce/#stable_pretraining.methods.SCE" title="stable_pretraining.methods.SCE"><code class="xref py py-class docutils literal notranslate"><span class="pre">SCE</span></code></a></p></td>
+<td><p>Soft contrastive learning whose target mixes the one-hot positive with the momentum teacher’s relational similarities to a queue of past keys.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.ReSA/#stable_pretraining.methods.ReSA" title="stable_pretraining.methods.ReSA"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ReSA</span></code></a>([encoder_name, projector_dims, ...])</p></td>
-<td><p>ReSA self-supervised learning with an EMA teacher and Sinkhorn soft labels.</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="simclr/#method-simclr"><span class="std std-ref">SimCLR</span></a></p></td>
+<td><p><a class="reference internal" href="simclr/#stable_pretraining.methods.SimCLR" title="stable_pretraining.methods.SimCLR"><code class="xref py py-class docutils literal notranslate"><span class="pre">SimCLR</span></code></a></p></td>
+<td><p>Maximizes agreement between two augmented views of each image with the NT-Xent contrastive loss over a projection head.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.RINCE/#stable_pretraining.methods.RINCE" title="stable_pretraining.methods.RINCE"><code class="xref py py-obj docutils literal notranslate"><span class="pre">RINCE</span></code></a>([encoder_name, projector_dims, ...])</p></td>
-<td><p>SimCLR architecture with the Robust InfoNCE objective.</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="simsiam/#method-simsiam"><span class="std std-ref">SimSiam</span></a></p></td>
+<td><p><a class="reference internal" href="simsiam/#stable_pretraining.methods.SimSiam" title="stable_pretraining.methods.SimSiam"><code class="xref py py-class docutils literal notranslate"><span class="pre">SimSiam</span></code></a></p></td>
+<td><p>Siamese network whose predictor regresses the stop-gradient projection of the other view under a negative cosine similarity, with no negatives and no momentum encoder.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.SCE/#stable_pretraining.methods.SCE" title="stable_pretraining.methods.SCE"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SCE</span></code></a>([encoder_name, projector_dims, ...])</p></td>
-<td><p>SCE: soft contrastive learning against a queue of teacher keys.</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="spectral_cl/#method-spectral-cl"><span class="std std-ref">SpectralCL</span></a></p></td>
+<td><p><a class="reference internal" href="spectral_cl/#stable_pretraining.methods.SpectralCL" title="stable_pretraining.methods.SpectralCL"><code class="xref py py-class docutils literal notranslate"><span class="pre">SpectralCL</span></code></a></p></td>
+<td><p>Contrastive learning with the spectral contrastive loss, which pulls positive pairs together and pushes squared inner products of independent pairs to zero.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.SpectralCL/#stable_pretraining.methods.SpectralCL" title="stable_pretraining.methods.SpectralCL"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SpectralCL</span></code></a>([encoder_name, projector_dims, ...])</p></td>
-<td><p>Spectral Contrastive Learning.</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="tico/#method-tico"><span class="std std-ref">TiCO</span></a></p></td>
+<td><p><a class="reference internal" href="tico/#stable_pretraining.methods.TiCO" title="stable_pretraining.methods.TiCO"><code class="xref py py-class docutils literal notranslate"><span class="pre">TiCO</span></code></a></p></td>
+<td><p>Maximizes the agreement of two views’ unit-norm projections while penalizing their alignment with an exponential moving average of the projection covariance.</p></td>
 </tr>
 </tbody>
 </table>
@@ -761,48 +901,70 @@ or by bootstrapping without explicit negatives.</p>
 </section>
 <section id="feature-redundancy-reduction">
 <h2>Feature Redundancy Reduction<a class="headerlink" href="#feature-redundancy-reduction" title="Link to this heading">#</a></h2>
-<p>Methods that learn representations by reducing redundancy, decorrelating
-feature dimensions, or matching feature distributions.</p>
-<div class="pst-scrollable-table-container"><table class="autosummary longtable table">
+<div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 20.0%" />
+<col style="width: 25.0%" />
+<col style="width: 55.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Class</p></th>
+<th class="head"><p>Summary</p></th>
+</tr>
+</thead>
 <tbody>
-<tr class="row-odd"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.VICReg/#stable_pretraining.methods.VICReg" title="stable_pretraining.methods.VICReg"><code class="xref py py-obj docutils literal notranslate"><span class="pre">VICReg</span></code></a>([encoder_name, projector_dims, ...])</p></td>
-<td><p>VICReg: variance-invariance-covariance self-supervised learning.</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="barlow_twins/#method-barlow-twins"><span class="std std-ref">Barlow Twins</span></a></p></td>
+<td><p><a class="reference internal" href="barlow_twins/#stable_pretraining.methods.BarlowTwins" title="stable_pretraining.methods.BarlowTwins"><code class="xref py py-class docutils literal notranslate"><span class="pre">BarlowTwins</span></code></a></p></td>
+<td><p>Drives the cross-correlation matrix between the projected embeddings of two augmented views toward the identity.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.VICRegL/#stable_pretraining.methods.VICRegL" title="stable_pretraining.methods.VICRegL"><code class="xref py py-obj docutils literal notranslate"><span class="pre">VICRegL</span></code></a>([encoder_name, projector_dim, ...])</p></td>
-<td><p>VICRegL: VICReg with an extra local-feature term.</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="corinfomax/#method-corinfomax"><span class="std std-ref">CorInfoMax</span></a></p></td>
+<td><p><a class="reference internal" href="corinfomax/#stable_pretraining.methods.CorInfoMax" title="stable_pretraining.methods.CorInfoMax"><code class="xref py py-class docutils literal notranslate"><span class="pre">CorInfoMax</span></code></a></p></td>
+<td><p>Keeps two views of each image in agreement while maximizing the log-determinant of running covariance estimates of their projections.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.BarlowTwins/#stable_pretraining.methods.BarlowTwins" title="stable_pretraining.methods.BarlowTwins"><code class="xref py py-obj docutils literal notranslate"><span class="pre">BarlowTwins</span></code></a>([encoder_name, projector_dims, ...])</p></td>
-<td><p>Barlow Twins self-supervised learning.</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="frossl/#method-frossl"><span class="std std-ref">FroSSL</span></a></p></td>
+<td><p><a class="reference internal" href="frossl/#stable_pretraining.methods.FroSSL" title="stable_pretraining.methods.FroSSL"><code class="xref py py-class docutils literal notranslate"><span class="pre">FroSSL</span></code></a></p></td>
+<td><p>Minimizes the log squared Frobenius norm of each view’s trace-normalized Gram matrix and pulls every view toward the mean view.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.WMSE/#stable_pretraining.methods.WMSE" title="stable_pretraining.methods.WMSE"><code class="xref py py-obj docutils literal notranslate"><span class="pre">WMSE</span></code></a>([encoder_name, projector_dims, eps, ...])</p></td>
-<td><p>W-MSE: whitening + MSE between paired views.</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="lfr/#method-lfr"><span class="std std-ref">LFR</span></a></p></td>
+<td><p><a class="reference internal" href="lfr/#stable_pretraining.methods.LFR" title="stable_pretraining.methods.LFR"><code class="xref py py-class docutils literal notranslate"><span class="pre">LFR</span></code></a></p></td>
+<td><p>Learns from a single unaugmented view by predicting the outputs of frozen random projectors under a batch-wise Barlow Twins loss.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.CorInfoMax/#stable_pretraining.methods.CorInfoMax" title="stable_pretraining.methods.CorInfoMax"><code class="xref py py-obj docutils literal notranslate"><span class="pre">CorInfoMax</span></code></a>([encoder_name, projector_dims, ...])</p></td>
-<td><p>Configurable encoder/projector with the CorInfoMax objective.</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="mmcr/#method-mmcr"><span class="std std-ref">MMCR</span></a></p></td>
+<td><p><a class="reference internal" href="mmcr/#stable_pretraining.methods.MMCR" title="stable_pretraining.methods.MMCR"><code class="xref py py-class docutils literal notranslate"><span class="pre">MMCR</span></code></a></p></td>
+<td><p>Maximizes the nuclear norm of the matrix of per-sample centroids of the L2-normalized projections of two or more views.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.FroSSL/#stable_pretraining.methods.FroSSL" title="stable_pretraining.methods.FroSSL"><code class="xref py py-obj docutils literal notranslate"><span class="pre">FroSSL</span></code></a>([encoder_name, projector_dims, ...])</p></td>
-<td><p>FroSSL: multiview Frobenius-norm joint-embedding learning.</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="lpjepa/#method-lpjepa"><span class="std std-ref">Rectified LpJEPA</span></a></p></td>
+<td><p><a class="reference internal" href="lpjepa/#stable_pretraining.methods.LpJEPA" title="stable_pretraining.methods.LpJEPA"><code class="xref py py-class docutils literal notranslate"><span class="pre">LpJEPA</span></code></a></p></td>
+<td><p>Aligns the rectified projections of two views and matches their distribution to a rectified generalized Gaussian with a sliced Wasserstein regularizer (RDMReg).</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.LFR/#stable_pretraining.methods.LFR" title="stable_pretraining.methods.LFR"><code class="xref py py-obj docutils literal notranslate"><span class="pre">LFR</span></code></a>([encoder_name, num_projectors, ...])</p></td>
-<td><p>Learning From Randomness <span class="bibtex-citation" id="id3">[<a class="reference internal" href="../../bibliography/#id37" title="Yi Sui, Tongzi Wu, Jesse C. Cresswell, Ga Wu, George Stein, Xiao Shi Huang, Xiaochen Zhang, and Maksims Volkovs. Self-supervised representation learning from random data projectors. In International Conference on Learning Representations. 2024.">Sui <em>et al.</em>, 2024</a>]</span>.</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="sfrik/#method-sfrik"><span class="std std-ref">SFRIK</span></a></p></td>
+<td><p><a class="reference internal" href="sfrik/#stable_pretraining.methods.SFRIK" title="stable_pretraining.methods.SFRIK"><code class="xref py py-class docutils literal notranslate"><span class="pre">SFRIK</span></code></a></p></td>
+<td><p>Matches two views on the unit sphere and pushes their distribution toward the uniform one with a rotation-invariant kernel MMD.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.LpJEPA/#stable_pretraining.methods.LpJEPA" title="stable_pretraining.methods.LpJEPA"><code class="xref py py-obj docutils literal notranslate"><span class="pre">LpJEPA</span></code></a>([encoder_name, projector_dims, ...])</p></td>
-<td><p>Rectified LpJEPA: two-view invariance + RDMReg.</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="simco/#method-simco"><span class="std std-ref">SimCo</span></a></p></td>
+<td><p><a class="reference internal" href="simco/#stable_pretraining.methods.SimCo" title="stable_pretraining.methods.SimCo"><code class="xref py py-class docutils literal notranslate"><span class="pre">SimCo</span></code></a></p></td>
+<td><p>Two-view contrastive learning with dual temperatures, without a momentum encoder or queue.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.MMCR/#stable_pretraining.methods.MMCR" title="stable_pretraining.methods.MMCR"><code class="xref py py-obj docutils literal notranslate"><span class="pre">MMCR</span></code></a>([encoder_name, projector_dims, lmbda, ...])</p></td>
-<td><p>MMCR: maximum manifold capacity representations <span class="bibtex-citation" id="id4">[<a class="reference internal" href="../../bibliography/#id44" title="Thomas Yerxa, Yilun Kuang, Eero Simoncelli, and SueYeon Chung. Learning efficient coding of natural images with maximum manifold capacity representations. In Advances in Neural Information Processing Systems. 2023.">Yerxa <em>et al.</em>, 2023</a>]</span>.</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="ssley/#method-ssley"><span class="std std-ref">SSL-EY</span></a></p></td>
+<td><p><a class="reference internal" href="ssley/#stable_pretraining.methods.SSLEY" title="stable_pretraining.methods.SSLEY"><code class="xref py py-class docutils literal notranslate"><span class="pre">SSLEY</span></code></a></p></td>
+<td><p>Trains the centered projections of two views with the unconstrained stochastic CCA objective.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.SFRIK/#stable_pretraining.methods.SFRIK" title="stable_pretraining.methods.SFRIK"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SFRIK</span></code></a>([encoder_name, projector_dims, ...])</p></td>
-<td><p>SFRIK: two-view self-supervised learning with rotation-invariant kernels.</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="vibcreg/#method-vibcreg"><span class="std std-ref">VIbCReg</span></a></p></td>
+<td><p><a class="reference internal" href="vibcreg/#stable_pretraining.methods.VIbCReg" title="stable_pretraining.methods.VIbCReg"><code class="xref py py-class docutils literal notranslate"><span class="pre">VIbCReg</span></code></a></p></td>
+<td><p>A VICReg variant that whitens the projector output with IterNorm and replaces the covariance penalty with a scale-invariant feature-decorrelation term.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.SimCo/#stable_pretraining.methods.SimCo" title="stable_pretraining.methods.SimCo"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SimCo</span></code></a>([encoder_name, projector_dims, ...])</p></td>
-<td><p>SimCo: two-view contrastive learning with dual temperatures.</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="vicreg/#method-vicreg"><span class="std std-ref">VICReg</span></a></p></td>
+<td><p><a class="reference internal" href="vicreg/#stable_pretraining.methods.VICReg" title="stable_pretraining.methods.VICReg"><code class="xref py py-class docutils literal notranslate"><span class="pre">VICReg</span></code></a></p></td>
+<td><p>Regularizes the projections of two views with an invariance (MSE) term, a per-dimension variance hinge and a covariance decorrelation penalty.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.SSLEY/#stable_pretraining.methods.SSLEY" title="stable_pretraining.methods.SSLEY"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SSLEY</span></code></a>([encoder_name, projector_dims, ...])</p></td>
-<td><p>SSL-EY: unconstrained stochastic CCA on two augmented views.</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="vicregl/#method-vicregl"><span class="std std-ref">VICRegL</span></a></p></td>
+<td><p><a class="reference internal" href="vicregl/#stable_pretraining.methods.VICRegL" title="stable_pretraining.methods.VICRegL"><code class="xref py py-class docutils literal notranslate"><span class="pre">VICRegL</span></code></a></p></td>
+<td><p>Combines the VICReg objective on global features with a VICReg term on nearest-neighbour matched local (patch) features of the two views.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.VIbCReg/#stable_pretraining.methods.VIbCReg" title="stable_pretraining.methods.VIbCReg"><code class="xref py py-obj docutils literal notranslate"><span class="pre">VIbCReg</span></code></a>([encoder_name, projector_dims, ...])</p></td>
-<td><p>VIbCReg: variance-invariance-better-covariance self-supervised learning.</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="wmse/#method-wmse"><span class="std std-ref">WMSE</span></a></p></td>
+<td><p><a class="reference internal" href="wmse/#stable_pretraining.methods.WMSE" title="stable_pretraining.methods.WMSE"><code class="xref py py-class docutils literal notranslate"><span class="pre">WMSE</span></code></a></p></td>
+<td><p>Whitens the batch of projections of both views jointly and minimizes the mean squared error between the normalized whitened projections of paired views.</p></td>
 </tr>
 </tbody>
 </table>
@@ -810,45 +972,70 @@ feature dimensions, or matching feature distributions.</p>
 </section>
 <section id="self-distillation-and-clustering">
 <h2>Self-Distillation and Clustering<a class="headerlink" href="#self-distillation-and-clustering" title="Link to this heading">#</a></h2>
-<p>Methods that use momentum-updated teacher networks, self-distillation, or
-online clustering to learn representations without negative pairs.</p>
-<div class="pst-scrollable-table-container"><table class="autosummary longtable table">
+<div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 20.0%" />
+<col style="width: 25.0%" />
+<col style="width: 55.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Class</p></th>
+<th class="head"><p>Summary</p></th>
+</tr>
+</thead>
 <tbody>
-<tr class="row-odd"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.DINO/#stable_pretraining.methods.DINO" title="stable_pretraining.methods.DINO"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DINO</span></code></a>([encoder_name, projector_hidden_dim, ...])</p></td>
-<td><p>DINO self-distillation with multi-crop and an EMA teacher.</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="cplearn/#method-cplearn"><span class="std std-ref">CPLearn</span></a></p></td>
+<td><p><a class="reference internal" href="cplearn/#stable_pretraining.methods.CPLearn" title="stable_pretraining.methods.CPLearn"><code class="xref py py-class docutils literal notranslate"><span class="pre">CPLearn</span></code></a></p></td>
+<td><p>Projects features onto a frozen dictionary of random bipolar codes and trains with code-assignment invariance plus uniform-prior matching.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.DINOv2/#stable_pretraining.methods.DINOv2" title="stable_pretraining.methods.DINOv2"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DINOv2</span></code></a>([encoder_name, projector_hidden_dim, ...])</p></td>
-<td><p>DINOv2: DINO + iBOT with Sinkhorn-Knopp on CLS and patch prototypes.</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="data2vec/#method-data2vec"><span class="std std-ref">Data2Vec</span></a></p></td>
+<td><p><a class="reference internal" href="data2vec/#stable_pretraining.methods.Data2Vec" title="stable_pretraining.methods.Data2Vec"><code class="xref py py-class docutils literal notranslate"><span class="pre">Data2Vec</span></code></a></p></td>
+<td><p>A student encoding a masked image regresses, at masked positions, the average of the top blocks’ outputs of an EMA teacher seeing the full image.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.DINOv3/#stable_pretraining.methods.DINOv3" title="stable_pretraining.methods.DINOv3"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DINOv3</span></code></a>([encoder_name, n_register_tokens, ...])</p></td>
-<td><p>DINOv3: DINOv2 with register tokens + KoLeo.</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="dino/#method-dino"><span class="std std-ref">DINO</span></a></p></td>
+<td><p><a class="reference internal" href="dino/#stable_pretraining.methods.DINO" title="stable_pretraining.methods.DINO"><code class="xref py py-class docutils literal notranslate"><span class="pre">DINO</span></code></a></p></td>
+<td><p>Distills an EMA teacher’s centered, sharpened prototype distribution on global crops into a student that sees global and local crops.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.iBOT/#stable_pretraining.methods.iBOT" title="stable_pretraining.methods.iBOT"><code class="xref py py-obj docutils literal notranslate"><span class="pre">iBOT</span></code></a>([encoder_name, projector_hidden_dim, ...])</p></td>
-<td><p>iBOT: DINO on CLS + masked patch self-distillation.</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="dinov2/#method-dinov2"><span class="std std-ref">DINOv2</span></a></p></td>
+<td><p><a class="reference internal" href="dinov2/#stable_pretraining.methods.DINOv2" title="stable_pretraining.methods.DINOv2"><code class="xref py py-class docutils literal notranslate"><span class="pre">DINOv2</span></code></a></p></td>
+<td><p>Combines DINO’s CLS self-distillation with iBOT’s masked-patch self-distillation, both with Sinkhorn-Knopp balanced teacher targets.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.SwAV/#stable_pretraining.methods.SwAV" title="stable_pretraining.methods.SwAV"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SwAV</span></code></a>([encoder_name, projector_dims, ...])</p></td>
-<td><p>SwAV: prototype-based online clustering for SSL.</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="dinov3/#method-dinov3"><span class="std std-ref">DINOv3</span></a></p></td>
+<td><p><a class="reference internal" href="dinov3/#stable_pretraining.methods.DINOv3" title="stable_pretraining.methods.DINOv3"><code class="xref py py-class docutils literal notranslate"><span class="pre">DINOv3</span></code></a></p></td>
+<td><p>DINOv2-style CLS and masked-patch self-distillation with Sinkhorn-Knopp targets, plus register tokens and a KoLeo spreading penalty.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.MSN/#stable_pretraining.methods.MSN" title="stable_pretraining.methods.MSN"><code class="xref py py-obj docutils literal notranslate"><span class="pre">MSN</span></code></a>([encoder_name, projector_hidden_dim, ...])</p></td>
-<td><p>MSN: masked siamese DINO-style SSL.</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="ibot/#method-ibot"><span class="std std-ref">iBOT</span></a></p></td>
+<td><p><a class="reference internal" href="ibot/#stable_pretraining.methods.iBOT" title="stable_pretraining.methods.iBOT"><code class="xref py py-class docutils literal notranslate"><span class="pre">iBOT</span></code></a></p></td>
+<td><p>Combines DINO’s CLS self-distillation with masked patch self-distillation against an online EMA teacher tokenizer.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.Data2Vec/#stable_pretraining.methods.Data2Vec" title="stable_pretraining.methods.Data2Vec"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Data2Vec</span></code></a>([encoder_name, top_k_blocks, ...])</p></td>
-<td><p>data2vec for vision: predict EMA-teacher block-averaged features.</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="jem/#method-jem"><span class="std std-ref">JEM</span></a></p></td>
+<td><p><a class="reference internal" href="jem/#stable_pretraining.methods.JEM" title="stable_pretraining.methods.JEM"><code class="xref py py-class docutils literal notranslate"><span class="pre">JEM</span></code></a></p></td>
+<td><p>Patch-level self-distillation that aligns student and EMA-teacher patch distributions on aligned crops, with global and structural regularizers against collapse.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.CPLearn/#stable_pretraining.methods.CPLearn" title="stable_pretraining.methods.CPLearn"><code class="xref py py-obj docutils literal notranslate"><span class="pre">CPLearn</span></code></a>([encoder_name, projector_dim, ...])</p></td>
-<td><p>CPLearn: collapse-proof non-contrastive SSL.</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="msn/#method-msn"><span class="std std-ref">MSN</span></a></p></td>
+<td><p><a class="reference internal" href="msn/#stable_pretraining.methods.MSN" title="stable_pretraining.methods.MSN"><code class="xref py py-class docutils literal notranslate"><span class="pre">MSN</span></code></a></p></td>
+<td><p>Matches the prototype assignment of a randomly masked view to the Sinkhorn-Knopp balanced assignment of an unmasked view from an EMA teacher, with mean-entropy maximisation.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.JEM/#stable_pretraining.methods.JEM" title="stable_pretraining.methods.JEM"><code class="xref py py-obj docutils literal notranslate"><span class="pre">JEM</span></code></a>([encoder_name, projector_dims, ...])</p></td>
-<td><p>JEM: patch-wise alignment with global and structural regularization.</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="pmsn/#method-pmsn"><span class="std std-ref">PMSN</span></a></p></td>
+<td><p><a class="reference internal" href="pmsn/#stable_pretraining.methods.PMSN" title="stable_pretraining.methods.PMSN"><code class="xref py py-class docutils literal notranslate"><span class="pre">PMSN</span></code></a></p></td>
+<td><p>MSN with the mean-entropy term replaced by a KL divergence to an arbitrary (by default power-law) prior over prototypes.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.ReSSL/#stable_pretraining.methods.ReSSL" title="stable_pretraining.methods.ReSSL"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ReSSL</span></code></a>([encoder_name, projector_dims, ...])</p></td>
-<td><p>ReSSL with an EMA teacher and a FIFO queue of teacher projections.</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="ressl/#method-ressl"><span class="std std-ref">ReSSL</span></a></p></td>
+<td><p><a class="reference internal" href="ressl/#stable_pretraining.methods.ReSSL" title="stable_pretraining.methods.ReSSL"><code class="xref py py-class docutils literal notranslate"><span class="pre">ReSSL</span></code></a></p></td>
+<td><p>Trains a student on a strong view to match a momentum teacher’s sharper similarity distribution over a queue of teacher projections.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.SimDINOv2/#stable_pretraining.methods.SimDINOv2" title="stable_pretraining.methods.SimDINOv2"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SimDINOv2</span></code></a>([encoder_name, projector_dims, ...])</p></td>
-<td><p>SimDINOv2: cosine self-distillation with a coding rate and masked patches.</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="simdinov2/#method-simdinov2"><span class="std std-ref">SimDINOv2</span></a></p></td>
+<td><p><a class="reference internal" href="simdinov2/#stable_pretraining.methods.SimDINOv2" title="stable_pretraining.methods.SimDINOv2"><code class="xref py py-class docutils literal notranslate"><span class="pre">SimDINOv2</span></code></a></p></td>
+<td><p>Simplifies DINOv2 by replacing prototypes, centering and Sinkhorn-Knopp with cosine self-distillation, a coding-rate expansion term and cosine masked-patch prediction.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.TWIST/#stable_pretraining.methods.TWIST" title="stable_pretraining.methods.TWIST"><code class="xref py py-obj docutils literal notranslate"><span class="pre">TWIST</span></code></a>([encoder_name, projector_dims, ...])</p></td>
-<td><p>TWIST: self-supervised learning by estimating twin class distributions.</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="swav/#method-swav"><span class="std std-ref">SwAV</span></a></p></td>
+<td><p><a class="reference internal" href="swav/#stable_pretraining.methods.SwAV" title="stable_pretraining.methods.SwAV"><code class="xref py py-class docutils literal notranslate"><span class="pre">SwAV</span></code></a></p></td>
+<td><p>Online clustering: each view predicts the Sinkhorn-Knopp balanced prototype assignment of the other views, with multi-crop.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="twist/#method-twist"><span class="std std-ref">TWIST</span></a></p></td>
+<td><p><a class="reference internal" href="twist/#stable_pretraining.methods.TWIST" title="stable_pretraining.methods.TWIST"><code class="xref py py-class docutils literal notranslate"><span class="pre">TWIST</span></code></a></p></td>
+<td><p>Classifies two views into latent classes and makes their class distributions consistent, sharp and diverse across the batch.</p></td>
 </tr>
 </tbody>
 </table>
@@ -856,51 +1043,78 @@ online clustering to learn representations without negative pairs.</p>
 </section>
 <section id="masked-image-modeling">
 <h2>Masked Image Modeling<a class="headerlink" href="#masked-image-modeling" title="Link to this heading">#</a></h2>
-<p>Methods that learn representations by reconstructing masked regions of the
-input, either in pixel space or in a latent feature space.</p>
-<div class="pst-scrollable-table-container"><table class="autosummary longtable table">
+<div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 20.0%" />
+<col style="width: 25.0%" />
+<col style="width: 55.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Class</p></th>
+<th class="head"><p>Summary</p></th>
+</tr>
+</thead>
 <tbody>
-<tr class="row-odd"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.MAE/#stable_pretraining.methods.MAE" title="stable_pretraining.methods.MAE"><code class="xref py py-obj docutils literal notranslate"><span class="pre">MAE</span></code></a>([model_or_model_name, ...])</p></td>
-<td><p>MAE: Masked Autoencoders Are Scalable Vision Learners.</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="beit/#method-beit"><span class="std std-ref">BEiT</span></a></p></td>
+<td><p><a class="reference internal" href="beit/#stable_pretraining.methods.BEiT" title="stable_pretraining.methods.BEiT"><code class="xref py py-class docutils literal notranslate"><span class="pre">BEiT</span></code></a></p></td>
+<td><p>Replaces masked patches with a learnable token and predicts the discrete visual-token id of each masked patch given by an image tokenizer.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.BEiT/#stable_pretraining.methods.BEiT" title="stable_pretraining.methods.BEiT"><code class="xref py py-obj docutils literal notranslate"><span class="pre">BEiT</span></code></a>([encoder_name, tokenizer, vocab_size, ...])</p></td>
-<td><p>BEiT masked image modeling with a discrete visual tokenizer.</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="capi/#method-capi"><span class="std std-ref">CAPI</span></a></p></td>
+<td><p><a class="reference internal" href="capi/#stable_pretraining.methods.CAPI" title="stable_pretraining.methods.CAPI"><code class="xref py py-class docutils literal notranslate"><span class="pre">CAPI</span></code></a></p></td>
+<td><p>Masked image modeling that predicts, from visible patches, the online clusters of an EMA teacher’s patch features.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.CMAE/#stable_pretraining.methods.CMAE" title="stable_pretraining.methods.CMAE"><code class="xref py py-obj docutils literal notranslate"><span class="pre">CMAE</span></code></a>([encoder_name, patch_size, mask_ratio, ...])</p></td>
-<td><p>CMAE: MAE pixel loss + EMA contrastive loss.</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="cmae/#method-cmae"><span class="std std-ref">CMAE</span></a></p></td>
+<td><p><a class="reference internal" href="cmae/#stable_pretraining.methods.CMAE" title="stable_pretraining.methods.CMAE"><code class="xref py py-class docutils literal notranslate"><span class="pre">CMAE</span></code></a></p></td>
+<td><p>Adds to masked pixel reconstruction a contrastive term that aligns the masked student view with an EMA teacher’s embedding of a second view.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.MaskFeat/#stable_pretraining.methods.MaskFeat" title="stable_pretraining.methods.MaskFeat"><code class="xref py py-obj docutils literal notranslate"><span class="pre">MaskFeat</span></code></a>([encoder_name, patch_size, ...])</p></td>
-<td><p>MaskFeat: predict per-patch HOG at masked positions.</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="cross_mae/#method-cross-mae"><span class="std std-ref">CrossMAE</span></a></p></td>
+<td><p><a class="reference internal" href="cross_mae/#stable_pretraining.methods.CrossMAE" title="stable_pretraining.methods.CrossMAE"><code class="xref py py-class docutils literal notranslate"><span class="pre">CrossMAE</span></code></a></p></td>
+<td><p>A masked autoencoder whose decoder reconstructs a subset of masked patches by cross-attending from mask queries to the visible encoder tokens only.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.SimMIM/#stable_pretraining.methods.SimMIM" title="stable_pretraining.methods.SimMIM"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SimMIM</span></code></a>([encoder_name, patch_size, ...])</p></td>
-<td><p>SimMIM masked image modeling.</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="ijepa/#method-ijepa"><span class="std std-ref">I-JEPA</span></a></p></td>
+<td><p><a class="reference internal" href="ijepa/#stable_pretraining.methods.IJEPA" title="stable_pretraining.methods.IJEPA"><code class="xref py py-class docutils literal notranslate"><span class="pre">IJEPA</span></code></a></p></td>
+<td><p>Predicts the EMA target encoder’s representations of masked image blocks from a visible context block with a lightweight transformer predictor.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.MIMRefiner/#stable_pretraining.methods.MIMRefiner" title="stable_pretraining.methods.MIMRefiner"><code class="xref py py-obj docutils literal notranslate"><span class="pre">MIMRefiner</span></code></a>(pretrained_encoder[, ...])</p></td>
-<td><p>Refine a pretrained MIM encoder with iBOT-style self-distillation.</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="igpt/#method-igpt"><span class="std std-ref">iGPT</span></a></p></td>
+<td><p><a class="reference internal" href="igpt/#stable_pretraining.methods.iGPT" title="stable_pretraining.methods.iGPT"><code class="xref py py-class docutils literal notranslate"><span class="pre">iGPT</span></code></a></p></td>
+<td><p>A causal ViT regresses the normalized pixels of the next patch in raster order (autoregressive image modeling in the style of AIM).</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.iGPT/#stable_pretraining.methods.iGPT" title="stable_pretraining.methods.iGPT"><code class="xref py py-obj docutils literal notranslate"><span class="pre">iGPT</span></code></a>([encoder_name, patch_size, image_size, ...])</p></td>
-<td><p>Autoregressive image GPT (AIM-style next-patch regression).</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="iwm/#method-iwm"><span class="std std-ref">IWM</span></a></p></td>
+<td><p><a class="reference internal" href="iwm/#stable_pretraining.methods.IWM" title="stable_pretraining.methods.IWM"><code class="xref py py-class docutils literal notranslate"><span class="pre">IWM</span></code></a></p></td>
+<td><p>Extends I-JEPA with an action-conditioned predictor that learns to apply photometric transformations in latent space.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.IJEPA/#stable_pretraining.methods.IJEPA" title="stable_pretraining.methods.IJEPA"><code class="xref py py-obj docutils literal notranslate"><span class="pre">IJEPA</span></code></a>([model_or_model_name, ...])</p></td>
-<td><p>I-JEPA: Image-based Joint-Embedding Predictive Architecture.</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="lejepa/#method-lejepa"><span class="std std-ref">LeJEPA</span></a></p></td>
+<td><p><a class="reference internal" href="lejepa/#stable_pretraining.methods.LeJEPA" title="stable_pretraining.methods.LeJEPA"><code class="xref py py-class docutils literal notranslate"><span class="pre">LeJEPA</span></code></a></p></td>
+<td><p>Multi-view invariance to the mean of the global views plus SIGReg, a sliced Epps-Pulley test that pushes embeddings toward an isotropic Gaussian.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.LeJEPA/#stable_pretraining.methods.LeJEPA" title="stable_pretraining.methods.LeJEPA"><code class="xref py py-obj docutils literal notranslate"><span class="pre">LeJEPA</span></code></a>([encoder_name, projector, n_slices, ...])</p></td>
-<td><p>LeJEPA: multi-view invariance + sliced Epps-Pulley SIGReg.</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="mae/#method-mae"><span class="std std-ref">MAE</span></a></p></td>
+<td><p><a class="reference internal" href="mae/#stable_pretraining.methods.MAE" title="stable_pretraining.methods.MAE"><code class="xref py py-class docutils literal notranslate"><span class="pre">MAE</span></code></a></p></td>
+<td><p>Masks a large random subset of patches, encodes only the visible ones and reconstructs the missing pixels with a lightweight decoder.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.VISReg/#stable_pretraining.methods.VISReg" title="stable_pretraining.methods.VISReg"><code class="xref py py-obj docutils literal notranslate"><span class="pre">VISReg</span></code></a>([encoder_name, projector, ...])</p></td>
-<td><p>VISReg: multi-view invariance + centering + variance + sliced wasserstein distance.</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="maskfeat/#method-maskfeat"><span class="std std-ref">MaskFeat</span></a></p></td>
+<td><p><a class="reference internal" href="maskfeat/#stable_pretraining.methods.MaskFeat" title="stable_pretraining.methods.MaskFeat"><code class="xref py py-class docutils literal notranslate"><span class="pre">MaskFeat</span></code></a></p></td>
+<td><p>Predicts Histograms of Oriented Gradients (HOG) features of the masked patches instead of their raw pixels.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.SALT/#stable_pretraining.methods.SALT" title="stable_pretraining.methods.SALT"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SALT</span></code></a>([encoder_name, predictor_embed_dim, ...])</p></td>
-<td><p>SALT Stage 2: Static-teacher Asymmetric Latent Training.</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="mim_refiner/#method-mim-refiner"><span class="std std-ref">MIMRefiner</span></a></p></td>
+<td><p><a class="reference internal" href="mim_refiner/#stable_pretraining.methods.MIMRefiner" title="stable_pretraining.methods.MIMRefiner"><code class="xref py py-class docutils literal notranslate"><span class="pre">MIMRefiner</span></code></a></p></td>
+<td><p>Refines a pretrained masked-image-modeling encoder with iBOT-style self-distillation (DINO on the CLS token plus masked patch distillation).</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.CAPI/#stable_pretraining.methods.CAPI" title="stable_pretraining.methods.CAPI"><code class="xref py py-obj docutils literal notranslate"><span class="pre">CAPI</span></code></a>([backbone, embed_dim, depth, ...])</p></td>
-<td><p>Cluster and predict latent patches, without labels or a global objective.</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="salt/#method-salt"><span class="std std-ref">SALT</span></a></p></td>
+<td><p><a class="reference internal" href="salt/#stable_pretraining.methods.SALT" title="stable_pretraining.methods.SALT"><code class="xref py py-class docutils literal notranslate"><span class="pre">SALT</span></code></a></p></td>
+<td><p>Trains a student and predictor to regress the latents of a frozen pixel-reconstruction teacher at masked positions.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.IWM/#stable_pretraining.methods.IWM" title="stable_pretraining.methods.IWM"><code class="xref py py-obj docutils literal notranslate"><span class="pre">IWM</span></code></a>([encoder_name, predictor_embed_dim, ...])</p></td>
-<td><p>IWM: Image World Models.</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="simmim/#method-simmim"><span class="std std-ref">SimMIM</span></a></p></td>
+<td><p><a class="reference internal" href="simmim/#stable_pretraining.methods.SimMIM" title="stable_pretraining.methods.SimMIM"><code class="xref py py-class docutils literal notranslate"><span class="pre">SimMIM</span></code></a></p></td>
+<td><p>Encodes visible patches together with mask tokens and regresses the raw pixels of masked patches with a one-layer linear decoder and an L1 loss.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.LambdaJEPA/#stable_pretraining.methods.LambdaJEPA" title="stable_pretraining.methods.LambdaJEPA"><code class="xref py py-obj docutils literal notranslate"><span class="pre">LambdaJEPA</span></code></a>([encoder_name, projector_dims, ...])</p></td>
-<td><p>λ-JEPA: multi-view invariance + SACReg on the projector and backbone.</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="visreg/#method-visreg"><span class="std std-ref">VISReg</span></a></p></td>
+<td><p><a class="reference internal" href="visreg/#stable_pretraining.methods.VISReg" title="stable_pretraining.methods.VISReg"><code class="xref py py-class docutils literal notranslate"><span class="pre">VISReg</span></code></a></p></td>
+<td><p>Multi-view invariance plus a sliced regularizer matching sorted random projections to Gaussian quantiles, with explicit centering and unit-variance terms.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="lambda_jepa/#method-lambda-jepa"><span class="std std-ref">λ-JEPA</span></a></p></td>
+<td><p><a class="reference internal" href="lambda_jepa/#stable_pretraining.methods.LambdaJEPA" title="stable_pretraining.methods.LambdaJEPA"><code class="xref py py-class docutils literal notranslate"><span class="pre">LambdaJEPA</span></code></a></p></td>
+<td><p>Multi-view invariance plus SACReg, a sliced Gaussian moment regularizer on the per-image view centers of the projections and backbone features.</p></td>
 </tr>
 </tbody>
 </table>
@@ -908,17 +1122,30 @@ input, either in pixel space or in a latent feature space.</p>
 </section>
 <section id="language-image-pretraining">
 <h2>Language-Image Pretraining<a class="headerlink" href="#language-image-pretraining" title="Link to this heading">#</a></h2>
-<p>Methods that align image and text representations from paired data.</p>
-<div class="pst-scrollable-table-container"><table class="autosummary longtable table">
+<div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 20.0%" />
+<col style="width: 25.0%" />
+<col style="width: 55.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Class</p></th>
+<th class="head"><p>Summary</p></th>
+</tr>
+</thead>
 <tbody>
-<tr class="row-odd"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.FLIP/#stable_pretraining.methods.FLIP" title="stable_pretraining.methods.FLIP"><code class="xref py py-obj docutils literal notranslate"><span class="pre">FLIP</span></code></a>([encoder_name, projector_dim, ...])</p></td>
-<td><p>Train paired image and text encoders with FLIP <span class="bibtex-citation" id="id5">[<a class="reference internal" href="../../bibliography/#id27" title="Yanghao Li, Haoqi Fan, Ronghang Hu, Christoph Feichtenhofer, and Kaiming He. Scaling language-image pre-training via masking. In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition. 2023.">Li <em>et al.</em>, 2023</a>]</span>.</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="flip/#method-flip"><span class="std std-ref">FLIP</span></a></p></td>
+<td><p><a class="reference internal" href="flip/#stable_pretraining.methods.FLIP" title="stable_pretraining.methods.FLIP"><code class="xref py py-class docutils literal notranslate"><span class="pre">FLIP</span></code></a></p></td>
+<td><p>Language-image contrastive pretraining that drops a large random fraction of image patches during training, making each step cheaper.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.LeVLJEPA/#stable_pretraining.methods.LeVLJEPA" title="stable_pretraining.methods.LeVLJEPA"><code class="xref py py-obj docutils literal notranslate"><span class="pre">LeVLJEPA</span></code></a>(vision_encoder, text_encoder, ...)</p></td>
-<td><p>Trainable image/text encoders with bidirectional prediction and SIGReg.</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="levljepa/#method-levljepa"><span class="std std-ref">LeVLJEPA</span></a></p></td>
+<td><p><a class="reference internal" href="levljepa/#stable_pretraining.methods.LeVLJEPA" title="stable_pretraining.methods.LeVLJEPA"><code class="xref py py-class docutils literal notranslate"><span class="pre">LeVLJEPA</span></code></a></p></td>
+<td><p>Vision-language pretraining without negatives: each modality predicts the other’s embedding, with SIGReg keeping both embedding spaces Gaussian.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.SigLIP/#stable_pretraining.methods.SigLIP" title="stable_pretraining.methods.SigLIP"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SigLIP</span></code></a>([model_name, pretrained, ...])</p></td>
-<td><p>SigLIP: image-text pretraining with a pairwise sigmoid loss.</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="siglip/#method-siglip"><span class="std std-ref">SigLIP</span></a></p></td>
+<td><p><a class="reference internal" href="siglip/#stable_pretraining.methods.SigLIP" title="stable_pretraining.methods.SigLIP"><code class="xref py py-class docutils literal notranslate"><span class="pre">SigLIP</span></code></a></p></td>
+<td><p>Language-image pretraining that scores every image-text pair in the batch as an independent binary classification with a sigmoid loss.</p></td>
 </tr>
 </tbody>
 </table>
@@ -926,20 +1153,34 @@ input, either in pixel space or in a latent feature space.</p>
 </section>
 <section id="world-models">
 <h2>World Models<a class="headerlink" href="#world-models" title="Link to this heading">#</a></h2>
-<p>Methods that learn action-conditioned latent dynamics.</p>
-<div class="pst-scrollable-table-container"><table class="autosummary longtable table">
+<div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 20.0%" />
+<col style="width: 25.0%" />
+<col style="width: 55.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Class</p></th>
+<th class="head"><p>Summary</p></th>
+</tr>
+</thead>
 <tbody>
-<tr class="row-odd"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.LeHami/#stable_pretraining.methods.LeHami" title="stable_pretraining.methods.LeHami"><code class="xref py py-obj docutils literal notranslate"><span class="pre">LeHami</span></code></a>([encoder_name, projector_dims, ...])</p></td>
-<td><p>LeHami: JEPA world model with a symplectic Hamiltonian predictor.</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="lehami/#method-lehami"><span class="std std-ref">LeHami</span></a></p></td>
+<td><p><a class="reference internal" href="lehami/#stable_pretraining.methods.LeHami" title="stable_pretraining.methods.LeHami"><code class="xref py py-class docutils literal notranslate"><span class="pre">LeHami</span></code></a></p></td>
+<td><p>JEPA world model whose predictor is a learned separable Hamiltonian integrated with an exactly symplectic leapfrog step.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.LeWM/#stable_pretraining.methods.LeWM" title="stable_pretraining.methods.LeWM"><code class="xref py py-obj docutils literal notranslate"><span class="pre">LeWM</span></code></a>([encoder_name, action_dim, ...])</p></td>
-<td><p>LeWorldModel: JEPA world model trained with prediction MSE + SIGReg.</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="lewm/#method-lewm"><span class="std std-ref">LeWM</span></a></p></td>
+<td><p><a class="reference internal" href="lewm/#stable_pretraining.methods.LeWM" title="stable_pretraining.methods.LeWM"><code class="xref py py-class docutils literal notranslate"><span class="pre">LeWM</span></code></a></p></td>
+<td><p>Action-conditioned JEPA world model trained end to end from pixels with latent prediction MSE plus SIGReg.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.RCaux/#stable_pretraining.methods.RCaux" title="stable_pretraining.methods.RCaux"><code class="xref py py-obj docutils literal notranslate"><span class="pre">RCaux</span></code></a>(world_model, embedding_dim[, ...])</p></td>
-<td><p>Train an action-conditioned world model with the RC-aux objective.</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="rcaux/#method-rcaux"><span class="std std-ref">RC-aux</span></a></p></td>
+<td><p><a class="reference internal" href="rcaux/#stable_pretraining.methods.RCaux" title="stable_pretraining.methods.RCaux"><code class="xref py py-class docutils literal notranslate"><span class="pre">RCaux</span></code></a></p></td>
+<td><p>Adds a budget-conditioned reachability objective to multi-horizon latent prediction so that latent world models become plannable.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.SubJEPA/#stable_pretraining.methods.SubJEPA" title="stable_pretraining.methods.SubJEPA"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SubJEPA</span></code></a>([encoder_name, projector_dims, ...])</p></td>
-<td><p>Sub-JEPA: action-conditioned latent world model with subspace SIGReg.</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="subjepa/#method-subjepa"><span class="std std-ref">Sub-JEPA</span></a></p></td>
+<td><p><a class="reference internal" href="subjepa/#stable_pretraining.methods.SubJEPA" title="stable_pretraining.methods.SubJEPA"><code class="xref py py-class docutils literal notranslate"><span class="pre">SubJEPA</span></code></a></p></td>
+<td><p>Action-conditioned latent world model regularized toward a Gaussian with Epps-Pulley statistics in frozen random subspaces.</p></td>
 </tr>
 </tbody>
 </table>
@@ -947,155 +1188,44 @@ input, either in pixel space or in a latent feature space.</p>
 </section>
 <section id="other">
 <h2>Other<a class="headerlink" href="#other" title="Link to this heading">#</a></h2>
-<div class="pst-scrollable-table-container"><table class="autosummary longtable table">
+<div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 20.0%" />
+<col style="width: 25.0%" />
+<col style="width: 55.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Class</p></th>
+<th class="head"><p>Summary</p></th>
+</tr>
+</thead>
 <tbody>
-<tr class="row-odd"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.NEPA/#stable_pretraining.methods.NEPA" title="stable_pretraining.methods.NEPA"><code class="xref py py-obj docutils literal notranslate"><span class="pre">NEPA</span></code></a>([img_size, patch_size, in_chans, ...])</p></td>
-<td><p>NEPA: Next-Embedding Predictive Autoregression.</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="diet/#method-diet"><span class="std std-ref">DIET</span></a></p></td>
+<td><p><a class="reference internal" href="diet/#stable_pretraining.methods.DIET" title="stable_pretraining.methods.DIET"><code class="xref py py-class docutils literal notranslate"><span class="pre">DIET</span></code></a></p></td>
+<td><p>Treats every training image as its own class and predicts its dataset index with a linear classifier and a label-smoothed cross-entropy.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.DIET/#stable_pretraining.methods.DIET" title="stable_pretraining.methods.DIET"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DIET</span></code></a>([encoder_name, num_samples, ...])</p></td>
-<td><p>DIET: predict each training image's dataset index.</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="nepa/#method-nepa"><span class="std std-ref">NEPA</span></a></p></td>
+<td><p><a class="reference internal" href="nepa/#stable_pretraining.methods.NEPA" title="stable_pretraining.methods.NEPA"><code class="xref py py-class docutils literal notranslate"><span class="pre">NEPA</span></code></a></p></td>
+<td><p>A causal transformer over patch embeddings predicts the embedding of the next patch, trained with a negative cosine similarity against detached targets.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.PointJEPA/#stable_pretraining.methods.PointJEPA" title="stable_pretraining.methods.PointJEPA"><code class="xref py py-obj docutils literal notranslate"><span class="pre">PointJEPA</span></code></a>([num_groups, group_size, ...])</p></td>
-<td><p>Point-JEPA: joint-embedding predictive learning for XYZ point clouds.</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="point_jepa/#method-point-jepa"><span class="std std-ref">Point-JEPA</span></a></p></td>
+<td><p><a class="reference internal" href="point_jepa/#stable_pretraining.methods.PointJEPA" title="stable_pretraining.methods.PointJEPA"><code class="xref py py-class docutils literal notranslate"><span class="pre">PointJEPA</span></code></a></p></td>
+<td><p>Joint-embedding predictive learning on XYZ point clouds: predicts EMA-teacher features of masked point patches from visible context patches.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.RotNet/#stable_pretraining.methods.RotNet" title="stable_pretraining.methods.RotNet"><code class="xref py py-obj docutils literal notranslate"><span class="pre">RotNet</span></code></a>([encoder_name, num_blocks, ...])</p></td>
-<td><p>RotNet: self-supervised learning by rotation prediction.</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="rotnet/#method-rotnet"><span class="std std-ref">RotNet</span></a></p></td>
+<td><p><a class="reference internal" href="rotnet/#stable_pretraining.methods.RotNet" title="stable_pretraining.methods.RotNet"><code class="xref py py-class docutils literal notranslate"><span class="pre">RotNet</span></code></a></p></td>
+<td><p>Learns features by classifying which of four rotations (0, 90, 180, 270 degrees) was applied to each image.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.TS2Vec/#stable_pretraining.methods.TS2Vec" title="stable_pretraining.methods.TS2Vec"><code class="xref py py-obj docutils literal notranslate"><span class="pre">TS2Vec</span></code></a>(input_dims[, output_dims, ...])</p></td>
-<td><p>TS2Vec: hierarchical contrastive learning for time series.</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="ts2vec/#method-ts2vec"><span class="std std-ref">TS2Vec</span></a></p></td>
+<td><p><a class="reference internal" href="ts2vec/#stable_pretraining.methods.TS2Vec" title="stable_pretraining.methods.TS2Vec"><code class="xref py py-class docutils literal notranslate"><span class="pre">TS2Vec</span></code></a></p></td>
+<td><p>Time-series representation learning by hierarchical instance and temporal contrast between two overlapping random crops of each series.</p></td>
 </tr>
 </tbody>
 </table>
 </div>
-</section>
-<section id="components">
-<h2>Components<a class="headerlink" href="#components" title="Link to this heading">#</a></h2>
-<p>Building blocks of the method classes that are also used directly with the
-forward functions in <a class="reference internal" href="../forward/"><span class="doc">stable_pretraining.forward</span></a>.</p>
-<div class="pst-scrollable-table-container"><table class="autosummary longtable table">
-<tbody>
-<tr class="row-odd"><td><p><a class="reference internal" href="../gen_modules/stable_pretraining.methods.cplearn.CPLearnProjector/#stable_pretraining.methods.cplearn.CPLearnProjector" title="stable_pretraining.methods.cplearn.CPLearnProjector"><code class="xref py py-obj docutils literal notranslate"><span class="pre">cplearn.CPLearnProjector</span></code></a>(in_dim[, ...])</p></td>
-<td><p>CPLearn projector (Eq.</p></td>
-</tr>
-</tbody>
-</table>
+<div class="toctree-wrapper compound">
 </div>
-</section>
-<section id="method-notes">
-<h2>Method Notes<a class="headerlink" href="#method-notes" title="Link to this heading">#</a></h2>
-<p>Usage notes for methods whose setup differs from the standard two-view recipe.</p>
-<section id="capi">
-<h3>CAPI<a class="headerlink" href="#capi" title="Link to this heading">#</a></h3>
-<p>CAPI <span class="bibtex-citation" id="id6">[<a class="reference internal" href="../../bibliography/#id17" title="Timothée Darcet, Federico Baldassarre, Maxime Oquab, Julien Mairal, and Piotr Bojanowski. Cluster and predict latent patches for improved masked image modeling. arXiv preprint arXiv:2502.08769, 2025. URL: https://arxiv.org/abs/2502.08769.">Darcet <em>et al.</em>, 2025</a>]</span> predicts position-wise balanced teacher clusters
-from visible student patches. Use <code class="docutils literal notranslate"><span class="pre">spt.CAPI</span></code> with <code class="docutils literal notranslate"><span class="pre">spt.Manager</span></code> and a
-single BCHW tensor under <code class="docutils literal notranslate"><span class="pre">image</span></code>. Image height and width must be divisible
-by the patch size, with enough patches to retain both visible and masked tokens.
-The method class installs its EMA callback automatically.
-Embeddings average teacher patches, excluding registers; select the student
-with <code class="docutils literal notranslate"><span class="pre">representation=&quot;student&quot;</span></code>. Schedules count optimizer updates;
-<code class="docutils literal notranslate"><span class="pre">accumulation_steps</span></code> does not enlarge the assignment-balancing batch.</p>
-<p>For an existing ImageFolder directory (one subdirectory per class), run from
-the repository root:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nv">CAPI_TRAIN_DIRECTORY</span><span class="o">=</span>/path/to/images<span class="w"> </span>spt<span class="w"> </span>examples/capi_config.yaml
-</pre></div>
-</div>
-<p>The configuration supplies a single normalized 224-pixel crop per image;
-labels are available to evaluation callbacks but are not used by the SSL loss.
-Its architecture and schedules use author-scale defaults, which require
-substantial GPU memory. For a reduced-scale example and frozen-feature
-evaluation, run the following command from the repository root.</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>python<span class="w"> </span>benchmarks/imagenet10/capi-vit-small.py
-</pre></div>
-</div>
-<p>The benchmark downloads Imagenette and CIFAR-10 if needed.</p>
-<dl class="py class">
-<dt class="sig sig-object py" id="stable_pretraining.callbacks.CAPIEMA">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">stable_pretraining.callbacks.</span></span><span class="sig-name descname"><span class="pre">CAPIEMA</span></span><a class="reference internal" href="../../_modules/stable_pretraining/callbacks/capi/#CAPIEMA"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#stable_pretraining.callbacks.CAPIEMA" title="Link to this definition">#</a></dt>
-<dd><p>Update the frozen encoder after each completed student optimizer step.</p>
-<div class="admonition note">
-<p class="admonition-title">Note</p>
-<p>For manually assembled Modules, provide backbone, teacher, capi_updates
-(a registered scalar long buffer), total_steps, warmup_steps, and
-ema_momentum, and name the student optimizer <code class="docutils literal notranslate"><span class="pre">student</span></code>. Progress lives
-in the Module state, so checkpoint restore cannot restart the schedule.</p>
-</div>
-</dd></dl>
-
-</section>
-<section id="corinfomax">
-<h3>CorInfoMax<a class="headerlink" href="#corinfomax" title="Link to this heading">#</a></h3>
-<p>CorInfoMax combines agreement between augmented views with covariance
-log-determinants that discourage dimensional collapse.</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">stable_pretraining</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">spt</span>
-
-<span class="n">model</span> <span class="o">=</span> <span class="n">spt</span><span class="o">.</span><span class="n">CorInfoMax</span><span class="p">(</span>
-    <span class="n">encoder_name</span><span class="o">=</span><span class="s2">"resnet18"</span><span class="p">,</span>
-    <span class="n">low_resolution</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
-    <span class="n">projector_dims</span><span class="o">=</span><span class="p">(</span><span class="mi">2048</span><span class="p">,</span> <span class="mi">2048</span><span class="p">,</span> <span class="mi">64</span><span class="p">),</span>
-<span class="p">)</span>
-</pre></div>
-</div>
-<p>Custom encoders can be passed through <code class="docutils literal notranslate"><span class="pre">encoder_name</span></code> with an explicit
-<code class="docutils literal notranslate"><span class="pre">embed_dim</span></code> when they do not expose <code class="docutils literal notranslate"><span class="pre">num_features</span></code>. They must return feature
-vectors shaped <code class="docutils literal notranslate"><span class="pre">[batch_size,</span> <span class="pre">embed_dim]</span></code>. See
-<code class="docutils literal notranslate"><span class="pre">benchmarks/cifar10/corinfomax-resnet18.py</span></code> for the complete pretraining and frozen linear
-evaluation recipe, including transforms and optimizer settings.</p>
-</section>
-<section id="diet">
-<h3>DIET<a class="headerlink" href="#diet" title="Link to this heading">#</a></h3>
-<p>DIET learns representations by predicting the stable dataset index assigned to
-each training example, using semantic labels only for downstream probes.</p>
-</section>
-<section id="rc-aux">
-<h3>RC-aux<a class="headerlink" href="#rc-aux" title="Link to this heading">#</a></h3>
-<p>RC-aux combines multi-horizon latent prediction with budget-conditioned
-reachability. Supply a world model that returns <code class="docutils literal notranslate"><span class="pre">embedding</span></code> (B, T, D),
-<code class="docutils literal notranslate"><span class="pre">prediction</span></code> (B, K, D), and optionally <code class="docutils literal notranslate"><span class="pre">regularization_loss</span></code>:</p>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">stable_pretraining</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">spt</span>
-
-<span class="n">model</span> <span class="o">=</span> <span class="n">spt</span><span class="o">.</span><span class="n">RCaux</span><span class="p">(</span>
-    <span class="n">world_model</span><span class="o">=</span><span class="n">world_model</span><span class="p">,</span>
-    <span class="n">embedding_dim</span><span class="o">=</span><span class="mi">256</span><span class="p">,</span>
-    <span class="n">max_horizon</span><span class="o">=</span><span class="mi">5</span><span class="p">,</span>
-    <span class="n">context_index</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
-    <span class="n">reachability_weight</span><span class="o">=</span><span class="mf">0.35</span><span class="p">,</span>
-<span class="p">)</span>
-<span class="n">model</span><span class="o">.</span><span class="n">optim</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"optimizer"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"type"</span><span class="p">:</span> <span class="s2">"AdamW"</span><span class="p">,</span> <span class="s2">"lr"</span><span class="p">:</span> <span class="mf">3e-4</span><span class="p">}}</span>
-<span class="n">spt</span><span class="o">.</span><span class="n">Manager</span><span class="p">(</span><span class="n">trainer</span><span class="o">=</span><span class="n">trainer</span><span class="p">,</span> <span class="n">module</span><span class="o">=</span><span class="n">model</span><span class="p">,</span> <span class="n">data</span><span class="o">=</span><span class="n">data</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">0</span><span class="p">)()</span>
-</pre></div>
-</div>
-<p>The method delegates to <a class="reference internal" href="../forward/#stable_pretraining.forward.rcaux" title="stable_pretraining.forward.rcaux"><code class="xref py py-func docutils literal notranslate"><span class="pre">stable_pretraining.forward.rcaux()</span></code></a>. In evaluation
-mode only <code class="docutils literal notranslate"><span class="pre">embedding</span></code> is required. Under DDP, cross-trajectory negatives come
-from the local batch on each rank (per GPU); there is no global latent gather.
-A local batch of one omits cross-trajectory negatives.</p>
-<p>For full-state checkpoint resume, recreate the same model and loss configuration
-and pass an absolute checkpoint path to <code class="docutils literal notranslate"><span class="pre">Manager</span></code> with <code class="docutils literal notranslate"><span class="pre">weights_only=False</span></code>.
-See <code class="docutils literal notranslate"><span class="pre">benchmarks/rcaux/README.md</span></code> for the complete prediction-only versus RC-aux
-training comparison, dataset collection command, and measured results.</p>
-</section>
-<section id="sub-jepa">
-<h3>Sub-JEPA<a class="headerlink" href="#sub-jepa" title="Link to this heading">#</a></h3>
-<p><code class="docutils literal notranslate"><span class="pre">SubJEPA</span></code> trains a shared observation encoder and causal action-conditioned
-predictor without an EMA teacher. It combines next-latent MSE with Gaussian
-regularization in frozen row-orthonormal subspaces. Targets retain gradients.</p>
-<p>Call <code class="docutils literal notranslate"><span class="pre">model(images,</span> <span class="pre">actions)</span></code> with trajectories <code class="docutils literal notranslate"><span class="pre">[batch,</span> <span class="pre">time,</span> <span class="pre">C,</span> <span class="pre">H,</span> <span class="pre">W]</span></code>
-and actions <code class="docutils literal notranslate"><span class="pre">[batch,</span> <span class="pre">time</span> <span class="pre">-</span> <span class="pre">1,</span> <span class="pre">action_dim]</span></code> (<code class="docutils literal notranslate"><span class="pre">model(batch,</span> <span class="pre">stage=&quot;fit&quot;)</span></code>
-with <code class="docutils literal notranslate"><span class="pre">image</span></code>/<code class="docutils literal notranslate"><span class="pre">action</span></code> keys under <code class="xref py py-class docutils literal notranslate"><span class="pre">Manager</span></code>);
-<code class="docutils literal notranslate"><span class="pre">model(images)</span></code> embeds single observations. The latent is the projector
-output (<code class="docutils literal notranslate"><span class="pre">projector_dims[-1]</span></code>, 192 in the paper). The default causal
-predictor is compact; pass <code class="docutils literal notranslate"><span class="pre">predictor=</span></code> to reproduce a particular LeWM
-architecture. Use 32 subspaces for the paper’s 192-dimensional latent, or 16
-for PushT. Tune <code class="docutils literal notranslate"><span class="pre">regularization_weight</span></code> on held-out data.</p>
-<p>The regularizer follows the authors’ released code by estimating characteristic
-functions across the batch separately at each time step, rather than pooling
-time and batch as described in the paper’s equation 6. Under DDP, the statistic
-uses differentiable global batch sums. Frozen projection matrices and the
-random-direction step counter are checkpointed.</p>
-<p>Run <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">benchmarks/digits/subjepa.py</span> <span class="pre">--epochs</span> <span class="pre">20</span> <span class="pre">--output</span> <span class="pre">/tmp/subjepa-digits</span></code>
-for a small CPU diagnostic on translated sklearn handwritten digits. This
-reports held-out dynamics errors and representation diagnostics; it does not
-reproduce the paper’s Two-Room, Reacher, PushT, or OGB-Cube planning results.</p>
-</section>
 </section>
 </section>
 
@@ -1120,11 +1250,11 @@ reproduce the paper’s Two-Room, Reacher, PushT, or OGB-Cube planning results.<
       </div>
     </a>
     <a class="right-next"
-       href="../gen_modules/stable_pretraining.methods.SimCLR/"
+       href="adnce/"
        title="next page">
       <div class="prev-next-info">
         <p class="prev-next-subtitle">next</p>
-        <p class="prev-next-title">SimCLR</p>
+        <p class="prev-next-title">ADNCE</p>
       </div>
       <i class="fa-solid fa-angle-right"></i>
     </a>
@@ -1146,25 +1276,27 @@ reproduce the paper’s Two-Room, Reacher, PushT, or OGB-Cube planning results.<
   </div>
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#contrastive-methods">Contrastive Methods</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#base-class">Base class</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#stable_pretraining.methods.Method"><code class="docutils literal notranslate"><span class="pre">Method</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#stable_pretraining.methods.Method.forward"><code class="docutils literal notranslate"><span class="pre">Method.forward()</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#stable_pretraining.methods.MethodOutput"><code class="docutils literal notranslate"><span class="pre">MethodOutput</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#stable_pretraining.methods.MethodMeta"><code class="docutils literal notranslate"><span class="pre">MethodMeta</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#stable_pretraining.methods.Citation"><code class="docutils literal notranslate"><span class="pre">Citation</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#stable_pretraining.methods.list_methods"><code class="docutils literal notranslate"><span class="pre">list_methods()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#stable_pretraining.methods.two_views"><code class="docutils literal notranslate"><span class="pre">two_views()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#stable_pretraining.methods.images"><code class="docutils literal notranslate"><span class="pre">images()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#stable_pretraining.methods.multi_crop"><code class="docutils literal notranslate"><span class="pre">multi_crop()</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#contrastive">Contrastive</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#feature-redundancy-reduction">Feature Redundancy Reduction</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#self-distillation-and-clustering">Self-Distillation and Clustering</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#masked-image-modeling">Masked Image Modeling</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#language-image-pretraining">Language-Image Pretraining</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#world-models">World Models</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#other">Other</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#components">Components</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#method-notes">Method Notes</a><ul class="nav section-nav flex-column">
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#capi">CAPI</a><ul class="nav section-nav flex-column">
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#stable_pretraining.callbacks.CAPIEMA"><code class="docutils literal notranslate"><span class="pre">CAPIEMA</span></code></a></li>
-</ul>
-</li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#corinfomax">CorInfoMax</a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#diet">DIET</a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#rc-aux">RC-aux</a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#sub-jepa">Sub-JEPA</a></li>
-</ul>
-</li>
 </ul>
   </nav></div>
 

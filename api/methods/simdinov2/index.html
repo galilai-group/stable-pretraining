@@ -1,0 +1,1170 @@
+
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="../../../" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>SimDINOv2 &#8212; stable-pretraining 0.1.dev1+g478c7ceb1 documentation</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="../../../_static/styles/theme.css?digest=90905a2f556bf617f1a9" rel="stylesheet" />
+<link href="../../../_static/styles/pydata-sphinx-theme.css?digest=90905a2f556bf617f1a9" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="../../../_static/pygments.css?v=8f2a1f02" />
+    <link rel="stylesheet" type="text/css" href="../../../_static/styles/sphinx-book-theme.css?v=4418a689" />
+    <link rel="stylesheet" type="text/css" href="../../../_static/sg_gallery.css?v=c83e6b79" />
+    <link rel="stylesheet" type="text/css" href="../../../_static/sg_gallery-binder.css?v=f4aeca0c" />
+    <link rel="stylesheet" type="text/css" href="../../../_static/sg_gallery-dataframe.css?v=2082cf3c" />
+    <link rel="stylesheet" type="text/css" href="../../../_static/sg_gallery-rendered-html.css?v=1277b6f3" />
+  
+  <!-- So that users can add custom icons -->
+  <script defer src="../../../_static/scripts/fontawesome.js?digest=90905a2f556bf617f1a9"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
+<link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
+
+    <script src="../../../_static/documentation_options.js?v=f10f4c21"></script>
+    <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../../../_static/sg-tags.js?v=d80f6fa4"></script>
+    <script src="../../../_static/scripts/sphinx-book-theme.js?v=fab101a9"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'api/methods/simdinov2';</script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="index" title="Index" href="../../../genindex/" />
+    <link rel="search" title="Search" href="../../../search/" />
+    <link rel="next" title="SimMIM" href="../simmim/" />
+    <link rel="prev" title="SimCo on CIFAR-10 and CIFAR-100" href="../simco_guide/" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="" />
+  
+    
+    <script src="../../../_static/searchtools.js"></script>
+    <script src="../../../_static/language_data.js"></script>
+    <script src="../../../searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="../../../search/"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search..."
+         aria-label="Search..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+    <button class="pst-navbar-icon sidebar-toggle secondary-toggle" aria-label="On this page">
+      <span class="fa-solid fa-outdent"></span>
+    </button>
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+    
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="../../../">
+  
+  
+  
+  
+  
+  
+    <p class="title logo__title">stable-pretraining 0.1.dev1+g478c7ceb1 documentation</p>
+  
+</a></div>
+        <div class="sidebar-primary-item">
+
+<button class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button></div>
+        <div class="sidebar-primary-item"><nav class="bd-links bd-docs-nav" aria-label="Main">
+    <div class="bd-toc-item navbar-nav active">
+        <p aria-level="2" class="caption" role="heading"><span class="caption-text">Contents:</span></p>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="../../../">stable-pretraining</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../releases/">Releases</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../contributing/">Contributing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../bibliography/">Bibliography</a></li>
+</ul>
+<p aria-level="2" class="caption" role="heading"><span class="caption-text">Guides</span></p>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="../../../guides/quickstart/">Run your first SSL experiment</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guides/custom_images/">Train SimCLR on your images</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guides/online_evaluation/">Add an online probe</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guides/resume/">Resume training with full state</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guides/jet/">Jet: invertible images, tokens, and exact logdet</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guides/agents/">Use stable-pretraining with a coding agent</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../cache_dir/">Cache directory &amp; run layout</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../cli/">CLI reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../tpu/">Google TPUs (experimental)</a></li>
+</ul>
+<p aria-level="2" class="caption" role="heading"><span class="caption-text">API</span></p>
+<ul class="current nav bd-sidenav">
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../backbone/">stable_pretraining.backbone</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.backbone.MLP/">MLP</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.backbone.Resnet9/">Resnet9</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.backbone.NetworkInNetwork/">NetworkInNetwork</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.backbone.ConvMixer/">ConvMixer</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.backbone.Jet/">Jet</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.backbone.TS2VecEncoder/">TS2VecEncoder</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.backbone.capi_backbone/">capi_backbone</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.backbone.from_timm/">from_timm</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.backbone.from_torchvision/">from_torchvision</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.backbone.set_embedding_dim/">set_embedding_dim</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.backbone.TeacherStudentWrapper/">TeacherStudentWrapper</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.backbone.DirectPredictor/">DirectPredictor</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.backbone.IterNorm/">IterNorm</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.backbone.EvalOnly/">EvalOnly</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.backbone.PointTokenizer/">PointTokenizer</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.backbone.PointSequencer/">PointSequencer</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.backbone.PointTokenTransformer/">PointTokenTransformer</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.backbone.DIMEmbedding/">DIMEmbedding</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.backbone.LocalGlobalCritic/">LocalGlobalCritic</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.backbone.farthest_point_indices/">farthest_point_indices</a></li>
+</ul>
+</details></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../data/">stable_pretraining.data</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.data.DataModule/">DataModule</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.data.Collator/">Collator</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.data.Dataset/">Dataset</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.data.FromTorchDataset/">FromTorchDataset</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.data.HFDataset/">HFDataset</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.data.Subset/">Subset</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.data.GMM/">GMM</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.data.MinariStepsDataset/">MinariStepsDataset</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.data.MinariEpisodeDataset/">MinariEpisodeDataset</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.data.swiss_roll/">swiss_roll</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.data.generate_perlin_noise_2d/">generate_perlin_noise_2d</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.data.perlin_noise_3d/">perlin_noise_3d</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.data.Categorical/">Categorical</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.data.ExponentialMixtureNoiseModel/">ExponentialMixtureNoiseModel</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.data.ExponentialNormalNoiseModel/">ExponentialNormalNoiseModel</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.data.RepeatedRandomSampler/">RepeatedRandomSampler</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.data.SupervisedBatchSampler/">SupervisedBatchSampler</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.data.RandomBatchSampler/">RandomBatchSampler</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.data.fold_views/">fold_views</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.data.random_split/">random_split</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.data.download/">download</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.data.bulk_download/">bulk_download</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.data.transforms/">stable_pretraining.data.transforms</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.data.dataset_stats/">stable_pretraining.data.dataset_stats</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.data.synthetic_data/">stable_pretraining.data.synthetic_data</a></li>
+</ul>
+</details></li>
+<li class="toctree-l1"><a class="reference internal" href="../../forward/">stable_pretraining.forward</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../losses/">stable_pretraining.losses</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.losses.NTXEntLoss/">NTXEntLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.losses.NegativeCosineSimilarity/">NegativeCosineSimilarity</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.losses.VICRegLoss/">VICRegLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.losses.BarlowTwinsLoss/">BarlowTwinsLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.losses.CLIPLoss/">CLIPLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.losses.LeWMLoss/">LeWMLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.losses.SigLIPLoss/">SigLIPLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.losses.SpectralContrastiveLoss/">SpectralContrastiveLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.losses.BYOLLoss/">BYOLLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.losses.DINOv2Loss/">DINOv2Loss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.losses.iBOTPatchLoss/">iBOTPatchLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.losses.MAELoss/">MAELoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.losses.SwAVLoss/">SwAVLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.losses.VCRegLoss/">VCRegLoss</a></li>
+</ul>
+</details></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../manager/">stable_pretraining.manager</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.manager.Manager/">Manager</a></li>
+</ul>
+</details></li>
+<li class="toctree-l1 current active has-children"><a class="reference internal" href="../">stable_pretraining.methods</a><details open="open"><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul class="current">
+<li class="toctree-l2 has-children"><a class="reference internal" href="../adnce/">ADNCE</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l3"><a class="reference internal" href="../adnce_guide/">ADNCE: adaptive contrastive comparisons</a></li>
+</ul>
+</details></li>
+<li class="toctree-l2"><a class="reference internal" href="../align_uniform/">Alignment &amp; Uniformity</a></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../all4one/">All4One</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l3"><a class="reference internal" href="../all4one_guide/">All4One training and reference audit</a></li>
+</ul>
+</details></li>
+<li class="toctree-l2"><a class="reference internal" href="../barlow_twins/">Barlow Twins</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../bayesncl/">BayesNCL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../beit/">BEiT</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../byol/">BYOL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../capi/">CAPI</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../cmae/">CMAE</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../cmc/">CMC</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../corinfomax/">CorInfoMax</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../costar/">COSTAR</a></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../cplearn/">CPLearn</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l3"><a class="reference internal" href="../cplearn_guide/">CPLearn: collapse-proof non-contrastive learning</a></li>
+</ul>
+</details></li>
+<li class="toctree-l2"><a class="reference internal" href="../cross_mae/">CrossMAE</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../data2vec/">Data2Vec</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../dcl/">DCL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../densecl/">DenseCL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../diet/">DIET</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../dino/">DINO</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../dinov2/">DINOv2</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../dinov3/">DINOv3</a></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../directclr/">DirectCLR</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l3"><a class="reference internal" href="../directclr_guide/">DirectCLR</a></li>
+</ul>
+</details></li>
+<li class="toctree-l2"><a class="reference internal" href="../directpred/">DirectPred</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../equimod/">EquiMod</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../flatnce/">FlatNCE</a></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../flip/">FLIP</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l3"><a class="reference internal" href="../flip_guide/">FLIP: masked image-text pretraining</a></li>
+</ul>
+</details></li>
+<li class="toctree-l2"><a class="reference internal" href="../frossl/">FroSSL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../hcl/">HCL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../ijepa/">I-JEPA</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../ibot/">iBOT</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../igpt/">iGPT</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../iwm/">IWM</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../jem/">JEM</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../lehami/">LeHami</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../lejepa/">LeJEPA</a></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../levljepa/">LeVLJEPA</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l3"><a class="reference internal" href="../levljepa_guide/">LeVLJEPA integration and validation</a></li>
+</ul>
+</details></li>
+<li class="toctree-l2"><a class="reference internal" href="../lewm/">LeWM</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../lfr/">LFR</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../dim/">Local DIM (JSD)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../mae/">MAE</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../maskfeat/">MaskFeat</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../mec/">MEC</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../mim_refiner/">MIMRefiner</a></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../mmcr/">MMCR</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l3"><a class="reference internal" href="../mmcr_guide/">MMCR: maximum manifold capacity representations</a></li>
+</ul>
+</details></li>
+<li class="toctree-l2"><a class="reference internal" href="../mocov2/">MoCov2</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../mocov3/">MoCov3</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../msf/">MSF</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../msn/">MSN</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../nepa/">NEPA</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../nnclr/">NNCLR</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../pcl/">PCL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../pirl/">PIRL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../pmsn/">PMSN</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../point_jepa/">Point-JEPA</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../poly_view/">Poly-View</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../rcaux/">RC-aux</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../lpjepa/">Rectified LpJEPA</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../resa/">ReSA</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../ressl/">ReSSL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../rince/">RINCE</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../rotnet/">RotNet</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../salt/">SALT</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../sce/">SCE</a></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../sfrik/">SFRIK</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l3"><a class="reference internal" href="../sfrik_guide/">SFRIK</a></li>
+</ul>
+</details></li>
+<li class="toctree-l2"><a class="reference internal" href="../siglip/">SigLIP</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../simclr/">SimCLR</a></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../simco/">SimCo</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l3"><a class="reference internal" href="../simco_guide/">SimCo on CIFAR-10 and CIFAR-100</a></li>
+</ul>
+</details></li>
+<li class="toctree-l2 current active"><a class="current reference internal" href="#">SimDINOv2</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../simmim/">SimMIM</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../simsiam/">SimSiam</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../spectral_cl/">SpectralCL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../ssley/">SSL-EY</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../subjepa/">Sub-JEPA</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../swav/">SwAV</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../tico/">TiCO</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../ts2vec/">TS2Vec</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../twist/">TWIST</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../vibcreg/">VIbCReg</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../vicreg/">VICReg</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../vicregl/">VICRegL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../visreg/">VISReg</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../wmse/">WMSE</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../lambda_jepa/">λ-JEPA</a></li>
+</ul>
+</details></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../module/">stable_pretraining.module</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.module.Module/">Module</a></li>
+</ul>
+</details></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../monitors/">stable_pretraining.callbacks</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.callbacks.OnlineProbe/">OnlineProbe</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.callbacks.OnlineKNN/">OnlineKNN</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.callbacks.OnlineWriter/">OnlineWriter</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.callbacks.RankMe/">RankMe</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.callbacks.Sparsity/">Sparsity</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.callbacks.LiDAR/">LiDAR</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.callbacks.EarlyStopping/">EarlyStopping</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.callbacks.TrainerInfo/">TrainerInfo</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.callbacks.LoggingCallback/">LoggingCallback</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.callbacks.ModuleSummary/">ModuleSummary</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.callbacks.SklearnCheckpoint/">SklearnCheckpoint</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.callbacks.ImageRetrieval/">ImageRetrieval</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.callbacks.PCATokenVisualizer/">PCATokenVisualizer</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.callbacks.AttentionVisualizer/">AttentionVisualizer</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.callbacks.OnlineImageDecoder/">OnlineImageDecoder</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.callbacks.ReconViz/">ReconViz</a></li>
+</ul>
+</details></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../optim/">stable_pretraining.optim</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.optim.LARS/">LARS</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.optim.CosineDecayer/">CosineDecayer</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.optim.LinearWarmup/">LinearWarmup</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.optim.LinearWarmupCosineAnnealing/">LinearWarmupCosineAnnealing</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.optim.LinearWarmupCyclicAnnealing/">LinearWarmupCyclicAnnealing</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.optim.LinearWarmupThreeStepsAnnealing/">LinearWarmupThreeStepsAnnealing</a></li>
+</ul>
+</details></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../registry/">stable_pretraining.registry</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.registry.RegistryLogger/">RegistryLogger</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.registry.Registry/">Registry</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.registry.RunRecord/">RunRecord</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.registry.open_registry/">open_registry</a></li>
+</ul>
+</details></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../web/">stable_pretraining.web</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.web.serve/">serve</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.web.scan.RunScanner/">RunScanner</a></li>
+</ul>
+</details></li>
+</ul>
+
+    </div>
+</nav></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+      <div class="sidebar-primary-item">
+<div id="ethical-ad-placement"
+      class="flat"
+      data-ea-publisher="readthedocs"
+      data-ea-type="readthedocs-sidebar"
+      data-ea-manual="true">
+</div></div>
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+
+<div class="sbt-scroll-pixel-helper"></div>
+
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item"><button class="sidebar-toggle primary-toggle btn btn-sm" title="Toggle primary sidebar" data-bs-placement="bottom" data-bs-toggle="tooltip">
+  <span class="fa-solid fa-bars"></span>
+</button></div>
+      
+    </div>
+  
+  
+    <div class="header-article-items__end">
+      
+        <div class="header-article-item">
+
+<div class="article-header-buttons">
+
+
+
+
+
+<div class="dropdown dropdown-download-buttons">
+  <button class="btn dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Download this page">
+    <i class="fas fa-download"></i>
+  </button>
+  <ul class="dropdown-menu">
+      
+      
+      
+      <li><a href="../../../_sources/api/methods/simdinov2.rst" target="_blank"
+   class="btn btn-sm btn-download-source-button dropdown-item"
+   title="Download source file"
+   data-bs-placement="left" data-bs-toggle="tooltip"
+>
+  
+
+<span class="btn__icon-container">
+  <i class="fas fa-file"></i>
+  </span>
+<span class="btn__text-container">.rst</span>
+</a>
+</li>
+      
+      
+      
+      
+      <li>
+<button onclick="window.print()"
+  class="btn btn-sm btn-download-pdf-button dropdown-item"
+  title="Print to PDF"
+  data-bs-placement="left" data-bs-toggle="tooltip"
+>
+  
+
+<span class="btn__icon-container">
+  <i class="fas fa-file-pdf"></i>
+  </span>
+<span class="btn__text-container">.pdf</span>
+</button>
+</li>
+      
+  </ul>
+</div>
+
+
+
+
+<button onclick="toggleFullScreen()"
+  class="btn btn-sm btn-fullscreen-button pst-navbar-icon"
+  title="Fullscreen mode"
+  data-bs-placement="bottom" data-bs-toggle="tooltip"
+>
+  
+
+<span class="btn__icon-container">
+  <i class="fas fa-expand"></i>
+  </span>
+
+</button>
+
+
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg fa-fw" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg fa-fw" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg fa-fw" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg fa-fw me-1"></i>System Settings</button></li>
+    <li><button class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg fa-fw me-1"></i>Light</button></li>
+    <li><button class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg fa-fw me-1"></i>Dark</button></li>
+  </ul>
+</div>
+
+
+<button class="btn btn-sm pst-navbar-icon search-button search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+    <i class="fa-solid fa-magnifying-glass fa-lg"></i>
+</button>
+<button class="sidebar-toggle secondary-toggle btn btn-sm pst-navbar-icon" title="Toggle secondary sidebar" data-bs-placement="bottom" data-bs-toggle="tooltip">
+    <span class="fa-solid fa-list"></span>
+</button>
+</div></div>
+      
+    </div>
+  
+</div>
+</div>
+              
+              
+
+<div id="jb-print-docs-body" class="onlyprint">
+    <h1>SimDINOv2</h1>
+    <!-- Table of contents -->
+    <div id="print-main-content">
+        <div id="jb-print-toc">
+            
+            <div>
+                <h2> Contents </h2>
+            </div>
+            <nav aria-label="Page">
+                <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#method-class">Method class</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#stable_pretraining.methods.SimDINOv2"><code class="docutils literal notranslate"><span class="pre">SimDINOv2</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#forward-function">Forward function</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#stable_pretraining.forward.simdinov2"><code class="docutils literal notranslate"><span class="pre">simdinov2()</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#components">Components</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#stable_pretraining.losses.SimDINOv2Loss"><code class="docutils literal notranslate"><span class="pre">SimDINOv2Loss</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#stable_pretraining.losses.SimDINOv2Loss.compression_loss"><code class="docutils literal notranslate"><span class="pre">SimDINOv2Loss.compression_loss()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#stable_pretraining.losses.SimDINOv2Loss.expansion_loss"><code class="docutils literal notranslate"><span class="pre">SimDINOv2Loss.expansion_loss()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#stable_pretraining.losses.SimDINOv2Loss.forward"><code class="docutils literal notranslate"><span class="pre">SimDINOv2Loss.forward()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#stable_pretraining.losses.SimDINOv2Loss.masked_patch_loss"><code class="docutils literal notranslate"><span class="pre">SimDINOv2Loss.masked_patch_loss()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#stable_pretraining.losses.SimDINOv2Loss.world_size"><code class="docutils literal notranslate"><span class="pre">SimDINOv2Loss.world_size</span></code></a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#notes">Notes</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#forward-function-usage">Forward function usage</a></li>
+</ul>
+</li>
+</ul>
+            </nav>
+        </div>
+    </div>
+</div>
+
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section id="simdinov2">
+<span id="method-simdinov2"></span><h1>SimDINOv2<a class="headerlink" href="#simdinov2" title="Link to this heading">#</a></h1>
+<p>Simplifies DINOv2 by replacing prototypes, centering and Sinkhorn-Knopp with cosine self-distillation, a coding-rate expansion term and cosine masked-patch prediction.</p>
+<ul class="simple">
+<li><p><strong>Family:</strong> Self-Distillation and Clustering</p></li>
+<li><p><strong>Paper:</strong> <span class="bibtex-citation" id="id1">[<a class="reference internal" href="../../../bibliography/#id75" title="Ziyang Wu, Jingyuan Zhang, Druv Pai, XuDong Wang, Chandan Singh, Jianwei Yang, Jianfeng Gao, and Yi Ma. Simplifying DINO via coding rate regularization. arXiv preprint arXiv:2502.10385, 2025.">Wu <em>et al.</em>, 2025</a>]</span> (<a class="reference external" href="https://arxiv.org/abs/2502.10385">Wu et al., 2025</a>)</p></li>
+<li><p><strong>Class:</strong> <a class="reference internal" href="#stable_pretraining.methods.SimDINOv2" title="stable_pretraining.methods.SimDINOv2"><code class="xref py py-class docutils literal notranslate"><span class="pre">stable_pretraining.methods.SimDINOv2</span></code></a></p></li>
+<li><p><strong>Forward function:</strong> <a class="reference internal" href="#stable_pretraining.forward.simdinov2" title="stable_pretraining.forward.simdinov2"><code class="xref py py-func docutils literal notranslate"><span class="pre">stable_pretraining.forward.simdinov2()</span></code></a></p></li>
+<li><p><strong>Losses:</strong> <a class="reference internal" href="#stable_pretraining.losses.SimDINOv2Loss" title="stable_pretraining.losses.SimDINOv2Loss"><code class="xref py py-class docutils literal notranslate"><span class="pre">SimDINOv2Loss</span></code></a></p></li>
+<li><p><strong>Callbacks (forward-function form):</strong> <code class="docutils literal notranslate"><span class="pre">TeacherStudentCallback</span></code></p></li>
+<li><p><strong>Source:</strong> <code class="docutils literal notranslate"><span class="pre">stable_pretraining/methods/simdinov2/</span></code></p></li>
+</ul>
+<section id="method-class">
+<h2>Method class<a class="headerlink" href="#method-class" title="Link to this heading">#</a></h2>
+<dl class="py class">
+<dt class="sig sig-object py" id="stable_pretraining.methods.SimDINOv2">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">stable_pretraining.methods.</span></span><span class="sig-name descname"><span class="pre">SimDINOv2</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">encoder_name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.pytorch.org/docs/stable/generated/torch.nn.Module.html#torch.nn.Module" title="(in PyTorch v2.16)"><span class="pre">Module</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'vit_small_patch16_224'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">projector_dims</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Sequence" title="(in Python v3.15)"><span class="pre">Sequence</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">(2048,</span> <span class="pre">2048,</span> <span class="pre">256)</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">eps</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0.05</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">coeff</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">1.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">expa_type</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">1</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">reduce_cov</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">cls_loss_weight</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">1.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">patch_loss_weight</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">1.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">mask_ratio_min_max</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Tuple" title="(in Python v3.15)"><span class="pre">Tuple</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">(0.1,</span> <span class="pre">0.5)</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">mask_sample_probability</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0.5</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_num_patches</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">min_num_patches</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">4</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">min_aspect</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0.3</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_aspect</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">grid_size</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Tuple" title="(in Python v3.15)"><span class="pre">Tuple</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">image_size</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">224</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ema_decay_start</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0.9</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ema_decay_end</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">1.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">encoder_kwargs</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">low_resolution</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pretrained</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../../_modules/stable_pretraining/methods/simdinov2/method/#SimDINOv2"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#stable_pretraining.methods.SimDINOv2" title="Link to this definition">#</a></dt>
+<dd><p>Bases: <a class="reference internal" href="../#stable_pretraining.methods.Method" title="stable_pretraining.methods._base.Method"><code class="xref py py-class docutils literal notranslate"><span class="pre">Method</span></code></a></p>
+<p>SimDINOv2: cosine self-distillation with a coding rate and masked patches <span class="bibtex-citation" id="id2">[<a class="reference internal" href="../../../bibliography/#id75" title="Ziyang Wu, Jingyuan Zhang, Druv Pai, XuDong Wang, Chandan Singh, Jianwei Yang, Jianfeng Gao, and Yi Ma. Simplifying DINO via coding rate regularization. arXiv preprint arXiv:2502.10385, 2025.">Wu <em>et al.</em>, 2025</a>]</span>.</p>
+<p>SimDINOv2 removes DINOv2’s prototype heads, softmax, centering, and
+Sinkhorn-Knopp normalization. What replaces them:</p>
+<ul class="simple">
+<li><p><strong>Compression</strong>: mean cosine similarity between every student CLS view and
+every teacher CLS view, excluding same-index pairs.</p></li>
+<li><p><strong>Expansion</strong>: Gaussian coding rate of the student’s global-view CLS
+features, from their uncentered Gram matrix. This is what keeps the
+features from collapsing.</p></li>
+<li><p><strong>Masked patches</strong>: cosine similarity between student and teacher patch
+features at the positions the student had hidden behind <code class="docutils literal notranslate"><span class="pre">mask_token</span></code>.</p></li>
+</ul>
+<p>The teacher is an EMA copy of the student that only sees unmasked global
+crops. The student sees the global crops with a mask applied, plus every
+local crop unmasked. Masked positions are drawn per <code class="docutils literal notranslate"><span class="pre">(view,</span> <span class="pre">sample)</span></code> row by
+<code class="xref py py-func docutils literal notranslate"><span class="pre">_simdinov2_patch_masks()</span></code>, whose <code class="docutils literal notranslate"><span class="pre">True</span></code> means masked.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>encoder_name</strong> – timm ViT name or a pre-built <code class="docutils literal notranslate"><span class="pre">nn.Module</span></code>. Multi-crop
+requires a backbone that accepts variable input sizes; timm models
+built by name get <code class="docutils literal notranslate"><span class="pre">dynamic_img_size=True</span></code>.</p></li>
+<li><p><strong>projector_dims</strong> – Hidden + output widths of the CLS and patch heads
+(each ends in an L2 norm). <code class="docutils literal notranslate"><span class="pre">(2048,</span> <span class="pre">2048,</span> <span class="pre">256)</span></code> is the official head.</p></li>
+<li><p><strong>eps</strong> – Coding-rate precision (official 0.05).</p></li>
+<li><p><strong>coeff</strong> – Weight on the compression term (official 1.0).</p></li>
+<li><p><strong>expa_type</strong> – <code class="docutils literal notranslate"><span class="pre">1</span></code> computes the coding rate on the average of student
+and teacher global features (official), <code class="docutils literal notranslate"><span class="pre">0</span></code> on the student alone.</p></li>
+<li><p><strong>reduce_cov</strong> – Sum the coding-rate covariance across DDP ranks
+(official <code class="docutils literal notranslate"><span class="pre">False</span></code>: per-rank covariance, scaled by the world size).</p></li>
+<li><p><strong>cls_loss_weight</strong> – Weight on the CLS term (default 1.0).</p></li>
+<li><p><strong>patch_loss_weight</strong> – Weight on the masked-patch term (default 1.0).</p></li>
+<li><p><strong>mask_ratio_min_max</strong> – <code class="docutils literal notranslate"><span class="pre">(min,</span> <span class="pre">max)</span></code> masked-patch ratio band (official
+<code class="docutils literal notranslate"><span class="pre">(0.1,</span> <span class="pre">0.5)</span></code>).</p></li>
+<li><p><strong>mask_sample_probability</strong> – Fraction of <code class="docutils literal notranslate"><span class="pre">(view,</span> <span class="pre">sample)</span></code> rows that
+receive a mask at all. Because the patch loss normalizes by row count,
+this also scales the patch term (official 0.5).</p></li>
+<li><p><strong>max_num_patches</strong> – Cap on one block’s area. Defaults to <code class="docutils literal notranslate"><span class="pre">n_patches</span> <span class="pre">//</span> <span class="pre">2</span></code>.</p></li>
+<li><p><strong>min_num_patches</strong> – Lower bound on a block’s area (default 4).</p></li>
+<li><p><strong>min_aspect</strong> – Minimum block aspect ratio (default 0.3).</p></li>
+<li><p><strong>max_aspect</strong> – Maximum block aspect ratio. Defaults to <code class="docutils literal notranslate"><span class="pre">1</span> <span class="pre">/</span> <span class="pre">min_aspect</span></code>.</p></li>
+<li><p><strong>grid_size</strong> – Patch grid of the global crops as <code class="docutils literal notranslate"><span class="pre">(height,</span> <span class="pre">width)</span></code>.
+Inferred from a dummy <code class="docutils literal notranslate"><span class="pre">patch_embed</span></code> forward at <code class="docutils literal notranslate"><span class="pre">image_size</span></code> when
+<code class="docutils literal notranslate"><span class="pre">None</span></code>.</p></li>
+<li><p><strong>image_size</strong> – Global-crop size used for the grid inference (default 224).</p></li>
+<li><p><strong>ema_decay_start</strong> – Initial EMA coefficient for the backbone and heads
+(default 0.9: official SimDINOv2 config
+<code class="docutils literal notranslate"><span class="pre">simdinov2/configs/simdino_config.yaml</span></code> line 77,
+<code class="docutils literal notranslate"><span class="pre">teacher.momentum_teacher:</span> <span class="pre">0.9</span></code>, <a class="reference external" href="mailto:RobinWu218/SimDINO&#37;&#52;&#48;8149fc4e">RobinWu218/SimDINO<span>&#64;</span>8149fc4e</a>, which
+the upstream README uses for every architecture by changing
+<code class="docutils literal notranslate"><span class="pre">student.arch</span></code>; paper Table 4 “Init EMA momentum” 0.9).</p></li>
+<li><p><strong>ema_decay_end</strong> – Final EMA coefficient (default 1.0, as in the official
+configs).</p></li>
+<li><p><strong>encoder_kwargs</strong> – Extra kwargs forwarded to <code class="docutils literal notranslate"><span class="pre">timm.create_model</span></code>.</p></li>
+<li><p><strong>low_resolution</strong> – Adapt the first conv for 32x32 inputs (CNNs only).</p></li>
+<li><p><strong>pretrained</strong> – Load pretrained timm weights.</p></li>
+</ul>
+</dd>
+</dl>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>The CLS and patch heads are separate networks here; the official
+SimDINOv2 config shares one head (<code class="docutils literal notranslate"><span class="pre">ibot.separate_head:</span> <span class="pre">false</span></code>).</p>
+</div>
+<p>Example:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">model</span> <span class="o">=</span> <span class="n">SimDINOv2</span><span class="p">(</span><span class="s2">"vit_small_patch16_224"</span><span class="p">)</span>
+<span class="n">global_views</span> <span class="o">=</span> <span class="p">[</span><span class="n">torch</span><span class="o">.</span><span class="n">randn</span><span class="p">(</span><span class="mi">8</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">224</span><span class="p">,</span> <span class="mi">224</span><span class="p">)</span> <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">2</span><span class="p">)]</span>
+<span class="n">local_views</span> <span class="o">=</span> <span class="p">[</span><span class="n">torch</span><span class="o">.</span><span class="n">randn</span><span class="p">(</span><span class="mi">8</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">96</span><span class="p">,</span> <span class="mi">96</span><span class="p">)</span> <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">6</span><span class="p">)]</span>
+<span class="n">out</span> <span class="o">=</span> <span class="n">model</span><span class="p">(</span><span class="n">global_views</span><span class="o">=</span><span class="n">global_views</span><span class="p">,</span> <span class="n">local_views</span><span class="o">=</span><span class="n">local_views</span><span class="p">)</span>
+<span class="n">out</span><span class="o">.</span><span class="n">loss</span><span class="o">.</span><span class="n">backward</span><span class="p">()</span>
+
+<span class="c1"># eval: teacher CLS embedding only (out.loss is None)</span>
+<span class="n">model</span><span class="o">.</span><span class="n">eval</span><span class="p">()</span>
+<span class="n">features</span> <span class="o">=</span> <span class="n">model</span><span class="p">(</span><span class="n">images</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">randn</span><span class="p">(</span><span class="mi">8</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">224</span><span class="p">,</span> <span class="mi">224</span><span class="p">))</span><span class="o">.</span><span class="n">embedding</span>
+
+<span class="c1"># spt.Module / Manager form: a batch of named views plus a stage</span>
+<span class="n">out</span> <span class="o">=</span> <span class="n">model</span><span class="p">({</span><span class="s2">"global_0"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"image"</span><span class="p">:</span> <span class="o">...</span><span class="p">},</span> <span class="o">...</span><span class="p">},</span> <span class="n">stage</span><span class="o">=</span><span class="s2">"fit"</span><span class="p">)</span>  <span class="c1"># dict</span>
+</pre></div>
+</div>
+</dd></dl>
+
+</section>
+<section id="forward-function">
+<h2>Forward function<a class="headerlink" href="#forward-function" title="Link to this heading">#</a></h2>
+<dl class="py function">
+<dt class="sig sig-object py" id="stable_pretraining.forward.simdinov2">
+<span class="sig-prename descclassname"><span class="pre">stable_pretraining.forward.</span></span><span class="sig-name descname"><span class="pre">simdinov2</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">self</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">batch</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><span class="pre">Any</span></a><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">stage</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.pytorch.org/docs/stable/tensors.html#torch.Tensor" title="(in PyTorch v2.16)"><span class="pre">Tensor</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../../_modules/stable_pretraining/methods/simdinov2/forward/#simdinov2"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#stable_pretraining.forward.simdinov2" title="Link to this definition">#</a></dt>
+<dd><p>Forward function for SimDINOv2.</p>
+<p>SimDINOv2 replaces DINOv2’s prototypes, softmax, centering and Sinkhorn-Knopp
+with three plain terms: cosine compression between student and teacher CLS
+features, a coding-rate expansion term on the student’s global views, and
+cosine similarity at masked patch positions. The training step is shared
+with <a class="reference internal" href="#stable_pretraining.methods.SimDINOv2" title="stable_pretraining.methods.SimDINOv2"><code class="xref py py-class docutils literal notranslate"><span class="pre">SimDINOv2</span></code></a>, so both entry points
+compute the same loss.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>self</strong> – <p>Module instance (automatically bound) with required attributes:</p>
+<ul>
+<li><p>backbone: TeacherStudentWrapper around a timm ViT built with
+<code class="docutils literal notranslate"><span class="pre">dynamic_img_size=True</span></code> (needed for local crops)</p></li>
+<li><p>cls_head: TeacherStudentWrapper for the CLS projection head</p></li>
+<li><p>patch_head: TeacherStudentWrapper for the patch projection head</p></li>
+<li><p>mask_token: <code class="docutils literal notranslate"><span class="pre">nn.Parameter</span></code> of shape <code class="docutils literal notranslate"><span class="pre">[1,</span> <span class="pre">1,</span> <span class="pre">embed_dim]</span></code></p></li>
+<li><p>simdinov2_loss: SimDINOv2Loss instance</p></li>
+</ul>
+<p>Optional masking attributes (defaults in brackets):
+<code class="docutils literal notranslate"><span class="pre">mask_ratio_min_max</span></code> [(0.1, 0.5)], <code class="docutils literal notranslate"><span class="pre">mask_sample_probability</span></code>
+[0.5], <code class="docutils literal notranslate"><span class="pre">min_num_patches</span></code> [4], <code class="docutils literal notranslate"><span class="pre">max_num_patches</span></code> [n_patches // 2],
+<code class="docutils literal notranslate"><span class="pre">min_aspect</span></code> [0.3], <code class="docutils literal notranslate"><span class="pre">max_aspect</span></code> [1 / min_aspect].</p>
+</p></li>
+<li><p><strong>batch</strong> – Either a dict of named views whose keys start with <code class="docutils literal notranslate"><span class="pre">&quot;global&quot;</span></code>
+or <code class="docutils literal notranslate"><span class="pre">&quot;local&quot;</span></code> (from MultiViewTransform), or a single-view dict with
+<code class="docutils literal notranslate"><span class="pre">&quot;image&quot;</span></code> for validation.</p></li>
+<li><p><strong>stage</strong> – Stage name passed by <code class="xref py py-class docutils literal notranslate"><span class="pre">Module</span></code>
+(e.g. <code class="docutils literal notranslate"><span class="pre">&quot;fit&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;validate&quot;</span></code>), used as the logging prefix.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p><ul class="simple">
+<li><p>‘embedding’: Teacher backbone CLS features, <code class="docutils literal notranslate"><span class="pre">[n_global</span> <span class="pre">*</span> <span class="pre">B,</span> <span class="pre">D]</span></code>
+for multi-view batches and <code class="docutils literal notranslate"><span class="pre">[B,</span> <span class="pre">D]</span></code> for single-view batches</p></li>
+<li><p>’loss’: Combined SimDINOv2 loss (training only)</p></li>
+<li><p>’label’: Labels if present, repeated to match ‘embedding’</p></li>
+<li><p>loss diagnostics: component terms during training</p></li>
+</ul>
+</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Dictionary containing</p>
+</dd>
+</dl>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>Introduced in Wu et al., “Simplifying DINO via Coding Rate
+Regularization” (arXiv:2502.10385). Requires
+<code class="xref py py-class docutils literal notranslate"><span class="pre">TeacherStudentCallback</span></code> for the
+EMA teacher updates.</p>
+</div>
+<p class="rubric">Example</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">timm</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">torch</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">stable_pretraining</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">spt</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">stable_pretraining.forward</span><span class="w"> </span><span class="kn">import</span> <span class="n">simdinov2</span>
+
+<span class="n">vit</span> <span class="o">=</span> <span class="n">timm</span><span class="o">.</span><span class="n">create_model</span><span class="p">(</span>
+    <span class="s2">"vit_small_patch16_224"</span><span class="p">,</span> <span class="n">num_classes</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">dynamic_img_size</span><span class="o">=</span><span class="kc">True</span>
+<span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">head</span><span class="p">():</span>
+    <span class="k">return</span> <span class="n">spt</span><span class="o">.</span><span class="n">TeacherStudentWrapper</span><span class="p">(</span>
+        <span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">Sequential</span><span class="p">(</span>
+            <span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">Linear</span><span class="p">(</span><span class="mi">384</span><span class="p">,</span> <span class="mi">2048</span><span class="p">),</span>
+            <span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">GELU</span><span class="p">(),</span>
+            <span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">Linear</span><span class="p">(</span><span class="mi">2048</span><span class="p">,</span> <span class="mi">256</span><span class="p">),</span>
+            <span class="n">spt</span><span class="o">.</span><span class="n">backbone</span><span class="o">.</span><span class="n">L2Norm</span><span class="p">(),</span>
+        <span class="p">)</span>
+    <span class="p">)</span>
+
+
+<span class="n">module</span> <span class="o">=</span> <span class="n">spt</span><span class="o">.</span><span class="n">Module</span><span class="p">(</span>
+    <span class="n">forward</span><span class="o">=</span><span class="n">simdinov2</span><span class="p">,</span>
+    <span class="n">backbone</span><span class="o">=</span><span class="n">spt</span><span class="o">.</span><span class="n">TeacherStudentWrapper</span><span class="p">(</span><span class="n">vit</span><span class="p">),</span>
+    <span class="n">cls_head</span><span class="o">=</span><span class="n">head</span><span class="p">(),</span>
+    <span class="n">patch_head</span><span class="o">=</span><span class="n">head</span><span class="p">(),</span>
+    <span class="n">mask_token</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">Parameter</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">384</span><span class="p">)),</span>
+    <span class="n">simdinov2_loss</span><span class="o">=</span><span class="n">spt</span><span class="o">.</span><span class="n">losses</span><span class="o">.</span><span class="n">SimDINOv2Loss</span><span class="p">(),</span>
+    <span class="n">optim</span><span class="o">=</span><span class="p">{</span><span class="s2">"optimizer"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"type"</span><span class="p">:</span> <span class="s2">"AdamW"</span><span class="p">,</span> <span class="s2">"lr"</span><span class="p">:</span> <span class="mf">5e-4</span><span class="p">}},</span>
+<span class="p">)</span>
+</pre></div>
+</div>
+</dd></dl>
+
+</section>
+<section id="components">
+<h2>Components<a class="headerlink" href="#components" title="Link to this heading">#</a></h2>
+<dl class="py class">
+<dt class="sig sig-object py" id="stable_pretraining.losses.SimDINOv2Loss">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">stable_pretraining.losses.</span></span><span class="sig-name descname"><span class="pre">SimDINOv2Loss</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">eps</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0.05</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">coeff</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">1.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">expa_type</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">1</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">reduce_cov</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">cls_loss_weight</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">1.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">patch_loss_weight</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">1.0</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../../_modules/stable_pretraining/methods/simdinov2/loss/#SimDINOv2Loss"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#stable_pretraining.losses.SimDINOv2Loss" title="Link to this definition">#</a></dt>
+<dd><p>SimDINOv2 loss: cosine compression, coding-rate expansion, masked patches.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>eps</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a>) – Coding-rate regularizer scale. Smaller values penalize
+feature collapse harder. Default is 0.05 (official SimDINOv2 value).</p></li>
+<li><p><strong>coeff</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a>) – Weight on the compression (cosine similarity) term.
+Default is 1.0.</p></li>
+<li><p><strong>expa_type</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><em>int</em></a>) – How the expansion features are built. <code class="docutils literal notranslate"><span class="pre">0</span></code> uses the
+student global views <code class="docutils literal notranslate"><span class="pre">student[:n_teacher]</span></code> alone, <code class="docutils literal notranslate"><span class="pre">1</span></code> averages
+them with the teacher features. Default is 1 (official SimDINOv2
+value), which smooths early-training spikes in the coding rate.</p></li>
+<li><p><strong>reduce_cov</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><em>bool</em></a>) – Sum the covariance matrices across distributed ranks,
+so the coding rate sees the global batch. When <code class="docutils literal notranslate"><span class="pre">False</span></code> each rank
+uses its own batch, still scaled by the world size. Default is
+<code class="docutils literal notranslate"><span class="pre">False</span></code>, as in the official configs.</p></li>
+<li><p><strong>cls_loss_weight</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a>) – Weight on the whole CLS term (compression +
+expansion). Default is 1.0.</p></li>
+<li><p><strong>patch_loss_weight</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><em>float</em></a>) – Weight on the masked patch term. Default is
+1.0.</p></li>
+</ul>
+</dd>
+</dl>
+<dl class="simple">
+<dt>Shape:</dt><dd><ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">student_cls_feats</span></code>: <code class="docutils literal notranslate"><span class="pre">[n_student,</span> <span class="pre">B,</span> <span class="pre">D]</span></code>, global crops first (in
+teacher order), then local crops</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">teacher_cls_feats</span></code>: <code class="docutils literal notranslate"><span class="pre">[n_teacher,</span> <span class="pre">B,</span> <span class="pre">D]</span></code></p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">student_patch_feats</span></code> / <code class="docutils literal notranslate"><span class="pre">teacher_patch_feats</span></code>: <code class="docutils literal notranslate"><span class="pre">[n_masked,</span> <span class="pre">D]</span></code>,
+flattened masked positions only</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">patch_mask</span></code>: <code class="docutils literal notranslate"><span class="pre">[n_rows,</span> <span class="pre">n_patches]</span></code>, 1/True where a patch is masked</p></li>
+</ul>
+</dd>
+</dl>
+<p class="rubric">Example</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">loss_fn</span> <span class="o">=</span> <span class="n">SimDINOv2Loss</span><span class="p">()</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">n_rows</span><span class="p">,</span> <span class="n">n_patches</span><span class="p">,</span> <span class="n">per_row</span> <span class="o">=</span> <span class="mi">16</span><span class="p">,</span> <span class="mi">196</span><span class="p">,</span> <span class="mi">2</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">patch_mask</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="n">n_rows</span><span class="p">,</span> <span class="n">n_patches</span><span class="p">)</span><span class="o">.</span><span class="n">bool</span><span class="p">()</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">patch_mask</span><span class="p">[:,</span> <span class="p">:</span><span class="n">per_row</span><span class="p">]</span> <span class="o">=</span> <span class="kc">True</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">n_masked</span> <span class="o">=</span> <span class="n">n_rows</span> <span class="o">*</span> <span class="n">per_row</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">loss</span><span class="p">,</span> <span class="n">metrics</span> <span class="o">=</span> <span class="n">loss_fn</span><span class="p">(</span>
+<span class="gp">... </span>    <span class="n">student_cls_feats</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">randn</span><span class="p">(</span><span class="mi">12</span><span class="p">,</span> <span class="mi">8</span><span class="p">,</span> <span class="mi">256</span><span class="p">),</span>
+<span class="gp">... </span>    <span class="n">teacher_cls_feats</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">randn</span><span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="mi">8</span><span class="p">,</span> <span class="mi">256</span><span class="p">),</span>
+<span class="gp">... </span>    <span class="n">student_patch_feats</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">randn</span><span class="p">(</span><span class="n">n_masked</span><span class="p">,</span> <span class="mi">256</span><span class="p">),</span>
+<span class="gp">... </span>    <span class="n">teacher_patch_feats</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">randn</span><span class="p">(</span><span class="n">n_masked</span><span class="p">,</span> <span class="mi">256</span><span class="p">),</span>
+<span class="gp">... </span>    <span class="n">patch_mask</span><span class="o">=</span><span class="n">patch_mask</span><span class="p">,</span>
+<span class="gp">... </span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="nb">sorted</span><span class="p">(</span><span class="n">metrics</span><span class="p">)</span>
+<span class="go">['comp_loss', 'expa_loss', 'global_comp_loss', 'loss', 'loss_cls', 'loss_patch']</span>
+</pre></div>
+</div>
+<dl class="py method">
+<dt class="sig sig-object py" id="stable_pretraining.losses.SimDINOv2Loss.compression_loss">
+<span class="sig-name descname"><span class="pre">compression_loss</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">student_feats</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.pytorch.org/docs/stable/tensors.html#torch.Tensor" title="(in PyTorch v2.16)"><span class="pre">Tensor</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">teacher_feats</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.pytorch.org/docs/stable/tensors.html#torch.Tensor" title="(in PyTorch v2.16)"><span class="pre">Tensor</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">no_diag</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Tuple" title="(in Python v3.15)"><span class="pre">Tuple</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.pytorch.org/docs/stable/tensors.html#torch.Tensor" title="(in PyTorch v2.16)"><span class="pre">Tensor</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.pytorch.org/docs/stable/tensors.html#torch.Tensor" title="(in PyTorch v2.16)"><span class="pre">Tensor</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../../_modules/stable_pretraining/methods/simdinov2/loss/#SimDINOv2Loss.compression_loss"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#stable_pretraining.losses.SimDINOv2Loss.compression_loss" title="Link to this definition">#</a></dt>
+<dd><p>Mean cosine similarity over student/teacher view pairs.</p>
+<p>Same-index pairs (teacher view <code class="docutils literal notranslate"><span class="pre">t</span></code> vs student view <code class="docutils literal notranslate"><span class="pre">t</span></code>) are excluded
+when <code class="docutils literal notranslate"><span class="pre">no_diag</span></code> is set, following the official implementation. With
+student views ordered globals first, these are the pairs where a global
+view would be compared with its own teacher counterpart.</p>
+<p>Upstream scores a raw dot product, which equals this cosine because the
+head L2-normalizes its output. Normalizing here costs nothing and keeps the
+term correct for unnormalized inputs.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>student_feats</strong> – Student CLS features <code class="docutils literal notranslate"><span class="pre">[n_student,</span> <span class="pre">B,</span> <span class="pre">D]</span></code>.</p></li>
+<li><p><strong>teacher_feats</strong> – Teacher CLS features <code class="docutils literal notranslate"><span class="pre">[n_teacher,</span> <span class="pre">B,</span> <span class="pre">D]</span></code>.</p></li>
+<li><p><strong>no_diag</strong> – Exclude same-index view pairs. Default is <code class="docutils literal notranslate"><span class="pre">True</span></code>.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>Tuple of the scalar mean similarity and the detached diagnostic
+<code class="docutils literal notranslate"><span class="pre">sum(sim[:,</span> <span class="pre">:n_teacher])</span> <span class="pre">/</span> <span class="pre">n_teacher</span></code> (after the diagonal is
+excluded), as upstream defines <code class="docutils literal notranslate"><span class="pre">global_comp_loss</span></code>.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="stable_pretraining.losses.SimDINOv2Loss.expansion_loss">
+<span class="sig-name descname"><span class="pre">expansion_loss</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">feats</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.pytorch.org/docs/stable/tensors.html#torch.Tensor" title="(in PyTorch v2.16)"><span class="pre">Tensor</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.pytorch.org/docs/stable/tensors.html#torch.Tensor" title="(in PyTorch v2.16)"><span class="pre">Tensor</span></a></span></span><a class="reference internal" href="../../../_modules/stable_pretraining/methods/simdinov2/loss/#SimDINOv2Loss.expansion_loss"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#stable_pretraining.losses.SimDINOv2Loss.expansion_loss" title="Link to this definition">#</a></dt>
+<dd><p>Estimate the Gaussian coding rate of <code class="docutils literal notranslate"><span class="pre">feats</span></code> from its Gram matrix.</p>
+<p>Computes <code class="docutils literal notranslate"><span class="pre">0.5</span> <span class="pre">*</span> <span class="pre">mean_v</span> <span class="pre">logdet(I</span> <span class="pre">+</span> <span class="pre">(p</span> <span class="pre">/</span> <span class="pre">(m</span> <span class="pre">*</span> <span class="pre">N</span> <span class="pre">*</span> <span class="pre">eps))</span> <span class="pre">*</span> <span class="pre">C_v)</span> <span class="pre">*</span> <span class="pre">gamma</span></code>
+where <code class="docutils literal notranslate"><span class="pre">C_v</span></code> is the uncentered covariance (second moment) matrix of view
+<code class="docutils literal notranslate"><span class="pre">v</span></code>, <code class="docutils literal notranslate"><span class="pre">p</span></code> the feature dimension, <code class="docutils literal notranslate"><span class="pre">m</span></code> the batch size, <code class="docutils literal notranslate"><span class="pre">N</span></code> the world
+size and <code class="docutils literal notranslate"><span class="pre">gamma</span> <span class="pre">=</span> <span class="pre">(p</span> <span class="pre">+</span> <span class="pre">N</span> <span class="pre">*</span> <span class="pre">m)</span> <span class="pre">/</span> <span class="pre">(p</span> <span class="pre">*</span> <span class="pre">N</span> <span class="pre">*</span> <span class="pre">m)</span></code>. This is a rate to be
+<em>maximized</em>: <a class="reference internal" href="#stable_pretraining.losses.SimDINOv2Loss.forward" title="stable_pretraining.losses.SimDINOv2Loss.forward"><code class="xref py py-meth docutils literal notranslate"><span class="pre">forward()</span></code></a> subtracts it from the loss, so training
+pushes features apart. The Gram matrix and logdet are evaluated in (at
+least) float32 with autocast disabled, for stability.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>feats</strong> – Feature tensor <code class="docutils literal notranslate"><span class="pre">[n_views,</span> <span class="pre">m,</span> <span class="pre">p]</span></code>.</p>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>Scalar coding-rate estimate.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="stable_pretraining.losses.SimDINOv2Loss.forward">
+<span class="sig-name descname"><span class="pre">forward</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">student_cls_feats</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.pytorch.org/docs/stable/tensors.html#torch.Tensor" title="(in PyTorch v2.16)"><span class="pre">Tensor</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">teacher_cls_feats</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.pytorch.org/docs/stable/tensors.html#torch.Tensor" title="(in PyTorch v2.16)"><span class="pre">Tensor</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">student_patch_feats</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.pytorch.org/docs/stable/tensors.html#torch.Tensor" title="(in PyTorch v2.16)"><span class="pre">Tensor</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">teacher_patch_feats</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.pytorch.org/docs/stable/tensors.html#torch.Tensor" title="(in PyTorch v2.16)"><span class="pre">Tensor</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">patch_mask</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.pytorch.org/docs/stable/tensors.html#torch.Tensor" title="(in PyTorch v2.16)"><span class="pre">Tensor</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">masks_weight</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.pytorch.org/docs/stable/tensors.html#torch.Tensor" title="(in PyTorch v2.16)"><span class="pre">Tensor</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">no_diag</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Tuple" title="(in Python v3.15)"><span class="pre">Tuple</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.pytorch.org/docs/stable/tensors.html#torch.Tensor" title="(in PyTorch v2.16)"><span class="pre">Tensor</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Dict" title="(in Python v3.15)"><span class="pre">Dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.pytorch.org/docs/stable/tensors.html#torch.Tensor" title="(in PyTorch v2.16)"><span class="pre">Tensor</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../../_modules/stable_pretraining/methods/simdinov2/loss/#SimDINOv2Loss.forward"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#stable_pretraining.losses.SimDINOv2Loss.forward" title="Link to this definition">#</a></dt>
+<dd><p>Compute the SimDINOv2 loss.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>student_cls_feats</strong> – Student CLS features <code class="docutils literal notranslate"><span class="pre">[n_student,</span> <span class="pre">B,</span> <span class="pre">D]</span></code>,
+global crops first in teacher order (see the module docstring).</p></li>
+<li><p><strong>teacher_cls_feats</strong> – Teacher CLS features <code class="docutils literal notranslate"><span class="pre">[n_teacher,</span> <span class="pre">B,</span> <span class="pre">D]</span></code>.</p></li>
+<li><p><strong>student_patch_feats</strong> – Student features at masked positions
+<code class="docutils literal notranslate"><span class="pre">[n_masked,</span> <span class="pre">D]</span></code>, or <code class="docutils literal notranslate"><span class="pre">None</span></code> to skip the patch term.</p></li>
+<li><p><strong>teacher_patch_feats</strong> – Teacher features at masked positions
+<code class="docutils literal notranslate"><span class="pre">[n_masked,</span> <span class="pre">D]</span></code>.</p></li>
+<li><p><strong>patch_mask</strong> – Boolean mask <code class="docutils literal notranslate"><span class="pre">[n_rows,</span> <span class="pre">n_patches]</span></code> marking which
+patches were masked in the student views.</p></li>
+<li><p><strong>masks_weight</strong> – Optional per-masked-patch weights <code class="docutils literal notranslate"><span class="pre">[n_masked]</span></code>.</p></li>
+<li><p><strong>no_diag</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><em>bool</em></a>) – Exclude same-index view pairs from the compression
+term. Default is <code class="docutils literal notranslate"><span class="pre">True</span></code>.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>Tuple of the scalar total loss and a dict of detached metrics with
+keys <code class="docutils literal notranslate"><span class="pre">loss</span></code>, <code class="docutils literal notranslate"><span class="pre">loss_cls</span></code>, <code class="docutils literal notranslate"><span class="pre">comp_loss</span></code>, <code class="docutils literal notranslate"><span class="pre">expa_loss</span></code>,
+<code class="docutils literal notranslate"><span class="pre">global_comp_loss</span></code> and (when patches are given) <code class="docutils literal notranslate"><span class="pre">loss_patch</span></code>.</p>
+</dd>
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError" title="(in Python v3.15)"><strong>ValueError</strong></a> – If only one of the patch feature tensors is provided, or
+    if <code class="docutils literal notranslate"><span class="pre">patch_mask</span></code> is missing while patch features are given.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="stable_pretraining.losses.SimDINOv2Loss.masked_patch_loss">
+<span class="sig-name descname"><span class="pre">masked_patch_loss</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">student_feats</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.pytorch.org/docs/stable/tensors.html#torch.Tensor" title="(in PyTorch v2.16)"><span class="pre">Tensor</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">teacher_feats</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.pytorch.org/docs/stable/tensors.html#torch.Tensor" title="(in PyTorch v2.16)"><span class="pre">Tensor</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">patch_mask</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.pytorch.org/docs/stable/tensors.html#torch.Tensor" title="(in PyTorch v2.16)"><span class="pre">Tensor</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">masks_weight</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.pytorch.org/docs/stable/tensors.html#torch.Tensor" title="(in PyTorch v2.16)"><span class="pre">Tensor</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.pytorch.org/docs/stable/tensors.html#torch.Tensor" title="(in PyTorch v2.16)"><span class="pre">Tensor</span></a></span></span><a class="reference internal" href="../../../_modules/stable_pretraining/methods/simdinov2/loss/#SimDINOv2Loss.masked_patch_loss"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#stable_pretraining.losses.SimDINOv2Loss.masked_patch_loss" title="Link to this definition">#</a></dt>
+<dd><p>Negative cosine similarity at masked patch positions.</p>
+<p>Each row of <code class="docutils literal notranslate"><span class="pre">patch_mask</span></code> is one <code class="docutils literal notranslate"><span class="pre">(view,</span> <span class="pre">sample)</span></code> pair, and the row
+contributes the mean similarity over <em>its own</em> masked positions. The total
+is normalized by the number of <strong>rows</strong> (not the number of masked
+patches), so rows without any masked position contribute zero – which is
+what makes <code class="docutils literal notranslate"><span class="pre">mask_sample_probability</span></code> act as a scale factor on this term.
+Both behaviours match the official implementation and are easy to get
+wrong.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>student_feats</strong> – Student features at the masked positions only,
+<code class="docutils literal notranslate"><span class="pre">[n_masked,</span> <span class="pre">D]</span></code> with <code class="docutils literal notranslate"><span class="pre">n_masked</span> <span class="pre">=</span> <span class="pre">patch_mask.sum()</span></code>, in the
+row-major order that <code class="docutils literal notranslate"><span class="pre">tokens.flatten(0,</span> <span class="pre">1)[patch_mask.flatten()]</span></code>
+yields.</p></li>
+<li><p><strong>teacher_feats</strong> – Teacher features, same shape as <code class="docutils literal notranslate"><span class="pre">student_feats</span></code>.</p></li>
+<li><p><strong>patch_mask</strong> – Boolean mask <code class="docutils literal notranslate"><span class="pre">[n_rows,</span> <span class="pre">n_patches]</span></code>, 1/True where masked.</p></li>
+<li><p><strong>masks_weight</strong> – Optional precomputed per-masked-patch weight, usually
+<code class="docutils literal notranslate"><span class="pre">1</span> <span class="pre">/</span> <span class="pre">patches_masked_per_row</span></code>.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>Scalar masked patch loss (negative cosine similarity).</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="stable_pretraining.losses.SimDINOv2Loss.world_size">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">world_size</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a></span><a class="headerlink" href="#stable_pretraining.losses.SimDINOv2Loss.world_size" title="Link to this definition">#</a></dt>
+<dd><p>Number of distributed ranks, or 1 when not running distributed.</p>
+</dd></dl>
+
+</dd></dl>
+
+</section>
+<section id="notes">
+<h2>Notes<a class="headerlink" href="#notes" title="Link to this heading">#</a></h2>
+<section id="forward-function-usage">
+<h3>Forward function usage<a class="headerlink" href="#forward-function-usage" title="Link to this heading">#</a></h3>
+<p><strong>Required Module Attributes:</strong></p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">backbone</span></code>: <code class="docutils literal notranslate"><span class="pre">TeacherStudentWrapper</span></code> around a timm ViT built with <code class="docutils literal notranslate"><span class="pre">dynamic_img_size=True</span></code></p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">cls_head</span></code>: <code class="docutils literal notranslate"><span class="pre">TeacherStudentWrapper</span></code> around the CLS projection head (ends in <code class="docutils literal notranslate"><span class="pre">L2Norm</span></code>)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">patch_head</span></code>: <code class="docutils literal notranslate"><span class="pre">TeacherStudentWrapper</span></code> around the patch projection head (ends in <code class="docutils literal notranslate"><span class="pre">L2Norm</span></code>)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">mask_token</span></code>: <code class="docutils literal notranslate"><span class="pre">nn.Parameter</span></code> of shape <code class="docutils literal notranslate"><span class="pre">[1,</span> <span class="pre">1,</span> <span class="pre">embed_dim]</span></code></p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">simdinov2_loss</span></code>: <code class="docutils literal notranslate"><span class="pre">SimDINOv2Loss</span></code> (compression + coding-rate expansion + masked patches)</p></li>
+</ul>
+<p><strong>Key Features:</strong></p>
+<ul class="simple">
+<li><p>No prototypes, softmax, centering or Sinkhorn-Knopp</p></li>
+<li><p>Coding-rate regularizer on the student’s global views prevents collapse</p></li>
+<li><p>Shares its training step with the <code class="docutils literal notranslate"><span class="pre">SimDINOv2</span></code> method class</p></li>
+<li><p>Requires <code class="docutils literal notranslate"><span class="pre">TeacherStudentCallback</span></code> for the EMA teacher</p></li>
+</ul>
+<p><strong>Example Config:</strong></p>
+<div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="nt">module</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">forward</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">stable_pretraining.forward.simdinov2</span>
+<span class="w">  </span><span class="nt">backbone</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">_target_</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">stable_pretraining.TeacherStudentWrapper</span>
+<span class="w">    </span><span class="nt">student</span><span class="p">:</span>
+<span class="w">      </span><span class="nt">_target_</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">timm.create_model</span>
+<span class="w">      </span><span class="nt">model_name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">vit_small_patch16_224</span>
+<span class="w">      </span><span class="nt">num_classes</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0</span>
+<span class="w">      </span><span class="nt">dynamic_img_size</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
+<span class="w">  </span><span class="nt">cls_head</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">...</span>
+<span class="w">  </span><span class="nt">patch_head</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">...</span>
+<span class="w">  </span><span class="nt">mask_token</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">...</span>
+<span class="w">  </span><span class="nt">simdinov2_loss</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">_target_</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">stable_pretraining.losses.SimDINOv2Loss</span>
+<span class="w">    </span><span class="nt">eps</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.05</span>
+
+<span class="nt">callbacks</span><span class="p">:</span>
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">_target_</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">stable_pretraining.callbacks.TeacherStudentCallback</span>
+</pre></div>
+</div>
+</section>
+</section>
+</section>
+
+
+                </article>
+              
+
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="../simco_guide/"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">SimCo on CIFAR-10 and CIFAR-100</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="../simmim/"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">SimMIM</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item"><div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> Contents
+  </div>
+  <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#method-class">Method class</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#stable_pretraining.methods.SimDINOv2"><code class="docutils literal notranslate"><span class="pre">SimDINOv2</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#forward-function">Forward function</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#stable_pretraining.forward.simdinov2"><code class="docutils literal notranslate"><span class="pre">simdinov2()</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#components">Components</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#stable_pretraining.losses.SimDINOv2Loss"><code class="docutils literal notranslate"><span class="pre">SimDINOv2Loss</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#stable_pretraining.losses.SimDINOv2Loss.compression_loss"><code class="docutils literal notranslate"><span class="pre">SimDINOv2Loss.compression_loss()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#stable_pretraining.losses.SimDINOv2Loss.expansion_loss"><code class="docutils literal notranslate"><span class="pre">SimDINOv2Loss.expansion_loss()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#stable_pretraining.losses.SimDINOv2Loss.forward"><code class="docutils literal notranslate"><span class="pre">SimDINOv2Loss.forward()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#stable_pretraining.losses.SimDINOv2Loss.masked_patch_loss"><code class="docutils literal notranslate"><span class="pre">SimDINOv2Loss.masked_patch_loss()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#stable_pretraining.losses.SimDINOv2Loss.world_size"><code class="docutils literal notranslate"><span class="pre">SimDINOv2Loss.world_size</span></code></a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#notes">Notes</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#forward-function-usage">Forward function usage</a></li>
+</ul>
+</li>
+</ul>
+  </nav></div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+<div class="bd-footer-content__inner container">
+  
+  <div class="footer-item">
+    
+<p class="component-author">
+By stable-pretraining team
+</p>
+
+  </div>
+  
+  <div class="footer-item">
+    
+
+  <p class="copyright">
+    
+      © Copyright 2024, stable-pretraining team.
+      <br/>
+    
+  </p>
+
+  </div>
+  
+  <div class="footer-item">
+    
+  </div>
+  
+  <div class="footer-item">
+    
+  </div>
+  
+</div>
+          </footer>
+        
+
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="../../../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9"></script>
+<script defer src="../../../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9"></script>
+
+  <footer class="bd-footer">
+  </footer>
+  </body>
+</html>

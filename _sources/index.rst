@@ -21,20 +21,15 @@
     guides/quickstart
     guides/custom_images
     guides/online_evaluation
-    guides/simco_cifar
-    guides/adnce
-    guides/all4one
     guides/resume
     guides/jet
-    guides/cplearn
-    guides/mmcr
-    guides/levljepa
     guides/agents
-    directclr
-    flip
     cache_dir
     cli
     tpu
+
+Method-specific guides (for example ADNCE, All4One, CPLearn, DirectCLR, FLIP,
+LeVLJEPA, MMCR, SFRIK and SimCo) are on each method's page; see :doc:`api/methods`.
 
 .. note::
 

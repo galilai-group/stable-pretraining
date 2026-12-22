@@ -1,0 +1,959 @@
+
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="../../../" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>LeVLJEPA integration and validation &#8212; stable-pretraining 0.1.dev1+g478c7ceb1 documentation</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="../../../_static/styles/theme.css?digest=90905a2f556bf617f1a9" rel="stylesheet" />
+<link href="../../../_static/styles/pydata-sphinx-theme.css?digest=90905a2f556bf617f1a9" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="../../../_static/pygments.css?v=8f2a1f02" />
+    <link rel="stylesheet" type="text/css" href="../../../_static/styles/sphinx-book-theme.css?v=4418a689" />
+    <link rel="stylesheet" type="text/css" href="../../../_static/sg_gallery.css?v=c83e6b79" />
+    <link rel="stylesheet" type="text/css" href="../../../_static/sg_gallery-binder.css?v=f4aeca0c" />
+    <link rel="stylesheet" type="text/css" href="../../../_static/sg_gallery-dataframe.css?v=2082cf3c" />
+    <link rel="stylesheet" type="text/css" href="../../../_static/sg_gallery-rendered-html.css?v=1277b6f3" />
+  
+  <!-- So that users can add custom icons -->
+  <script defer src="../../../_static/scripts/fontawesome.js?digest=90905a2f556bf617f1a9"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
+<link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
+
+    <script src="../../../_static/documentation_options.js?v=f10f4c21"></script>
+    <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../../../_static/sg-tags.js?v=d80f6fa4"></script>
+    <script src="../../../_static/scripts/sphinx-book-theme.js?v=fab101a9"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'api/methods/levljepa_guide';</script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="index" title="Index" href="../../../genindex/" />
+    <link rel="search" title="Search" href="../../../search/" />
+    <link rel="next" title="LeWM" href="../lewm/" />
+    <link rel="prev" title="LeVLJEPA" href="../levljepa/" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="" />
+  
+    
+    <script src="../../../_static/searchtools.js"></script>
+    <script src="../../../_static/language_data.js"></script>
+    <script src="../../../searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="../../../search/"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search..."
+         aria-label="Search..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+    <button class="pst-navbar-icon sidebar-toggle secondary-toggle" aria-label="On this page">
+      <span class="fa-solid fa-outdent"></span>
+    </button>
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+    
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="../../../">
+  
+  
+  
+  
+  
+  
+    <p class="title logo__title">stable-pretraining 0.1.dev1+g478c7ceb1 documentation</p>
+  
+</a></div>
+        <div class="sidebar-primary-item">
+
+<button class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button></div>
+        <div class="sidebar-primary-item"><nav class="bd-links bd-docs-nav" aria-label="Main">
+    <div class="bd-toc-item navbar-nav active">
+        <p aria-level="2" class="caption" role="heading"><span class="caption-text">Contents:</span></p>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="../../../">stable-pretraining</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../releases/">Releases</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../contributing/">Contributing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../bibliography/">Bibliography</a></li>
+</ul>
+<p aria-level="2" class="caption" role="heading"><span class="caption-text">Guides</span></p>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="../../../guides/quickstart/">Run your first SSL experiment</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guides/custom_images/">Train SimCLR on your images</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guides/online_evaluation/">Add an online probe</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guides/resume/">Resume training with full state</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guides/jet/">Jet: invertible images, tokens, and exact logdet</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guides/agents/">Use stable-pretraining with a coding agent</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../cache_dir/">Cache directory &amp; run layout</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../cli/">CLI reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../tpu/">Google TPUs (experimental)</a></li>
+</ul>
+<p aria-level="2" class="caption" role="heading"><span class="caption-text">API</span></p>
+<ul class="current nav bd-sidenav">
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../backbone/">stable_pretraining.backbone</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.backbone.MLP/">MLP</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.backbone.Resnet9/">Resnet9</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.backbone.NetworkInNetwork/">NetworkInNetwork</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.backbone.ConvMixer/">ConvMixer</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.backbone.Jet/">Jet</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.backbone.TS2VecEncoder/">TS2VecEncoder</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.backbone.capi_backbone/">capi_backbone</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.backbone.from_timm/">from_timm</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.backbone.from_torchvision/">from_torchvision</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.backbone.set_embedding_dim/">set_embedding_dim</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.backbone.TeacherStudentWrapper/">TeacherStudentWrapper</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.backbone.DirectPredictor/">DirectPredictor</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.backbone.IterNorm/">IterNorm</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.backbone.EvalOnly/">EvalOnly</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.backbone.PointTokenizer/">PointTokenizer</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.backbone.PointSequencer/">PointSequencer</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.backbone.PointTokenTransformer/">PointTokenTransformer</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.backbone.DIMEmbedding/">DIMEmbedding</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.backbone.LocalGlobalCritic/">LocalGlobalCritic</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.backbone.farthest_point_indices/">farthest_point_indices</a></li>
+</ul>
+</details></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../data/">stable_pretraining.data</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.data.DataModule/">DataModule</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.data.Collator/">Collator</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.data.Dataset/">Dataset</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.data.FromTorchDataset/">FromTorchDataset</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.data.HFDataset/">HFDataset</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.data.Subset/">Subset</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.data.GMM/">GMM</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.data.MinariStepsDataset/">MinariStepsDataset</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.data.MinariEpisodeDataset/">MinariEpisodeDataset</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.data.swiss_roll/">swiss_roll</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.data.generate_perlin_noise_2d/">generate_perlin_noise_2d</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.data.perlin_noise_3d/">perlin_noise_3d</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.data.Categorical/">Categorical</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.data.ExponentialMixtureNoiseModel/">ExponentialMixtureNoiseModel</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.data.ExponentialNormalNoiseModel/">ExponentialNormalNoiseModel</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.data.RepeatedRandomSampler/">RepeatedRandomSampler</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.data.SupervisedBatchSampler/">SupervisedBatchSampler</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.data.RandomBatchSampler/">RandomBatchSampler</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.data.fold_views/">fold_views</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.data.random_split/">random_split</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.data.download/">download</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.data.bulk_download/">bulk_download</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.data.transforms/">stable_pretraining.data.transforms</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.data.dataset_stats/">stable_pretraining.data.dataset_stats</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.data.synthetic_data/">stable_pretraining.data.synthetic_data</a></li>
+</ul>
+</details></li>
+<li class="toctree-l1"><a class="reference internal" href="../../forward/">stable_pretraining.forward</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../losses/">stable_pretraining.losses</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.losses.NTXEntLoss/">NTXEntLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.losses.NegativeCosineSimilarity/">NegativeCosineSimilarity</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.losses.VICRegLoss/">VICRegLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.losses.BarlowTwinsLoss/">BarlowTwinsLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.losses.CLIPLoss/">CLIPLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.losses.LeWMLoss/">LeWMLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.losses.SigLIPLoss/">SigLIPLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.losses.SpectralContrastiveLoss/">SpectralContrastiveLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.losses.BYOLLoss/">BYOLLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.losses.DINOv2Loss/">DINOv2Loss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.losses.iBOTPatchLoss/">iBOTPatchLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.losses.MAELoss/">MAELoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.losses.SwAVLoss/">SwAVLoss</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.losses.VCRegLoss/">VCRegLoss</a></li>
+</ul>
+</details></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../manager/">stable_pretraining.manager</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.manager.Manager/">Manager</a></li>
+</ul>
+</details></li>
+<li class="toctree-l1 current active has-children"><a class="reference internal" href="../">stable_pretraining.methods</a><details open="open"><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul class="current">
+<li class="toctree-l2 has-children"><a class="reference internal" href="../adnce/">ADNCE</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l3"><a class="reference internal" href="../adnce_guide/">ADNCE: adaptive contrastive comparisons</a></li>
+</ul>
+</details></li>
+<li class="toctree-l2"><a class="reference internal" href="../align_uniform/">Alignment &amp; Uniformity</a></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../all4one/">All4One</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l3"><a class="reference internal" href="../all4one_guide/">All4One training and reference audit</a></li>
+</ul>
+</details></li>
+<li class="toctree-l2"><a class="reference internal" href="../barlow_twins/">Barlow Twins</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../bayesncl/">BayesNCL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../beit/">BEiT</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../byol/">BYOL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../capi/">CAPI</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../cmae/">CMAE</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../cmc/">CMC</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../corinfomax/">CorInfoMax</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../costar/">COSTAR</a></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../cplearn/">CPLearn</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l3"><a class="reference internal" href="../cplearn_guide/">CPLearn: collapse-proof non-contrastive learning</a></li>
+</ul>
+</details></li>
+<li class="toctree-l2"><a class="reference internal" href="../cross_mae/">CrossMAE</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../data2vec/">Data2Vec</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../dcl/">DCL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../densecl/">DenseCL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../diet/">DIET</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../dino/">DINO</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../dinov2/">DINOv2</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../dinov3/">DINOv3</a></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../directclr/">DirectCLR</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l3"><a class="reference internal" href="../directclr_guide/">DirectCLR</a></li>
+</ul>
+</details></li>
+<li class="toctree-l2"><a class="reference internal" href="../directpred/">DirectPred</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../equimod/">EquiMod</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../flatnce/">FlatNCE</a></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../flip/">FLIP</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l3"><a class="reference internal" href="../flip_guide/">FLIP: masked image-text pretraining</a></li>
+</ul>
+</details></li>
+<li class="toctree-l2"><a class="reference internal" href="../frossl/">FroSSL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../hcl/">HCL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../ijepa/">I-JEPA</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../ibot/">iBOT</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../igpt/">iGPT</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../iwm/">IWM</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../jem/">JEM</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../lehami/">LeHami</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../lejepa/">LeJEPA</a></li>
+<li class="toctree-l2 current active has-children"><a class="reference internal" href="../levljepa/">LeVLJEPA</a><details open="open"><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul class="current">
+<li class="toctree-l3 current active"><a class="current reference internal" href="#">LeVLJEPA integration and validation</a></li>
+</ul>
+</details></li>
+<li class="toctree-l2"><a class="reference internal" href="../lewm/">LeWM</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../lfr/">LFR</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../dim/">Local DIM (JSD)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../mae/">MAE</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../maskfeat/">MaskFeat</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../mec/">MEC</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../mim_refiner/">MIMRefiner</a></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../mmcr/">MMCR</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l3"><a class="reference internal" href="../mmcr_guide/">MMCR: maximum manifold capacity representations</a></li>
+</ul>
+</details></li>
+<li class="toctree-l2"><a class="reference internal" href="../mocov2/">MoCov2</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../mocov3/">MoCov3</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../msf/">MSF</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../msn/">MSN</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../nepa/">NEPA</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../nnclr/">NNCLR</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../pcl/">PCL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../pirl/">PIRL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../pmsn/">PMSN</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../point_jepa/">Point-JEPA</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../poly_view/">Poly-View</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../rcaux/">RC-aux</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../lpjepa/">Rectified LpJEPA</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../resa/">ReSA</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../ressl/">ReSSL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../rince/">RINCE</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../rotnet/">RotNet</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../salt/">SALT</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../sce/">SCE</a></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../sfrik/">SFRIK</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l3"><a class="reference internal" href="../sfrik_guide/">SFRIK</a></li>
+</ul>
+</details></li>
+<li class="toctree-l2"><a class="reference internal" href="../siglip/">SigLIP</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../simclr/">SimCLR</a></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../simco/">SimCo</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l3"><a class="reference internal" href="../simco_guide/">SimCo on CIFAR-10 and CIFAR-100</a></li>
+</ul>
+</details></li>
+<li class="toctree-l2"><a class="reference internal" href="../simdinov2/">SimDINOv2</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../simmim/">SimMIM</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../simsiam/">SimSiam</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../spectral_cl/">SpectralCL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../ssley/">SSL-EY</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../subjepa/">Sub-JEPA</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../swav/">SwAV</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../tico/">TiCO</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../ts2vec/">TS2Vec</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../twist/">TWIST</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../vibcreg/">VIbCReg</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../vicreg/">VICReg</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../vicregl/">VICRegL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../visreg/">VISReg</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../wmse/">WMSE</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../lambda_jepa/">λ-JEPA</a></li>
+</ul>
+</details></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../module/">stable_pretraining.module</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.module.Module/">Module</a></li>
+</ul>
+</details></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../monitors/">stable_pretraining.callbacks</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.callbacks.OnlineProbe/">OnlineProbe</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.callbacks.OnlineKNN/">OnlineKNN</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.callbacks.OnlineWriter/">OnlineWriter</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.callbacks.RankMe/">RankMe</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.callbacks.Sparsity/">Sparsity</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.callbacks.LiDAR/">LiDAR</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.callbacks.EarlyStopping/">EarlyStopping</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.callbacks.TrainerInfo/">TrainerInfo</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.callbacks.LoggingCallback/">LoggingCallback</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.callbacks.ModuleSummary/">ModuleSummary</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.callbacks.SklearnCheckpoint/">SklearnCheckpoint</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.callbacks.ImageRetrieval/">ImageRetrieval</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.callbacks.PCATokenVisualizer/">PCATokenVisualizer</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.callbacks.AttentionVisualizer/">AttentionVisualizer</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.callbacks.OnlineImageDecoder/">OnlineImageDecoder</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.callbacks.ReconViz/">ReconViz</a></li>
+</ul>
+</details></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../optim/">stable_pretraining.optim</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.optim.LARS/">LARS</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.optim.CosineDecayer/">CosineDecayer</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.optim.LinearWarmup/">LinearWarmup</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.optim.LinearWarmupCosineAnnealing/">LinearWarmupCosineAnnealing</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.optim.LinearWarmupCyclicAnnealing/">LinearWarmupCyclicAnnealing</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.optim.LinearWarmupThreeStepsAnnealing/">LinearWarmupThreeStepsAnnealing</a></li>
+</ul>
+</details></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../registry/">stable_pretraining.registry</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.registry.RegistryLogger/">RegistryLogger</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.registry.Registry/">Registry</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.registry.RunRecord/">RunRecord</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.registry.open_registry/">open_registry</a></li>
+</ul>
+</details></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../web/">stable_pretraining.web</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.web.serve/">serve</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../gen_modules/stable_pretraining.web.scan.RunScanner/">RunScanner</a></li>
+</ul>
+</details></li>
+</ul>
+
+    </div>
+</nav></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+      <div class="sidebar-primary-item">
+<div id="ethical-ad-placement"
+      class="flat"
+      data-ea-publisher="readthedocs"
+      data-ea-type="readthedocs-sidebar"
+      data-ea-manual="true">
+</div></div>
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+
+<div class="sbt-scroll-pixel-helper"></div>
+
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item"><button class="sidebar-toggle primary-toggle btn btn-sm" title="Toggle primary sidebar" data-bs-placement="bottom" data-bs-toggle="tooltip">
+  <span class="fa-solid fa-bars"></span>
+</button></div>
+      
+    </div>
+  
+  
+    <div class="header-article-items__end">
+      
+        <div class="header-article-item">
+
+<div class="article-header-buttons">
+
+
+
+
+
+<div class="dropdown dropdown-download-buttons">
+  <button class="btn dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Download this page">
+    <i class="fas fa-download"></i>
+  </button>
+  <ul class="dropdown-menu">
+      
+      
+      
+      <li><a href="../../../_sources/api/methods/levljepa_guide.md" target="_blank"
+   class="btn btn-sm btn-download-source-button dropdown-item"
+   title="Download source file"
+   data-bs-placement="left" data-bs-toggle="tooltip"
+>
+  
+
+<span class="btn__icon-container">
+  <i class="fas fa-file"></i>
+  </span>
+<span class="btn__text-container">.md</span>
+</a>
+</li>
+      
+      
+      
+      
+      <li>
+<button onclick="window.print()"
+  class="btn btn-sm btn-download-pdf-button dropdown-item"
+  title="Print to PDF"
+  data-bs-placement="left" data-bs-toggle="tooltip"
+>
+  
+
+<span class="btn__icon-container">
+  <i class="fas fa-file-pdf"></i>
+  </span>
+<span class="btn__text-container">.pdf</span>
+</button>
+</li>
+      
+  </ul>
+</div>
+
+
+
+
+<button onclick="toggleFullScreen()"
+  class="btn btn-sm btn-fullscreen-button pst-navbar-icon"
+  title="Fullscreen mode"
+  data-bs-placement="bottom" data-bs-toggle="tooltip"
+>
+  
+
+<span class="btn__icon-container">
+  <i class="fas fa-expand"></i>
+  </span>
+
+</button>
+
+
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg fa-fw" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg fa-fw" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg fa-fw" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg fa-fw me-1"></i>System Settings</button></li>
+    <li><button class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg fa-fw me-1"></i>Light</button></li>
+    <li><button class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg fa-fw me-1"></i>Dark</button></li>
+  </ul>
+</div>
+
+
+<button class="btn btn-sm pst-navbar-icon search-button search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+    <i class="fa-solid fa-magnifying-glass fa-lg"></i>
+</button>
+<button class="sidebar-toggle secondary-toggle btn btn-sm pst-navbar-icon" title="Toggle secondary sidebar" data-bs-placement="bottom" data-bs-toggle="tooltip">
+    <span class="fa-solid fa-list"></span>
+</button>
+</div></div>
+      
+    </div>
+  
+</div>
+</div>
+              
+              
+
+<div id="jb-print-docs-body" class="onlyprint">
+    <h1>LeVLJEPA integration and validation</h1>
+    <!-- Table of contents -->
+    <div id="print-main-content">
+        <div id="jb-print-toc">
+            
+            <div>
+                <h2> Contents </h2>
+            </div>
+            <nav aria-label="Page">
+                <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#objective-and-gradients">Objective and gradients</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#api">API</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#flickr8k-example">Flickr8k example</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#paired-cc12m-benchmarks">Paired CC12M benchmarks</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#reproducible-frozen-ade20k-probe">Reproducible frozen ADE20K probe</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#verification">Verification</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#sources">Sources</a></li>
+</ul>
+            </nav>
+        </div>
+    </div>
+</div>
+
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section id="levljepa-integration-and-validation">
+<h1>LeVLJEPA integration and validation<a class="headerlink" href="#levljepa-integration-and-validation" title="Link to this heading">#</a></h1>
+<p>This implementation adds <strong>LeVLJEPA: End-to-End Vision-Language Pretraining
+Without Negatives</strong> as a reusable method and composable forward function.
+It follows the <a class="reference external" href="https://github.com/MLO-lab/LeVLJEPA">official implementation</a>
+at revision <code class="docutils literal notranslate"><span class="pre">1fd6545c38407f0ab98af3e59070df483914e92b</span></code>.</p>
+<section id="objective-and-gradients">
+<h2>Objective and gradients<a class="headerlink" href="#objective-and-gradients" title="Link to this heading">#</a></h2>
+<p>For image/text encoder outputs, separate pre-projection heads produce <code class="docutils literal notranslate"><span class="pre">v</span></code> and
+<code class="docutils literal notranslate"><span class="pre">t</span></code>. The vision predictor <code class="docutils literal notranslate"><span class="pre">p_v(v)</span></code> has the width of <code class="docutils literal notranslate"><span class="pre">t</span></code>, and the text predictor
+<code class="docutils literal notranslate"><span class="pre">p_t(t)</span></code> has the width of <code class="docutils literal notranslate"><span class="pre">v</span></code>:</p>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>prediction = (MSE(p_v(v), stopgrad(t)) + MSE(p_t(t), stopgrad(v))) / 2
+loss = (1 - lambda_vision - lambda_text) * prediction
+       + lambda_vision * SIGReg(v) + lambda_text * SIGReg(t)
+</pre></div>
+</div>
+<p>The default weights are 0.02 per modality. An optional cosine alignment uses
+the reference’s <code class="docutils literal notranslate"><span class="pre">2</span> <span class="pre">-</span> <span class="pre">2*cos(prediction,</span> <span class="pre">target)</span></code> formula. Targets are detached
+only for prediction; SIGReg continues to train both encoders. No negative
+pairs, temperature, teacher, or EMA update is introduced.</p>
+<p>The text encoder must return <code class="docutils literal notranslate"><span class="pre">[B,</span> <span class="pre">L,</span> <span class="pre">D]</span></code> hidden states (tensor, dictionary or
+HuggingFace output). Pooling selects the last unmasked position, including
+left-padded input. The example explicitly appends EOS before padding. Empty
+text masks fail clearly instead of pooling padding.</p>
+<p>SIGReg uses random unit directions, a 17-point grid on <code class="docutils literal notranslate"><span class="pre">[0,</span> <span class="pre">3]</span></code>, Gaussian
+characteristic-function weighting, and the two-sided trapezoidal statistic
+from the reference. It runs in fp32 under mixed precision; explicit half/bfloat16
+module conversions reconstruct quadrature constants in fp32 rather than
+upcasting already-rounded constants. The random sequence
+counter is checkpointed, advances during training only, and does not depend on
+unrelated calls to the process RNG.</p>
+<p>Under DDP, all ranks share directions and differentiably sum characteristic
+function moments before forming the statistic. Global moments are normalized
+by the true global count. The statistic is scaled by <code class="docutils literal notranslate"><span class="pre">global_count/world_size</span></code>,
+matching the reference’s local-batch scale for equal batches. Use equal batch
+sizes on all ranks (<code class="docutils literal notranslate"><span class="pre">drop_last=True</span></code>) for the full objective’s local means and
+DDP gradient averaging. Gradient accumulation averages microbatch objectives;
+it does not enlarge the batch used to estimate each SIGReg statistic.
+All ranks must enter paired loss evaluation together;
+use <code class="docutils literal notranslate"><span class="pre">stage=&quot;predict&quot;</span></code> for inference without loss collectives.</p>
+<p>The existing <code class="docutils literal notranslate"><span class="pre">methods.lejepa.SlicedEppsPulley</span></code> is not changed. It scales the
+statistic by the global batch and advances its slice counter on every call; a
+private regularizer keeps the reference’s local-batch scale and advances its
+counter only in training mode.</p>
+<p>The implementation uses the framework MLP for the marginal and predictor heads.
+Predictor dropout defaults to zero and can be set independently of the marginal heads.
+The prediction term follows the pinned reference code’s elementwise-mean MSE.</p>
+</section>
+<section id="api">
+<h2>API<a class="headerlink" href="#api" title="Link to this heading">#</a></h2>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">stable_pretraining</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">spt</span>
+
+<span class="n">model</span> <span class="o">=</span> <span class="n">spt</span><span class="o">.</span><span class="n">LeVLJEPA</span><span class="p">(</span>
+    <span class="n">vision_encoder</span><span class="o">=</span><span class="n">vision_encoder</span><span class="p">,</span>  <span class="c1"># returns [B, vision_dim]</span>
+    <span class="n">text_encoder</span><span class="o">=</span><span class="n">text_encoder</span><span class="p">,</span>      <span class="c1"># returns last_hidden_state [B, L, text_dim]</span>
+    <span class="n">vision_dim</span><span class="o">=</span><span class="mi">192</span><span class="p">,</span>
+    <span class="n">text_dim</span><span class="o">=</span><span class="mi">192</span><span class="p">,</span>
+    <span class="n">embedding_dim</span><span class="o">=</span><span class="mi">192</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="n">model</span><span class="o">.</span><span class="n">optim</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"optimizer"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"type"</span><span class="p">:</span> <span class="s2">"AdamW"</span><span class="p">,</span> <span class="s2">"lr"</span><span class="p">:</span> <span class="mf">2e-4</span><span class="p">}}</span>  <span class="c1"># optional override</span>
+<span class="n">output</span> <span class="o">=</span> <span class="n">model</span><span class="p">(</span><span class="n">batch</span><span class="p">,</span> <span class="n">stage</span><span class="o">=</span><span class="s2">"fit"</span><span class="p">)</span>
+<span class="n">output</span><span class="p">[</span><span class="s2">"loss"</span><span class="p">]</span><span class="o">.</span><span class="n">backward</span><span class="p">()</span>
+</pre></div>
+</div>
+<p>The model returns a dict preserving batch metadata. <code class="docutils literal notranslate"><span class="pre">embedding</span></code> is the raw
+vision feature for probes; <code class="docutils literal notranslate"><span class="pre">image_embedding</span></code> and <code class="docutils literal notranslate"><span class="pre">text_embedding</span></code> are the
+regularized spaces. <code class="docutils literal notranslate"><span class="pre">image_prediction</span></code> means prediction <strong>from image to text</strong>,
+and <code class="docutils literal notranslate"><span class="pre">text_prediction</span></code> means prediction <strong>from text to image</strong>. Loss components
+are separately available. Supported stages are <code class="docutils literal notranslate"><span class="pre">fit</span></code>/<code class="docutils literal notranslate"><span class="pre">train</span></code>, <code class="docutils literal notranslate"><span class="pre">validate</span></code>/<code class="docutils literal notranslate"><span class="pre">val</span></code>,
+<code class="docutils literal notranslate"><span class="pre">test</span></code>, and <code class="docutils literal notranslate"><span class="pre">predict</span></code>. Call <code class="docutils literal notranslate"><span class="pre">model.eval()</span></code> for inference, as usual.</p>
+<p>To compose <code class="docutils literal notranslate"><span class="pre">spt.Module</span></code> directly, use <code class="docutils literal notranslate"><span class="pre">forward=spt.forward.levljepa</span></code> and attach
+<code class="docutils literal notranslate"><span class="pre">vision_encoder</span></code>, <code class="docutils literal notranslate"><span class="pre">text_encoder</span></code>, <code class="docutils literal notranslate"><span class="pre">vision_pre_proj</span></code>, <code class="docutils literal notranslate"><span class="pre">text_pre_proj</span></code>,
+<code class="docutils literal notranslate"><span class="pre">projector_vision</span></code>, <code class="docutils literal notranslate"><span class="pre">projector_text</span></code>, and <code class="docutils literal notranslate"><span class="pre">levljepa_loss</span></code> as attributes.</p>
+</section>
+<section id="flickr8k-example">
+<h2>Flickr8k example<a class="headerlink" href="#flickr8k-example" title="Link to this heading">#</a></h2>
+<p>The reduced example trains randomly initialized ViT and GPT-2 encoders through
+<code class="docutils literal notranslate"><span class="pre">spt.Manager</span></code>. It draws seeded subsets from the train and validation splits of
+<code class="docutils literal notranslate"><span class="pre">jxie/flickr8k</span></code> at revision <code class="docutils literal notranslate"><span class="pre">56f58c967835f7c508d684f36bd7897cca9d7634</span></code>.
+For the paired CLIP control, use <code class="docutils literal notranslate"><span class="pre">--method</span> <span class="pre">clip</span></code> with the same seed and a fresh
+output directory. Both methods share the encoder and marginal projection
+architecture. CLIP uses the framework’s <code class="docutils literal notranslate"><span class="pre">CLIPLoss</span></code> at temperature 0.07.
+LeVLJEPA adds two cross-modal predictors.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>python<span class="w"> </span>examples/levljepa_flickr8k.py<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--train-samples<span class="w"> </span><span class="m">1024</span><span class="w"> </span>--val-samples<span class="w"> </span><span class="m">256</span><span class="w"> </span>--epochs<span class="w"> </span><span class="m">30</span><span class="w"> </span>--seed<span class="w"> </span><span class="m">42</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--accelerator<span class="w"> </span>cpu<span class="w"> </span>--output<span class="w"> </span>runs/levljepa-flickr8k-seed42
+</pre></div>
+</div>
+<p>The first run downloads the dataset and GPT-2 tokenizer. <code class="docutils literal notranslate"><span class="pre">--train-parquet</span></code> and <code class="docutils literal notranslate"><span class="pre">--val-parquet</span></code> accept already downloaded Flickr8k
+shards with the same schema; <code class="docutils literal notranslate"><span class="pre">--train-parquet</span></code> can take multiple shard paths.
+<code class="docutils literal notranslate"><span class="pre">--tokenizer</span></code> also accepts a local directory.</p>
+<p>By default, training uses <code class="docutils literal notranslate"><span class="pre">caption_0</span></code>. With <code class="docutils literal notranslate"><span class="pre">--caption-mode</span> <span class="pre">random</span></code>, each
+training image uses one of its five captions per epoch, seeded by the run seed,
+epoch and image index. Caption choices are independent of model RNG consumption
+and repeat across objectives for identical image ordering. Validation keeps
+<code class="docutils literal notranslate"><span class="pre">caption_0</span></code>; image identity, rather than caption rows, defines the data split.</p>
+<p>The example computes R&#64;1, R&#64;5 and R&#64;10 on the validation gallery before and
+after training. Each query has one positive identified by the paired image.
+LeVLJEPA scores predictions against opposite-modality embeddings, and CLIP
+scores image against text embeddings. The example writes metrics to
+<code class="docutils literal notranslate"><span class="pre">results.json</span></code> and saves a resumable <code class="docutils literal notranslate"><span class="pre">final.ckpt</span></code>.</p>
+<p>To continue an interrupted run, repeat its training command with the same data,
+preprocessing and learning-rate schedule. Set <code class="docutils literal notranslate"><span class="pre">--resume</span></code> to the checkpoint and
+give <code class="docutils literal notranslate"><span class="pre">--output</span></code> a fresh directory. The original protocol, results and checkpoint
+stay in their original directory. The example checks the total number of
+updates, warmup length and learning rates before training. A checkpoint that
+has reached its update budget has no remaining steps to resume.</p>
+<p>The checkpoint carries the initial retrieval metrics and epoch history into the
+new report. For older <code class="docutils literal notranslate"><span class="pre">final.ckpt</span></code> files the example can recover these from the
+matching original <code class="docutils literal notranslate"><span class="pre">results.json</span></code>. If the earlier history is unavailable,
+<code class="docutils literal notranslate"><span class="pre">history_start_step</span></code> identifies the checkpoint step where the new measurements
+begin. Resuming restores the optimizer and scheduler. The shuffled data loader
+can visit samples in a different order after a restart.</p>
+</section>
+<section id="paired-cc12m-benchmarks">
+<h2>Paired CC12M benchmarks<a class="headerlink" href="#paired-cc12m-benchmarks" title="Link to this heading">#</a></h2>
+<p>From the repository root, follow <code class="docutils literal notranslate"><span class="pre">benchmarks/levljepa/README.md</span></code> to prepare the
+pinned CC12M subsets, train either method and evaluate the final checkpoints.
+The README lists the exact commands and recorded values for ADE20K segmentation,
+Oxford-IIIT Pets and FGVC-Aircraft linear probes, and development-set retrieval.
+The two 128k runs use pretraining seeds 42 and 44. The 1M runs use seed 42
+with separate 5,000- and 10,000-update schedules.</p>
+<p>The benchmark runs the same public example with <code class="docutils literal notranslate"><span class="pre">--profile</span> <span class="pre">base</span></code> and
+<code class="docutils literal notranslate"><span class="pre">--manifest-root</span></code>. This selects ViT-B/16 at 224 pixels, 12-layer GPT-2,
+77 text tokens, 768-dimensional embeddings and 4,096 SIGReg directions.
+The data loader verifies image checksums and rejects overlap between the
+training and development splits. A separate random generator controls
+shuffling, and the run seed, epoch and sample index determine augmentation.
+Each training command checks the shared encoder and projection initializer
+before the first update. The full benchmark requires a BF16-capable CUDA GPU.</p>
+<p>With the 128k recipe, LeVLJEPA scored higher than the paired CLIP control on
+ADE20K at both seeds. CLIP scored higher on ADE20K with the 1M/5,000 recipe,
+on both 128k seed-42 classification probes, and on 1M/10,000 development
+retrieval. The recipes change data volume, batch size and update count together.
+The segmentation protocol approximates the paper’s evaluation.</p>
+</section>
+<section id="reproducible-frozen-ade20k-probe">
+<h2>Reproducible frozen ADE20K probe<a class="headerlink" href="#reproducible-frozen-ade20k-probe" title="Link to this heading">#</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">examples/levljepa_ade20k.py</span></code> reads an existing ADEChallengeData2016 directory
+and a saved vision checkpoint; it never downloads datasets or model weights.
+It uses the native <code class="docutils literal notranslate"><span class="pre">Module</span></code>/<code class="docutils literal notranslate"><span class="pre">Manager</span></code> path, a frozen timm ViT, a single linear
+1×1 head and existing AdamW/cosine configuration. It does not introduce a new
+training framework or a stopping/checkpoint callback.</p>
+<p>Prepare the original structure outside the repository:</p>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>ADEChallengeData2016/
+  images/training/*.jpg
+  images/validation/*.jpg
+  annotations/training/*.png
+  annotations/validation/*.png
+</pre></div>
+</div>
+<p>For a native reduced width-192/depth-4, 96px/patch-8 checkpoint:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>python<span class="w"> </span>examples/levljepa_ade20k.py<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--data<span class="w"> </span>/data/ADEChallengeData2016<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--checkpoint<span class="w"> </span>/checkpoints/final.ckpt<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--output<span class="w"> </span>/results/ade-native-seed42<span class="w"> </span>--seed<span class="w"> </span><span class="m">42</span>
+</pre></div>
+</div>
+<p>For a custom ViT, match <code class="docutils literal notranslate"><span class="pre">--width</span></code>, <code class="docutils literal notranslate"><span class="pre">--depth</span></code>, <code class="docutils literal notranslate"><span class="pre">--heads</span></code>, <code class="docutils literal notranslate"><span class="pre">--image-size</span></code> and
+<code class="docutils literal notranslate"><span class="pre">--patch-size</span></code> to the training configuration. Strict loading checks parameter
+names and tensor shapes. Different attention-head counts can use identical
+projection shapes while splitting the features differently. Read the original
+head count from the training configuration and pass it as <code class="docutils literal notranslate"><span class="pre">--heads</span></code>. When
+using <code class="docutils literal notranslate"><span class="pre">--timm-model</span></code>, the named timm architecture supplies the head count.
+The CLIP control’s native checkpoint uses the same <code class="docutils literal notranslate"><span class="pre">vision_encoder.*</span></code> prefix.
+For a random encoder use <code class="docutils literal notranslate"><span class="pre">--format</span> <span class="pre">random</span></code> without a checkpoint and retain the
+same architecture and seed.</p>
+<p>A released author ViT-B/16 encoder can be used as an <strong>evaluation positive
+control</strong>, separately from our trained results:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>python<span class="w"> </span>examples/levljepa_ade20k.py<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--data<span class="w"> </span>/data/ADEChallengeData2016<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--checkpoint<span class="w"> </span>/checkpoints/vision_encoder.safetensors<span class="w"> </span>--format<span class="w"> </span>author<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--timm-model<span class="w"> </span>vit_base_patch16_224<span class="w"> </span>--image-size<span class="w"> </span><span class="m">224</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--max-cache-gib<span class="w"> </span><span class="m">12</span><span class="w"> </span>--output<span class="w"> </span>/results/ade-author-seed42
+</pre></div>
+</div>
+<p>This example uses ImageNet normalization and deterministic square resizing;
+it is a fixed diagnostic choice, not an assertion of the paper’s unpublished
+segmentation preprocessing details. Backbone features are cached as fp16 in
+host RAM, subject to <code class="docutils literal notranslate"><span class="pre">--max-cache-gib</span></code>; no feature dataset is copied to disk.
+The head trains for 20 epochs at default lr=0.001, weight_decay=0.0001, batch
+size 32, with step-wise cosine decay to zero. Both training and inference
+use fp32 arithmetic. Architecture and head configuration remain identical
+across matched controls.</p>
+<p>Training masks use nearest-neighbor resizing. Original labels 1..150 map to
+0..149; original labels 0 and 255 are ignored. At evaluation, logits are
+bilinearly resized to each original annotation size, with class chunks
+limiting memory. Confusion counts determine pixel accuracy and class mIoU
+over classes with nonzero union; the output includes the full confusion
+matrix for independent recomputation. This evaluates official validation,
+not hidden test labels.</p>
+<p><code class="docutils literal notranslate"><span class="pre">results.json</span></code> records the complete configuration, image counts, optimizer
+steps, frozen encoder hash, initial head hash and final metrics. Frozen state
+and expected update count are checked. A separate head checkpoint is saved.
+Use a fresh output directory per run; existing results are not overwritten.
+<code class="docutils literal notranslate"><span class="pre">--limit-train</span></code>, <code class="docutils literal notranslate"><span class="pre">--limit-val</span></code>, <code class="docutils literal notranslate"><span class="pre">--epochs</span></code>, <code class="docutils literal notranslate"><span class="pre">--device</span> <span class="pre">cpu</span></code> and <code class="docutils literal notranslate"><span class="pre">--workers</span> <span class="pre">0</span></code>
+support a bounded smoke check, which is not a full-data result.</p>
+</section>
+<section id="verification">
+<h2>Verification<a class="headerlink" href="#verification" title="Link to this heading">#</a></h2>
+<p>Run tests from a disposable working directory: repository test fixtures may
+delete <code class="docutils literal notranslate"><span class="pre">outputs/</span></code> relative to their current directory. Retained experiment
+artifacts must be kept elsewhere.</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nv">LEV_REPO</span><span class="o">=</span>/absolute/path/stable-pretraining
+<span class="nb">cd</span><span class="w"> </span><span class="s2">"</span><span class="k">$(</span>mktemp<span class="w"> </span>-d<span class="k">)</span><span class="s2">"</span>
+<span class="nv">PYTHONPATH</span><span class="o">=</span><span class="s2">"</span><span class="nv">$LEV_REPO</span><span class="s2">"</span><span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>pytest<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span><span class="s2">"</span><span class="nv">$LEV_REPO</span><span class="s2">/stable_pretraining/tests/methods/levljepa/test_levljepa.py"</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span><span class="s2">"</span><span class="nv">$LEV_REPO</span><span class="s2">/stable_pretraining/tests/methods/levljepa/test_levljepa_ade20k.py"</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span><span class="s2">"</span><span class="nv">$LEV_REPO</span><span class="s2">/stable_pretraining/tests/unit/test_clip_loss.py"</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span><span class="s2">"</span><span class="nv">$LEV_REPO</span><span class="s2">/stable_pretraining/tests/methods/levljepa/test_levljepa_training.py"</span><span class="w"> </span>-q
+
+<span class="c1"># On a machine with two CUDA GPUs:</span>
+<span class="nv">PYTHONPATH</span><span class="o">=</span><span class="s2">"</span><span class="nv">$LEV_REPO</span><span class="s2">"</span><span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>pytest<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span><span class="s2">"</span><span class="nv">$LEV_REPO</span><span class="s2">/stable_pretraining/tests/methods/levljepa/test_levljepa_training.py"</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-m<span class="w"> </span>gpu<span class="w"> </span>-k<span class="w"> </span>nccl<span class="w"> </span>-q
+</pre></div>
+</div>
+<p>The tests cover detached targets, formula/gradient agreement, half/bfloat16
+quadrature constants, padding, composable/native parity, full-state resume,
+real CPU gloo, MPS and two-GPU NCCL/SyncBatchNorm where available. ADE checks
+independently verify label mapping, void exclusion and perfect native-mask
+confusion counts.</p>
+</section>
+<section id="sources">
+<h2>Sources<a class="headerlink" href="#sources" title="Link to this heading">#</a></h2>
+<ul class="simple">
+<li><p><a class="reference external" href="https://github.com/MLO-lab/LeVLJEPA/tree/1fd6545c38407f0ab98af3e59070df483914e92b">Pinned author implementation</a></p></li>
+<li><p><a class="reference external" href="https://arxiv.org/html/2607.00784v1">Paper</a></p></li>
+<li><p><a class="reference external" href="https://huggingface.co/datasets/jxie/flickr8k/tree/56f58c967835f7c508d684f36bd7897cca9d7634">Flickr8k mirror revision</a></p></li>
+<li><p><a class="reference external" href="https://github.com/CSAILVision/semantic-segmentation-pytorch/blob/master/download_ADE20K.sh">ADE20K dataset and download reference</a></p></li>
+</ul>
+</section>
+</section>
+
+
+                </article>
+              
+
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="../levljepa/"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">LeVLJEPA</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="../lewm/"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">LeWM</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item"><div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> Contents
+  </div>
+  <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#objective-and-gradients">Objective and gradients</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#api">API</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#flickr8k-example">Flickr8k example</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#paired-cc12m-benchmarks">Paired CC12M benchmarks</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#reproducible-frozen-ade20k-probe">Reproducible frozen ADE20K probe</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#verification">Verification</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#sources">Sources</a></li>
+</ul>
+  </nav></div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+<div class="bd-footer-content__inner container">
+  
+  <div class="footer-item">
+    
+<p class="component-author">
+By stable-pretraining team
+</p>
+
+  </div>
+  
+  <div class="footer-item">
+    
+
+  <p class="copyright">
+    
+      © Copyright 2024, stable-pretraining team.
+      <br/>
+    
+  </p>
+
+  </div>
+  
+  <div class="footer-item">
+    
+  </div>
+  
+  <div class="footer-item">
+    
+  </div>
+  
+</div>
+          </footer>
+        
+
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="../../../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9"></script>
+<script defer src="../../../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9"></script>
+
+  <footer class="bd-footer">
+  </footer>
+  </body>
+</html>
