@@ -366,7 +366,7 @@ class EnvironmentDumpCallback(Callback):
                             else:
                                 line = f"{name} @ {vcs}+{url}{sub_frag}"
                         elif isinstance(dir_info, dict) and dir_info.get("editable"):
-                            line = f"-e {url}"
+                            line = f"-e {url}{sub_frag}"
                         else:
                             line = f"{name} @ {url}{sub_frag}"
 
@@ -404,7 +404,13 @@ class EnvironmentDumpCallback(Callback):
             logger.warning("! pip freeze timed out after 30 seconds")
             pip_freeze = "Error: pip freeze timed out"
         except subprocess.CalledProcessError as e:
-            err_output = e.output if isinstance(e.output, str) else ""
+            raw_out = e.output if e.output is not None else getattr(e, "stderr", "")
+            if isinstance(raw_out, bytes):
+                err_output = raw_out.decode("utf-8", errors="replace")
+            elif isinstance(raw_out, str):
+                err_output = raw_out
+            else:
+                err_output = ""
             if "No module named pip" in err_output or "No module named 'pip'" in err_output:
                 logger.debug(
                     "  pip module not installed; falling back to importlib.metadata snapshot..."

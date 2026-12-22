@@ -207,21 +207,30 @@ def _install_sigterm_preempt_handler() -> None:
             )
             return
         usr_src = f"fallback to SIGUSR2 (submitit query failed: {e!r})"
+    try:
+        usr_sig_enum = signal.Signals(usr_sig)
+        prior_usr = signal.getsignal(usr_sig)
+    except (ValueError, OSError, TypeError) as sig_err:
+        logging.warning(
+            f"  ! submitit preempt signal {usr_sig!r} is unsupported on {os.name} ({sig_err!r}); "
+            "leaving SIGTERM handler unchanged."
+        )
+        return
+
     logging.info(
-        f"  submitit preempt signal = {signal.Signals(usr_sig).name} "
+        f"  submitit preempt signal = {usr_sig_enum.name} "
         f"(signum={int(usr_sig)}; source: {usr_src})"
     )
 
     prior_term = signal.getsignal(signal.SIGTERM)
-    prior_usr = signal.getsignal(usr_sig)
     logging.info(f"  prior SIGTERM handler   = {_describe_handler(prior_term)}")
     logging.info(
-        f"  prior {signal.Signals(usr_sig).name} handler   = "
+        f"  prior {usr_sig_enum.name} handler   = "
         f"{_describe_handler(prior_usr)}"
     )
     if not callable(prior_usr):
         logging.warning(
-            f"  ! {signal.Signals(usr_sig).name} has no callable handler — "
+            f"  ! {usr_sig_enum.name} has no callable handler — "
             "submitit may not have installed its SignalHandler yet. Forwarding "
             "SIGTERM to it will hit the OS default action instead of "
             "checkpoint_and_try_requeue. Requeue will likely NOT happen."
