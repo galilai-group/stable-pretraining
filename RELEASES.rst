@@ -448,6 +448,14 @@ Unreleased
   ``benchmarks/cifar10/vibcreg-resnet18.py`` (89.85 +/- 0.07% online linear
   top-1 over 3 seeds after 1000 epochs; solo-learn reference 91.18%), which
   also runs the VICReg baseline and the IterNorm ablation.
+- ``ControllabilityGramRegLoss`` and ``ControllabilityRank``: pure-PyTorch
+  ``O(D)``-invariant Controllability-Gramian covariance regulariser
+  (``stable_pretraining.losses.ControllabilityGramRegLoss``) with exact
+  Ledoit-Wolf shrinkage, Marchenko-Pastur SNR rank inference
+  (``infer_controllable_subspace``), slow-feature collapse diagnostic
+  (``temporal_variance_fraction``), and an ``OnlineQueue``-backed
+  ``ControllabilityRank`` monitoring callback for action-conditioned JEPA and
+  world-model training.
 
 **Performance**
 

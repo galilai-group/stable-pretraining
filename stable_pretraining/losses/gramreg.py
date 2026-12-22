@@ -317,7 +317,9 @@ def infer_controllable_subspace(
             proj_ctrl = (z0c @ u_amb) @ u_amb.T
             z_null = z0c - proj_ctrl
             tot_var = float(z0c.square().sum().clamp(min=1.0e-12).item())
-            null_var_ratio = float((z_null.square().sum() / tot_var).clamp(0.0, 1.0).item())
+            null_var_ratio = float(
+                (z_null.square().sum() / tot_var).clamp(0.0, 1.0).item()
+            )
         else:
             u_amb = torch.zeros((d_amb, 0), device=work_dev, dtype=torch.float64)
             evals_ctrl = torch.zeros((0,), device=work_dev, dtype=torch.float64)
@@ -335,7 +337,9 @@ def infer_controllable_subspace(
             "temporal_variance_fraction": temporal_variance_fraction(
                 torch.stack([z0, z1], dim=1)
             ),
-            "top_snr_eigenvalue": 0.0 if u_var <= 1.0e-12 else float(evals_desc[0].item()),
+            "top_snr_eigenvalue": 0.0
+            if u_var <= 1.0e-12
+            else float(evals_desc[0].item()),
         }
 
     out_dtype = z_t.dtype if z_t.dtype.is_floating_point else torch.float32
@@ -395,9 +399,13 @@ class ControllabilityGramRegLoss(nn.Module):
         if mp_safety <= 0.0:
             raise ValueError(f"mp_safety must be > 0, got {mp_safety}.")
         if controllable_dim is not None and int(controllable_dim) < 1:
-            raise ValueError(f"controllable_dim must be >= 1 when set, got {controllable_dim}.")
+            raise ValueError(
+                f"controllable_dim must be >= 1 when set, got {controllable_dim}."
+            )
         if min_var_per_ctrl_dim <= 0.0:
-            raise ValueError(f"min_var_per_ctrl_dim must be > 0, got {min_var_per_ctrl_dim}.")
+            raise ValueError(
+                f"min_var_per_ctrl_dim must be > 0, got {min_var_per_ctrl_dim}."
+            )
         if ridge <= 0.0:
             raise ValueError(f"ridge must be > 0, got {ridge}.")
         if not (0.0 <= min_shrinkage <= 1.0):
@@ -499,7 +507,9 @@ class ControllabilityGramRegLoss(nn.Module):
             u_hw = u_hw_raw[:, :d_ctrl].to(device=work_dev, dtype=torch.float64)
             evals_ctrl = evals_h[:d_ctrl].to(device=work_dev, dtype=torch.float64)
             if d_ctrl > 0 and self._prev_preproj_basis is not None:
-                prev_b = self._prev_preproj_basis.to(device=work_dev, dtype=torch.float64)
+                prev_b = self._prev_preproj_basis.to(
+                    device=work_dev, dtype=torch.float64
+                )
                 if prev_b.shape == u_hw.shape:
                     ov = prev_b.T @ u_hw
                     uo, _, vho = torch.linalg.svd(ov, full_matrices=False)
@@ -509,9 +519,9 @@ class ControllabilityGramRegLoss(nn.Module):
                     u_hw = ub @ vhb
             if self.training and d_ctrl > 0:
                 self._prev_preproj_basis = u_hw.detach().clone()
-            u_ctrl = torch.eye(
-                z_t.shape[1], device=work_dev, dtype=torch.float64
-            )[:, :d_ctrl]
+            u_ctrl = torch.eye(z_t.shape[1], device=work_dev, dtype=torch.float64)[
+                :, :d_ctrl
+            ]
             diag["active_controllable_dim"] = int(d_ctrl)
         else:
             u_ctrl_t, evals_t, diag = infer_controllable_subspace(
@@ -548,7 +558,9 @@ class ControllabilityGramRegLoss(nn.Module):
                 s_trace = 1.0
                 w_ctrl = torch.zeros((0,), device=work_dev, dtype=torch.float64)
                 u_det = u_ctrl.detach()
-                sigma_target = torch.eye(dim, device=work_dev, dtype=torch.float64) * (s_trace / float(dim))
+                sigma_target = torch.eye(dim, device=work_dev, dtype=torch.float64) * (
+                    s_trace / float(dim)
+                )
                 n_null = 0
 
             loss_cov64 = F.mse_loss(cov_shrunk, sigma_target)
@@ -558,9 +570,9 @@ class ControllabilityGramRegLoss(nn.Module):
                 z1_64 = z_next.to(device=work_dev, dtype=torch.float64)
                 s_h0 = hw0 @ u_hw
                 s_h1 = hw1 @ u_hw
-                cov_sh = (s_h0.T @ s_h0) / float(max(1, n_samples)) + 1.0e-5 * torch.eye(
-                    d_ctrl, device=work_dev, dtype=torch.float64
-                )
+                cov_sh = (s_h0.T @ s_h0) / float(
+                    max(1, n_samples)
+                ) + 1.0e-5 * torch.eye(d_ctrl, device=work_dev, dtype=torch.float64)
                 ev_sh, vc_sh = torch.linalg.eigh(0.5 * (cov_sh + cov_sh.T))
                 mw_sh = (
                     vc_sh * torch.rsqrt(torch.clamp(ev_sh, min=1.0e-6)).unsqueeze(0)
@@ -568,7 +580,9 @@ class ControllabilityGramRegLoss(nn.Module):
                 scale_w = torch.sqrt(w_ctrl.detach()).unsqueeze(0)
                 tgt0 = (s_h0 @ mw_sh) * scale_w
                 tgt1 = (s_h1 @ mw_sh) * scale_w
-                mu_z = 0.5 * (z0_64.mean(dim=0, keepdim=True) + z1_64.mean(dim=0, keepdim=True))
+                mu_z = 0.5 * (
+                    z0_64.mean(dim=0, keepdim=True) + z1_64.mean(dim=0, keepdim=True)
+                )
                 zc0 = (z0_64 - mu_z)[:, :d_ctrl]
                 zc1 = (z1_64 - mu_z)[:, :d_ctrl]
                 loss_align64 = 1.5 * (F.mse_loss(zc0, tgt0) + F.mse_loss(zc1, tgt1))

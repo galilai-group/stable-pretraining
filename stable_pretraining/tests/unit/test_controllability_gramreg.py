@@ -71,7 +71,9 @@ def test_orthogonal_invariance_and_exact_marchenko_pastur_rank():
 
     loss_fn = ControllabilityGramRegLoss(horizon=5, gather_distributed=False)
     loss_a, diag_a = loss_fn(z_t, act, z_next, return_diagnostics=True)
-    loss_b, diag_b = loss_fn(z_t @ r_f32.T, act, z_next @ r_f32.T, return_diagnostics=True)
+    loss_b, diag_b = loss_fn(
+        z_t @ r_f32.T, act, z_next @ r_f32.T, return_diagnostics=True
+    )
 
     assert diag_a["controllable_rank"] == 2
     assert diag_b["controllable_rank"] == 2
@@ -80,7 +82,9 @@ def test_orthogonal_invariance_and_exact_marchenko_pastur_rank():
 
 def test_gramreg_quenches_distractor_nullspace_unlike_isotropic_vcreg():
     """Intent test: linear projector trained with GramReg quenches 20x distractors while keeping R^2 > 0.98."""
-    z_t, act, z_next, q_rot = _make_mixed_control_and_distractor_transitions(n_samples=320)
+    z_t, act, z_next, q_rot = _make_mixed_control_and_distractor_transitions(
+        n_samples=320
+    )
     # True controllable coordinates prior to rotation
     s_true = (z_t @ q_rot)[:, :2]
 
@@ -149,9 +153,10 @@ def test_gramreg_quenches_distractor_nullspace_unlike_isotropic_vcreg():
         # Linear probe R^2 onto true 2D controllable state
         w_probe = torch.linalg.lstsq(zg_final, s_true).solution
         s_hat = zg_final @ w_probe
-        r2_ctrl = 1.0 - (s_true - s_hat).square().sum() / (
-            s_true - s_true.mean(0)
-        ).square().sum()
+        r2_ctrl = (
+            1.0
+            - (s_true - s_hat).square().sum() / (s_true - s_true.mean(0)).square().sum()
+        )
 
     assert diag_g["controllable_rank"] == 2
     assert float(r2_ctrl.item()) > 0.96
@@ -262,7 +267,9 @@ def test_target_trace_immune_to_clutter_variance_inflation():
     _, diag_high = loss_fn(z_high, act_high, zn_high, return_diagnostics=True)
     assert diag_low["controllable_rank"] == 2
     assert diag_high["controllable_rank"] == 2
-    assert diag_high["target_trace"] == pytest.approx(diag_low["target_trace"], rel=1e-6)
+    assert diag_high["target_trace"] == pytest.approx(
+        diag_low["target_trace"], rel=1e-6
+    )
     assert diag_high["target_trace"] == pytest.approx(1.80, rel=1e-6)
 
 
@@ -293,7 +300,9 @@ def test_preprojector_anchor_recovers_controllable_modes_through_bottleneck():
         w_p = torch.linalg.lstsq(z_ctrl, s_c).solution
         s_hat = z_ctrl @ w_p
         r2 = 1.0 - (s_c - s_hat).square().sum() / s_c.square().sum()
-        null_energy = (z_raw[:, 2:] - z_raw[:, 2:].mean(0, keepdim=True)).square().mean()
+        null_energy = (
+            (z_raw[:, 2:] - z_raw[:, 2:].mean(0, keepdim=True)).square().mean()
+        )
     assert float(r2.item()) > 0.98
     assert float(null_energy.item()) < 0.02
 
@@ -306,9 +315,18 @@ def test_ledoit_wolf_covariance_matches_closed_form_shrinkage():
         xc = x - x.mean(dim=0, keepdim=True)
         s_n = (xc.T @ xc) / float(n_s)
         mu_n = torch.trace(s_n) / float(dim)
-        d2_ref = float(((s_n - torch.eye(dim, dtype=torch.float64) * mu_n).square().sum() / float(dim)).item())
+        d2_ref = float(
+            (
+                (s_n - torch.eye(dim, dtype=torch.float64) * mu_n).square().sum()
+                / float(dim)
+            ).item()
+        )
         b2_terms = [
-            float(((xc[i : i + 1].T @ xc[i : i + 1] - s_n).square().sum() / float(dim)).item())
+            float(
+                (
+                    (xc[i : i + 1].T @ xc[i : i + 1] - s_n).square().sum() / float(dim)
+                ).item()
+            )
             for i in range(n_s)
         ]
         b2_ref = sum(b2_terms) / float(n_s * n_s)
@@ -338,12 +356,18 @@ def test_zero_actions_eval_immutability_and_validation_guards():
     assert z0.grad is not None and torch.isfinite(z0.grad).all()
 
     # Eval pass with pre-projector features must not mutate _prev_preproj_basis
-    h0, act, h1, _ = _make_mixed_control_and_distractor_transitions(n_samples=48, ambient_dim=8)
+    h0, act, h1, _ = _make_mixed_control_and_distractor_transitions(
+        n_samples=48, ambient_dim=8
+    )
     assert loss_fn._prev_preproj_basis is None
-    _, diag_pre = loss_fn(z0.detach(), act, z1, h_t=h0, h_next=h1, return_diagnostics=True)
+    _, diag_pre = loss_fn(
+        z0.detach(), act, z1, h_t=h0, h_next=h1, return_diagnostics=True
+    )
     assert loss_fn._prev_preproj_basis is None
     assert diag_pre["loss_total"] == pytest.approx(
-        diag_pre["loss_cov"] + diag_pre["loss_align"] + loss_fn.nullspace_weight * diag_pre["loss_nullspace"],
+        diag_pre["loss_cov"]
+        + diag_pre["loss_align"]
+        + loss_fn.nullspace_weight * diag_pre["loss_nullspace"],
         rel=1e-5,
         abs=1e-6,
     )
@@ -354,4 +378,3 @@ def test_zero_actions_eval_immutability_and_validation_guards():
         loss_fn(z0[:16].detach(), act[:16], z1[:16], h_t=h0, h_next=h1)
     with pytest.raises(ValueError, match="temper_alpha"):
         ControllabilityGramRegLoss(temper_alpha=-0.1)
-
