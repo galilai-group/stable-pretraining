@@ -44,15 +44,17 @@ class _SlicedGaussianRegularizer(nn.Module):
         step = self.step.clone()
         if distributed:
             dist.broadcast(step, src=0)
-        generator = torch.Generator(device=embedding.device)
+        # Neuron rejects an explicit device generator, so draw on CPU there.
+        rng_device = "cpu" if embedding.device.type == "neuron" else embedding.device
+        generator = torch.Generator(device=rng_device)
         generator.manual_seed(self.seed + int(step))
         directions = torch.randn(
             embedding.shape[-1],
             self.num_projections,
             generator=generator,
-            device=embedding.device,
+            device=rng_device,
             dtype=torch.float32,
-        )
+        ).to(embedding.device)
         directions = F.normalize(directions, dim=0)
         if self.training:
             self.step.copy_(step + 1)

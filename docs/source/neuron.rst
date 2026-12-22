@@ -96,8 +96,8 @@ Found on Trn2 with ``torch-neuronx`` 2.14.3 and handled or flagged here:
   calling ``torch.manual_seed``.
 - **Explicit device generators are rejected**
   (``torch.Generator(device="neuron")``); draw on CPU and move the tensor, as
-  ``LeJEPA`` and ``StreamingTopKEigen`` do. ``LambdaJEPA``, ``LpJEPA``,
-  ``LeVLJEPA`` and ``SubJEPA`` still create one, so they do not run on Neuron yet.
+  ``LeJEPA``, ``LambdaJEPA``, ``LpJEPA``, ``LeVLJEPA``, ``SubJEPA`` and
+  ``StreamingTopKEigen`` do.
 - **``all_gather`` can return wrong values across chips that are not directly
   linked.** On a trn2.48xlarge, 8 ranks on cores 44–51 (devices 11 and 12, which
   ``neuron-ls`` does not list as connected) got wrong ``all_gather`` results while

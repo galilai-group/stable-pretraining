@@ -1339,12 +1339,15 @@ class SACRegLoss(torch.nn.Module):
                     samples = torch.cat([x, queued])
                 self.queue.append(x.detach())
 
+            # Draw on the generator's device: it is a CPU generator on Neuron,
+            # which rejects explicit device generators.
+            rng_device = samples.device if generator is None else generator.device
             gauss = torch.randn(
                 samples.size(1),
                 self.slice_dim,
-                device=samples.device,
+                device=rng_device,
                 generator=generator,
-            )
+            ).to(samples.device)
             q, _ = torch.linalg.qr(gauss)
             p = samples @ q
             n, d = p.shape

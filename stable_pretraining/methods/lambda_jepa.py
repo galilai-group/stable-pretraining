@@ -35,7 +35,11 @@ from transformers.utils import ModelOutput
 
 from stable_pretraining import Module
 from stable_pretraining.backbone import MLP, TeacherStudentWrapper, from_timm
-from stable_pretraining.forward import _lambda_jepa_invariance, _sacreg_generator
+from stable_pretraining.forward import (
+    _generator_device,
+    _lambda_jepa_invariance,
+    _sacreg_generator,
+)
 from stable_pretraining.forward import lambda_jepa as lambda_jepa_forward
 from stable_pretraining.losses import SACRegLoss
 
@@ -278,7 +282,7 @@ class LambdaJEPA(Module):
             generator = _sacreg_generator(self, z.device)
         else:
             # Evaluation draws this step's slices without advancing the counter.
-            generator = torch.Generator(device=z.device).manual_seed(
+            generator = torch.Generator(device=_generator_device(z.device)).manual_seed(
                 int(self.slice_step)
             )
         inv_loss = _lambda_jepa_invariance(z, target)
