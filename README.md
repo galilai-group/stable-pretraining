@@ -25,8 +25,8 @@ dict; attach online probes and representation diagnostics; run through
 [Jet invertible encoder](https://galilai-group.github.io/stable-pretraining/guides/jet/) ·
 [Using AI agents](https://galilai-group.github.io/stable-pretraining/guides/agents/) · [Discord](https://discord.gg/adzpqWKM25)
 
-The method catalog includes SimCLR, DINO, MAE, BYOL, VICReg, LeJEPA, and more.
-The experimental [JAX backend](#jax-backend) is opt-in.
+The method catalog includes SimCLR, DINO, MAE, BYOL, VICReg, DIET, LeJEPA,
+and more. The experimental [JAX backend](#jax-backend) is opt-in.
 
 ## Table of Contents
 
@@ -777,15 +777,29 @@ spt.set(default_loggers={"registry": False})
 |--------|-----------|------|-------------|
 | Supervised | `forward.supervised` | any | Standard supervised training with labels |
 | SimCLR | `forward.simclr` | `NTXEntLoss` | Contrastive learning with 2 augmented views |
+| TS2Vec | `forward.ts2vec` | `TS2VecLoss` | Hierarchical contrast over aligned time-series contexts |
 | BYOL | `forward.byol` | `BYOLLoss` | Momentum-based self-distillation without negatives |
+| MEC | `forward.mec` | `MECLoss` | Maximum entropy coding of the cross-view correlation |
 | VICReg | `forward.vicreg` | `VICRegLoss` | Variance-invariance-covariance regularization |
+| Rectified LpJEPA | `forward.lpjepa` | `RDMReg` | Two-view invariance and rectified distribution matching |
+| VIbCReg | `forward.vibcreg` | `VIbCRegLoss` | VICReg with IterNorm and scale-invariant feature decorrelation |
 | Barlow Twins | `forward.barlow_twins` | `BarlowTwinsLoss` | Cross-correlation matrix alignment to identity |
+| SSL-EY | `forward.ssley` | `SSLEYLoss` | Unconstrained stochastic CCA on two views |
 | SwAV | `forward.swav` | `SwAVLoss` | Online clustering with Sinkhorn-Knopp normalization |
+| CPLearn | `forward.cplearn` | `CPLearnLoss` | Invariance + uniform prior matching over a frozen random code dictionary |
+| TWIST | `forward.twist` | `TWISTLoss` | Twin class distributions: consistency + sharpness − diversity |
 | NNCLR | `forward.nnclr` | `NTXEntLoss` | Nearest-neighbor contrastive learning |
+| ReSA | `forward.resa` | `ReSALoss` | Contrastive learning with Sinkhorn self-assigned soft targets |
 | DINO | `forward.dino` | `DINOv1Loss` | Self-distillation with multi-crop and centering |
 | DINOv2 | `forward.dinov2` | `DINOv2Loss`, `iBOTPatchLoss` | DINO + iBOT masked patch prediction |
+| CAPI | `forward.capi` | `CAPILoss` | Masked prediction of position-wise balanced teacher clusters |
+| SimDINOv2 | `forward.simdinov2` | `SimDINOv2Loss` | DINOv2 without prototypes: cosine + coding-rate + masked patches |
+| Local DIM | `forward.local_dim` | `LocalDIMLoss`, `DIMPriorLoss` | Mutual information between global and local features |
+| JEM | `forward.jem` | `JEMLoss` | Patch-level alignment across views on one patch grid |
+| EquiMod | `forward.equimod` | `NTXEntLoss` | SimCLR + augmentation-equivariance predictor on 3 views |
+| RotNet | `forward.rotnet` | cross-entropy | Predict which of four rotations was applied to the image |
 
-The table above covers forward functions for use with `spt.Module`. For 30 full `LightningModule` implementations (BEiT, CMAE, Data2Vec, iBOT, iGPT, IJEPA, LeJEPA, MAE, MaskFeat, MIMRefiner, MoCov2, MoCov3, MSN, PIRL, SimMIM, SimSiam, TiCO, VICRegL, VISReg, WMSE, and more), see [`METHODS.md`](METHODS.md) and `stable_pretraining/methods/`.
+The table above covers forward functions for use with `spt.Module`. For the full `LightningModule` implementations of every method (BEiT, CMAE, Data2Vec, iBOT, iGPT, IJEPA, LeJEPA, MAE, MaskFeat, MIMRefiner, MoCov2, MoCov3, MSN, PIRL, SimMIM, SimSiam, TiCO, VICRegL, VISReg, WMSE, and more), see [`METHODS.md`](METHODS.md) and `stable_pretraining/methods/`.
 
 <a id="backbones"></a>
 ## Backbones
@@ -1155,12 +1169,11 @@ Core contributors (in order of joining the project):
 > tuning was performed.** Several methods (e.g. MIM-family at short
 > schedules, whitening methods at small batch) are known to need
 > longer training or larger batches to reach their headline accuracy.
-> Treat the table as a sanity-check sweep over the 27 method classes,
+> Treat the table as a sanity-check sweep over the 29 method classes,
 > not a SOTA comparison.
 
-Online linear probe and 20-NN probe top-1 accuracy on Imagenette,
-single A100, no W&B. Full details, hyperparameters per method, and
-reproduction commands:
+Best online linear-probe and 20-NN top-1 accuracy on Imagenette, no W&B.
+Full details, per-method hyperparameters, and reproduction commands:
 [`benchmarks/imagenet10/RESULTS.md`](benchmarks/imagenet10/RESULTS.md).
 
 | Method | Family | KNN top-1 | Linear top-1 |
@@ -1175,11 +1188,13 @@ reproduction commands:
 | NNCLR         | contrastive + queue            | 75.6% | 80.2% |
 | VICReg        | variance / invariance / cov.   | 75.0% | 79.4% |
 | SimCLR        | NT-Xent contrastive            | 73.3% | 74.9% |
+| SimDINOv2     | self-distill (comp + expa)     | 73.6% | 74.8% |
 | VICRegL       | VICReg + local matching        | 67.2% | 72.7% |
 | CMAE          | MAE + contrastive              | 61.9% | 72.2% |
 | MoCo v2       | momentum + queue               | 70.0% | 70.8% |
 | BYOL          | EMA target + predictor         | 56.0% | 63.9% |
 | SimSiam       | siamese + stop-grad            | 54.9% | 62.8% |
+| IWM †         | predictive + action-conditioned | 48.1% | 60.3% |
 | iBOT          | DINO + masked-patch loss       | 43.3% | 57.9% |
 | MSN           | masked-siamese                 | 50.6% | 57.6% |
 | DINOv3 *      | DINOv2 + registers + KoLeo     | 39.2% | 48.9% |
@@ -1195,3 +1210,5 @@ reproduction commands:
 | iGPT (AIM-style) | autoregressive              | 18.8% | 12.8% |
 
 \* = run still climbing at time of writing.
+† = batch 64 on 1 GPU; an I-JEPA re-run in that same setup reaches 50.8% /
+69.9%, above IWM (the IJEPA row is the original sweep run).

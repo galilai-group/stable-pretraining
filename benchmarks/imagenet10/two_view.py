@@ -61,12 +61,14 @@ def val_transform():
     )
 
 
-def make_imagenette_data(batch_size: int = 256, num_workers: int = 8):
+def make_imagenette_data(
+    batch_size: int = 256, num_workers: int = 8, train_transform=None
+):
     return spt.data.DataModule(
         train=torch.utils.data.DataLoader(
             dataset=imagenette(
                 "train",
-                transform=two_view_train_transform(),
+                transform=train_transform or two_view_train_transform(),
             ),
             batch_size=batch_size,
             num_workers=num_workers,

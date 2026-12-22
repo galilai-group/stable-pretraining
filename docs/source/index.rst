@@ -21,9 +21,17 @@
     guides/quickstart
     guides/custom_images
     guides/online_evaluation
+    guides/simco_cifar
+    guides/adnce
+    guides/all4one
     guides/resume
     guides/jet
+    guides/cplearn
+    guides/mmcr
+    guides/levljepa
     guides/agents
+    directclr
+    flip
     cache_dir
     cli
     tpu

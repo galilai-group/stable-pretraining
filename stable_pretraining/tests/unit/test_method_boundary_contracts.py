@@ -28,7 +28,21 @@ def encoder(has_cls=True):
     )
 
 
-@pytest.mark.parametrize("name", ["BarlowTwins", "SimCLR", "VICReg", "WMSE", "BYOL"])
+@pytest.mark.parametrize(
+    "name",
+    [
+        "BarlowTwins",
+        "SimCLR",
+        "VICReg",
+        "WMSE",
+        "BYOL",
+        "BayesNCL",
+        "FlatNCE",
+        "LambdaJEPA",
+        "ReSA",
+        "TWIST",
+    ],
+)
 def test_joint_embedding_methods_accept_existing_encoder_for_evaluation(name):
     kwargs = {"projector_dims": (16, 8)}
     if name == "BYOL":
@@ -47,6 +61,8 @@ def test_joint_embedding_methods_accept_existing_encoder_for_evaluation(name):
         ("simclr", "_build_projector"),
         ("barlow_twins", "_build_barlow_projector"),
         ("vicreg", "_build_vicreg_projector"),
+        ("twist", "_build_twist_projector"),
+        ("resa", "_build_resa_projector"),
     ],
 )
 def test_projector_requires_an_output_dimension(name, fn):
@@ -104,7 +120,7 @@ def test_cls_conversion_validates_rank(name):
         module._to_cls(torch.ones(2, 3, 4, 5))
 
 
-@pytest.mark.parametrize("name", ["ibot", "dinov2"])
+@pytest.mark.parametrize("name", ["ibot", "dinov2", "simdinov2"])
 def test_patch_only_encoders_keep_all_tokens(name):
     module = importlib.import_module(f"stable_pretraining.methods.{name}")
     features = torch.randn(2, 4, 8)
@@ -189,3 +205,10 @@ def test_distribution_regularized_methods_evaluate_without_views(monkeypatch, na
     result = model(images=images)
     torch.testing.assert_close(result.embedding, backbone(images))
     assert result.loss.item() == result.inv_loss.item() == 0
+
+
+@pytest.mark.parametrize("backbone", [None, {}, 4])
+def test_directclr_rejects_invalid_encoder_specifications(backbone):
+    """Invalid encoders fail before the training lifecycle is initialized."""
+    with pytest.raises(TypeError, match="encoder_name"):
+        methods.DirectCLR(encoder_name=backbone, subspace_dim=2)
