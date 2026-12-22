@@ -14,8 +14,10 @@ on:
       - "**"
 
 jobs:
-  # Keep each unit test in one of four shards. Recording .test_durations
-  # with pytest --store-durations lets pytest-split balance historical runtimes.
+  # Keep each unit test in one of four shards. pytest-split balances them with
+  # the committed .test_durations; refresh it when shards drift apart with
+  #   pytest stable_pretraining/ -m unit --store-durations
+  # (tests missing from the file count as the average duration).
   Test:
     name: Unit (shard ${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
