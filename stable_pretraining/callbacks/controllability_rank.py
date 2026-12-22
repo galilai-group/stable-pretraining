@@ -139,7 +139,14 @@ class ControllabilityRank(Callback):
             )
             return
 
-        n_aligned = min(int(z_t.shape[0]), int(act.shape[0]), int(z_next.shape[0]))
+        lengths = (int(z_t.shape[0]), int(act.shape[0]), int(z_next.shape[0]))
+        if not (lengths[0] == lengths[1] == lengths[2]):
+            logging.warning(
+                f"! {self.name}: mismatched transition queue lengths {lengths}, skipping unaligned snapshot"
+            )
+            return
+
+        n_aligned = lengths[0]
         if n_aligned < 8:
             logging.warning(
                 f"! {self.name}: insufficient queued transitions ({n_aligned} < 8), skipping"

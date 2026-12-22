@@ -55,28 +55,30 @@ def _ledoit_wolf_covariance(
     embeddings: Tensor,
     min_shrinkage: float = 1.0e-3,
 ) -> tuple[Tensor, float]:
-    """Compute analytical Ledoit-Wolf shrinkage covariance in float64 (safe when B <= D)."""
+    """Compute analytical Ledoit-Wolf (2004) shrinkage covariance in float64 (safe when B <= D)."""
     n_samples, dim = embeddings.shape
+    n_f = float(max(n_samples, 1))
     zc = embeddings - embeddings.mean(dim=0, keepdim=True)
     sample_cov = (zc.T @ zc) / float(max(n_samples - 1, 1))
     sample_cov = 0.5 * (sample_cov + sample_cov.T)
 
-    mu = torch.trace(sample_cov) / float(dim)
-    target = torch.eye(dim, device=embeddings.device, dtype=torch.float64) * torch.clamp(
-        mu, min=1.0e-6
-    )
-    delta_cov = sample_cov - target
-    denom = float(dim) * torch.sum(delta_cov * delta_cov)
+    # Exact Ledoit-Wolf (2004) shrinkage intensity delta* = clamp(b^2 / d^2, 0, 1) on S_n = (1/n) Z_c^T Z_c
+    s_n = (zc.T @ zc) / n_f
+    mu_n = torch.trace(s_n) / float(dim)
+    eye_d = torch.eye(dim, device=embeddings.device, dtype=torch.float64)
+    delta_n = s_n - eye_d * mu_n
+    d2 = torch.sum(delta_n * delta_n) / float(dim)
 
-    if float(denom.detach().item()) <= 1.0e-16:
+    mu = torch.trace(sample_cov) / float(dim)
+    target = eye_d * torch.clamp(mu, min=1.0e-6)
+
+    if float(d2.detach().item()) <= 1.0e-16:
         shrinkage = 1.0
     else:
         z2 = zc * zc
-        beta_num = (z2.T @ z2) / float(n_samples) - (
-            (zc.T @ zc) / float(n_samples)
-        ).square()
-        beta = torch.sum(beta_num) / float(n_samples * dim)
-        raw_delta = float((beta / (denom / float(dim))).detach().clamp(0.0, 1.0).item())
+        beta_num = (z2.T @ z2) / n_f - s_n.square()
+        b2 = torch.sum(beta_num) / (n_f * float(dim))
+        raw_delta = float((b2 / d2).detach().clamp(0.0, 1.0).item())
         rank_floor = max(min_shrinkage, 0.05 if n_samples <= dim else min_shrinkage)
         shrinkage = max(rank_floor, min(1.0, raw_delta))
 
@@ -138,6 +140,7 @@ def infer_controllable_subspace(
     mp_safety: float = 3.2,
     quenched_var_floor: float = 1.0e-2,
     controllable_dim: Optional[int] = None,
+    whiten_input: bool = True,
 ) -> tuple[Tensor, Tensor, dict[str, Any]]:
     """Estimate the ``O(D)``-invariant controllable subspace ``U_ctrl`` and SNR Gramian spectrum.
 
@@ -177,22 +180,29 @@ def infer_controllable_subspace(
         z0c = z0 - z_mean
         z1c = z1 - z_mean
         u0c = u0 - u0.mean(dim=0, keepdim=True)
+        u_var = float(u0c.square().mean().item())
         u_rms = torch.sqrt(torch.clamp(u0c.square().mean(), min=1.0e-8))
         u_std = u0c / u_rms
 
-        cov_z = (z0c.T @ z0c) / float(n_samples)
-        ev_z, vc_z = torch.linalg.eigh(0.5 * (cov_z + cov_z.T))
-        floor_z = max(
-            float(quenched_var_floor),
-            1.0e-6,
-            1.0e-3 * float(ev_z.max().clamp(min=0.0).item()),
-        )
-        mz_inv_sqrt = (
-            vc_z * torch.rsqrt(torch.clamp(ev_z, min=floor_z)).unsqueeze(0)
-        ) @ vc_z.T
-        mz_sqrt = (
-            vc_z * torch.sqrt(torch.clamp(ev_z, min=floor_z)).unsqueeze(0)
-        ) @ vc_z.T
+        if whiten_input:
+            cov_z = (z0c.T @ z0c) / float(n_samples)
+            ev_z, vc_z = torch.linalg.eigh(0.5 * (cov_z + cov_z.T))
+            floor_z = max(
+                float(quenched_var_floor),
+                1.0e-6,
+                1.0e-3 * float(ev_z.max().clamp(min=0.0).item()),
+            )
+            mz_inv_sqrt = (
+                vc_z * torch.rsqrt(torch.clamp(ev_z, min=floor_z)).unsqueeze(0)
+            ) @ vc_z.T
+            mz_sqrt = (
+                vc_z * torch.sqrt(torch.clamp(ev_z, min=floor_z)).unsqueeze(0)
+            ) @ vc_z.T
+        else:
+            ev_z = torch.ones((d_amb,), device=work_dev, dtype=torch.float64)
+            vc_z = torch.eye(d_amb, device=work_dev, dtype=torch.float64)
+            mz_inv_sqrt = vc_z
+            mz_sqrt = vc_z
 
         zw0 = z0c @ mz_inv_sqrt
         reg = torch.cat([zw0, u_std], dim=-1)
@@ -269,8 +279,11 @@ def infer_controllable_subspace(
             float(m_act) / max(float(n_samples), 16.0)
         )
         mp_thresh = float(mp_safety) * mp_base
-        above_mp = int((evals_desc[:max_ctrl] > mp_thresh).sum().item())
-        d_inf = max(1, min(max_ctrl, above_mp))
+        if u_var <= 1.0e-12:
+            above_mp = 0
+        else:
+            above_mp = int((evals_desc[:max_ctrl] > mp_thresh).sum().item())
+        d_inf = min(max_ctrl, above_mp)
 
         for k in range(1, d_inf):
             ev_prev = float(evals_desc[k - 1].item())
@@ -298,13 +311,17 @@ def infer_controllable_subspace(
             if controllable_dim is not None
             else d_inf
         )
-        u_amb, _ = torch.linalg.qr(m_prec @ evecs_desc[:, :d_use])
-        evals_ctrl = evals_desc[:d_use]
-
-        proj_ctrl = (z0c @ u_amb) @ u_amb.T
-        z_null = z0c - proj_ctrl
-        tot_var = float(z0c.square().sum().clamp(min=1.0e-12).item())
-        null_var_ratio = float((z_null.square().sum() / tot_var).clamp(0.0, 1.0).item())
+        if d_use > 0:
+            u_amb, _ = torch.linalg.qr(m_prec @ evecs_desc[:, :d_use])
+            evals_ctrl = evals_desc[:d_use]
+            proj_ctrl = (z0c @ u_amb) @ u_amb.T
+            z_null = z0c - proj_ctrl
+            tot_var = float(z0c.square().sum().clamp(min=1.0e-12).item())
+            null_var_ratio = float((z_null.square().sum() / tot_var).clamp(0.0, 1.0).item())
+        else:
+            u_amb = torch.zeros((d_amb, 0), device=work_dev, dtype=torch.float64)
+            evals_ctrl = torch.zeros((0,), device=work_dev, dtype=torch.float64)
+            null_var_ratio = 1.0
 
         diag = {
             "controllable_rank": int(d_inf),
@@ -312,13 +329,13 @@ def infer_controllable_subspace(
             "ambient_dim": int(d_amb),
             "mp_threshold": float(mp_thresh),
             "dynamics_r2": dyn_r2,
-            "action_excitation_ratio": action_exc_ratio,
+            "action_excitation_ratio": 0.0 if u_var <= 1.0e-12 else action_exc_ratio,
             "nullspace_variance_ratio": null_var_ratio,
             "effective_rank": _effective_rank(z0),
             "temporal_variance_fraction": temporal_variance_fraction(
                 torch.stack([z0, z1], dim=1)
             ),
-            "top_snr_eigenvalue": float(evals_desc[0].item()),
+            "top_snr_eigenvalue": 0.0 if u_var <= 1.0e-12 else float(evals_desc[0].item()),
         }
 
     out_dtype = z_t.dtype if z_t.dtype.is_floating_point else torch.float32
@@ -371,6 +388,20 @@ class ControllabilityGramRegLoss(nn.Module):
         super().__init__()
         if horizon < 1:
             raise ValueError(f"horizon must be >= 1, got {horizon}.")
+        if temper_alpha < 0.0:
+            raise ValueError(f"temper_alpha must be >= 0, got {temper_alpha}.")
+        if nullspace_weight < 0.0:
+            raise ValueError(f"nullspace_weight must be >= 0, got {nullspace_weight}.")
+        if mp_safety <= 0.0:
+            raise ValueError(f"mp_safety must be > 0, got {mp_safety}.")
+        if controllable_dim is not None and int(controllable_dim) < 1:
+            raise ValueError(f"controllable_dim must be >= 1 when set, got {controllable_dim}.")
+        if min_var_per_ctrl_dim <= 0.0:
+            raise ValueError(f"min_var_per_ctrl_dim must be > 0, got {min_var_per_ctrl_dim}.")
+        if ridge <= 0.0:
+            raise ValueError(f"ridge must be > 0, got {ridge}.")
+        if not (0.0 <= min_shrinkage <= 1.0):
+            raise ValueError(f"min_shrinkage must be in [0, 1], got {min_shrinkage}.")
         self.horizon = int(horizon)
         self.temper_alpha = float(temper_alpha)
         self.nullspace_weight = float(nullspace_weight)
@@ -410,6 +441,18 @@ class ControllabilityGramRegLoss(nn.Module):
         Returns:
             Scalar loss tensor (or ``(loss, diagnostics_dict)``).
         """
+        if (h_t is None) != (h_next is None):
+            raise ValueError("h_t and h_next must both be provided or both be None.")
+        if h_t is not None and h_next is not None:
+            if h_t.ndim != 2 or h_next.ndim != 2 or h_t.shape != h_next.shape:
+                raise ValueError(
+                    f"h_t and h_next must be matching 2D tensors, got {tuple(h_t.shape)} and {tuple(h_next.shape)}."
+                )
+            if h_t.shape[0] != z_t.shape[0]:
+                raise ValueError(
+                    f"Batch size mismatch between z_t ({z_t.shape[0]}) and h_t ({h_t.shape[0]})."
+                )
+
         if self.gather_distributed:
             z_t = torch.cat(all_gather(z_t), dim=0)
             action = torch.cat(all_gather(action), dim=0)
@@ -418,13 +461,15 @@ class ControllabilityGramRegLoss(nn.Module):
                 h_t = torch.cat(all_gather(h_t), dim=0)
                 h_next = torch.cat(all_gather(h_next), dim=0)
 
+        orig_dev = z_t.device
+        work_dev = torch.device("cpu") if orig_dev.type == "mps" else orig_dev
         out_dtype = z_t.dtype if z_t.dtype.is_floating_point else torch.float32
         use_preproj = h_t is not None and h_next is not None
         if use_preproj:
             assert h_t is not None and h_next is not None
             with _no_tf32_float64_context():
-                h0_raw = h_t.detach().to(dtype=torch.float64)
-                h1_raw = h_next.detach().to(dtype=torch.float64)
+                h0_raw = h_t.detach().to(device=work_dev, dtype=torch.float64)
+                h1_raw = h_next.detach().to(device=work_dev, dtype=torch.float64)
                 mu_h_pre = 0.5 * (
                     h0_raw.mean(dim=0, keepdim=True) + h1_raw.mean(dim=0, keepdim=True)
                 )
@@ -441,31 +486,31 @@ class ControllabilityGramRegLoss(nn.Module):
 
             u_hw_raw, evals_h, diag = infer_controllable_subspace(
                 hw0,
-                action,
+                action.to(device=work_dev),
                 hw1,
                 horizon=self.horizon,
                 ridge=self.ridge,
                 mp_safety=self.mp_safety,
                 quenched_var_floor=1.0e-5,
                 controllable_dim=self.controllable_dim,
+                whiten_input=False,
             )
             d_ctrl = min(int(z_t.shape[1]), int(u_hw_raw.shape[1]))
-            u_hw = u_hw_raw[:, :d_ctrl].to(dtype=torch.float64)
-            evals_ctrl = evals_h[:d_ctrl].to(dtype=torch.float64)
-            if (
-                self._prev_preproj_basis is not None
-                and self._prev_preproj_basis.shape == u_hw.shape
-                and self._prev_preproj_basis.device == u_hw.device
-            ):
-                ov = self._prev_preproj_basis.T @ u_hw
-                uo, _, vho = torch.linalg.svd(ov, full_matrices=False)
-                u_aligned = u_hw @ (uo @ vho).T
-                blended = 0.75 * self._prev_preproj_basis + 0.25 * u_aligned
-                ub, _, vhb = torch.linalg.svd(blended, full_matrices=False)
-                u_hw = ub @ vhb
-            self._prev_preproj_basis = u_hw.detach().clone()
+            u_hw = u_hw_raw[:, :d_ctrl].to(device=work_dev, dtype=torch.float64)
+            evals_ctrl = evals_h[:d_ctrl].to(device=work_dev, dtype=torch.float64)
+            if d_ctrl > 0 and self._prev_preproj_basis is not None:
+                prev_b = self._prev_preproj_basis.to(device=work_dev, dtype=torch.float64)
+                if prev_b.shape == u_hw.shape:
+                    ov = prev_b.T @ u_hw
+                    uo, _, vho = torch.linalg.svd(ov, full_matrices=False)
+                    u_aligned = u_hw @ (uo @ vho).T
+                    blended = 0.75 * prev_b + 0.25 * u_aligned
+                    ub, _, vhb = torch.linalg.svd(blended, full_matrices=False)
+                    u_hw = ub @ vhb
+            if self.training and d_ctrl > 0:
+                self._prev_preproj_basis = u_hw.detach().clone()
             u_ctrl = torch.eye(
-                z_t.shape[1], device=z_t.device, dtype=torch.float64
+                z_t.shape[1], device=work_dev, dtype=torch.float64
             )[:, :d_ctrl]
             diag["active_controllable_dim"] = int(d_ctrl)
         else:
@@ -478,35 +523,43 @@ class ControllabilityGramRegLoss(nn.Module):
                 mp_safety=self.mp_safety,
                 controllable_dim=self.controllable_dim,
             )
-            u_ctrl = u_ctrl_t.detach().to(dtype=torch.float64)
-            evals_ctrl = evals_t.detach().to(dtype=torch.float64)
+            u_ctrl = u_ctrl_t.detach().to(device=work_dev, dtype=torch.float64)
+            evals_ctrl = evals_t.detach().to(device=work_dev, dtype=torch.float64)
 
         with _no_tf32_float64_context():
-            z0_64 = z_t.to(dtype=torch.float64)
+            z0_64 = z_t.to(device=work_dev, dtype=torch.float64)
             n_samples, dim = z0_64.shape
             cov_shrunk, shrinkage = _ledoit_wolf_covariance(
                 z0_64, min_shrinkage=self.min_shrinkage
             )
             d_ctrl = int(u_ctrl.shape[1])
 
-            s_trace = max(1.0, float(d_ctrl) * self.min_var_per_ctrl_dim)
+            if d_ctrl > 0:
+                s_trace = max(1.0, float(d_ctrl) * self.min_var_per_ctrl_dim)
+                l_ref = torch.clamp(torch.median(evals_ctrl).detach(), min=1.0e-8)
+                raw_w = 1.0 + self.temper_alpha * torch.log1p(evals_ctrl / l_ref)
+                w_ctrl = s_trace * (raw_w / torch.clamp(raw_w.sum(), min=1.0e-8))
+                u_det = u_ctrl.detach()
+                sigma_target = (u_det * w_ctrl.detach().unsqueeze(0)) @ u_det.T
+                sigma_target = 0.5 * (sigma_target + sigma_target.T)
+                n_null = dim - d_ctrl
+            else:
+                # Zero controllable excitation fallback: keep isotropic unit-trace guard without nullspace quenching
+                s_trace = 1.0
+                w_ctrl = torch.zeros((0,), device=work_dev, dtype=torch.float64)
+                u_det = u_ctrl.detach()
+                sigma_target = torch.eye(dim, device=work_dev, dtype=torch.float64) * (s_trace / float(dim))
+                n_null = 0
 
-            l_ref = torch.clamp(torch.median(evals_ctrl).detach(), min=1.0e-8)
-            raw_w = 1.0 + self.temper_alpha * torch.log1p(evals_ctrl / l_ref)
-            w_ctrl = s_trace * (raw_w / torch.clamp(raw_w.sum(), min=1.0e-8))
-
-            u_det = u_ctrl.detach().to(dtype=torch.float64)
-            sigma_target = (u_det * w_ctrl.detach().unsqueeze(0)) @ u_det.T
-            sigma_target = 0.5 * (sigma_target + sigma_target.T)
             loss_cov64 = F.mse_loss(cov_shrunk, sigma_target)
 
-            loss_align64 = torch.zeros((), device=z0_64.device, dtype=torch.float64)
+            loss_align64 = torch.zeros((), device=work_dev, dtype=torch.float64)
             if use_preproj and d_ctrl > 0:
-                z1_64 = z_next.to(dtype=torch.float64)
+                z1_64 = z_next.to(device=work_dev, dtype=torch.float64)
                 s_h0 = hw0 @ u_hw
                 s_h1 = hw1 @ u_hw
                 cov_sh = (s_h0.T @ s_h0) / float(max(1, n_samples)) + 1.0e-5 * torch.eye(
-                    d_ctrl, device=z0_64.device, dtype=torch.float64
+                    d_ctrl, device=work_dev, dtype=torch.float64
                 )
                 ev_sh, vc_sh = torch.linalg.eigh(0.5 * (cov_sh + cov_sh.T))
                 mw_sh = (
@@ -520,23 +573,23 @@ class ControllabilityGramRegLoss(nn.Module):
                 zc1 = (z1_64 - mu_z)[:, :d_ctrl]
                 loss_align64 = 1.5 * (F.mse_loss(zc0, tgt0) + F.mse_loss(zc1, tgt1))
 
-            n_null = dim - d_ctrl
             if n_null > 0 and self.nullspace_weight > 0.0:
                 zc = z0_64 - z0_64.mean(dim=0, keepdim=True)
                 proj_ctrl = (zc @ u_det) @ u_det.T
                 z_null = zc - proj_ctrl
                 loss_null64 = torch.sum(z_null * z_null) / float(n_samples * n_null)
             else:
-                loss_null64 = torch.zeros((), device=z0_64.device, dtype=torch.float64)
+                loss_null64 = torch.zeros((), device=work_dev, dtype=torch.float64)
 
             total64 = loss_cov64 + loss_align64 + self.nullspace_weight * loss_null64
 
-        loss_out = total64.to(dtype=out_dtype)
+        loss_out = total64.to(device=orig_dev, dtype=out_dtype)
         full_diag = dict(diag)
         full_diag.update(
             {
                 "loss_total": float(loss_out.detach().item()),
                 "loss_cov": float(loss_cov64.detach().item()),
+                "loss_align": float(loss_align64.detach().item()),
                 "loss_nullspace": float(loss_null64.detach().item()),
                 "target_trace": float(s_trace),
                 "shrinkage_delta": float(shrinkage),

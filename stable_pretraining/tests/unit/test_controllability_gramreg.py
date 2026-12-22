@@ -7,12 +7,14 @@ from torch.utils.data import DataLoader, TensorDataset
 
 import stable_pretraining as spt
 from stable_pretraining.callbacks import ControllabilityRank
+from stable_pretraining.callbacks.registry import ModuleRegistryCallback
 from stable_pretraining.losses import (
     ControllabilityGramRegLoss,
     VCRegLoss,
     infer_controllable_subspace,
     temporal_variance_fraction,
 )
+from stable_pretraining.losses.gramreg import _ledoit_wolf_covariance
 
 pytestmark = pytest.mark.unit
 
@@ -226,7 +228,7 @@ def test_controllability_rank_callback_logs_via_online_queue(tmp_path):
         max_epochs=1,
         accelerator="cpu",
         devices=1,
-        callbacks=[cb],
+        callbacks=[ModuleRegistryCallback(), cb],
         logger=False,
         enable_checkpointing=False,
         enable_progress_bar=False,
@@ -234,6 +236,15 @@ def test_controllability_rank_callback_logs_via_online_queue(tmp_path):
     )
     trainer.fit(model, train_dataloaders=train_loader, val_dataloaders=val_loader)
     assert float(trainer.callback_metrics["val/ctrl_rank"].item()) == 2.0
+    for sub_key in (
+        "val/ctrl_rank/effective_rank",
+        "val/ctrl_rank/nullspace_variance_ratio",
+        "val/ctrl_rank/dynamics_r2",
+        "val/ctrl_rank/action_excitation_ratio",
+        "val/ctrl_rank/temporal_variance_fraction",
+    ):
+        assert sub_key in trainer.callback_metrics
+        assert torch.isfinite(trainer.callback_metrics[sub_key])
 
 
 def test_target_trace_immune_to_clutter_variance_inflation():
@@ -285,3 +296,62 @@ def test_preprojector_anchor_recovers_controllable_modes_through_bottleneck():
         null_energy = (z_raw[:, 2:] - z_raw[:, 2:].mean(0, keepdim=True)).square().mean()
     assert float(r2.item()) > 0.98
     assert float(null_energy.item()) < 0.02
+
+
+def test_ledoit_wolf_covariance_matches_closed_form_shrinkage():
+    """_ledoit_wolf_covariance must match exact Ledoit-Wolf (2004) shrinkage intensity for B < D and B > D."""
+    gen = torch.Generator().manual_seed(123)
+    for n_s, dim in [(32, 64), (128, 16)]:
+        x = torch.randn(n_s, dim, generator=gen, dtype=torch.float64)
+        xc = x - x.mean(dim=0, keepdim=True)
+        s_n = (xc.T @ xc) / float(n_s)
+        mu_n = torch.trace(s_n) / float(dim)
+        d2_ref = float(((s_n - torch.eye(dim, dtype=torch.float64) * mu_n).square().sum() / float(dim)).item())
+        b2_terms = [
+            float(((xc[i : i + 1].T @ xc[i : i + 1] - s_n).square().sum() / float(dim)).item())
+            for i in range(n_s)
+        ]
+        b2_ref = sum(b2_terms) / float(n_s * n_s)
+        expected_delta = max(0.05 if n_s <= dim else 1.0e-3, min(1.0, b2_ref / d2_ref))
+        _, got_delta = _ledoit_wolf_covariance(x, min_shrinkage=1.0e-3)
+        assert got_delta == pytest.approx(expected_delta, rel=1e-6, abs=1e-6)
+    # Isotropic N(0, I) at B=32, D=64 must shrink strongly (> 0.65), never collapsing to the 0.05 floor
+    x_iso = torch.randn(32, 64, generator=gen, dtype=torch.float64)
+    _, delta_iso = _ledoit_wolf_covariance(x_iso, min_shrinkage=1.0e-3)
+    assert delta_iso > 0.65
+
+
+def test_zero_actions_eval_immutability_and_validation_guards():
+    """Zero actions report controllable_rank=0 without collapsing loss; eval never mutates _prev_preproj_basis."""
+    gen = torch.Generator().manual_seed(55)
+    z0 = torch.randn(48, 8, generator=gen, dtype=torch.float32, requires_grad=True)
+    z1 = torch.randn(48, 8, generator=gen, dtype=torch.float32)
+    zero_act = torch.zeros(48, 2, dtype=torch.float32)
+
+    loss_fn = ControllabilityGramRegLoss(horizon=4, gather_distributed=False)
+    loss_fn.eval()
+    loss, diag = loss_fn(z0, zero_act, z1, return_diagnostics=True)
+    assert diag["controllable_rank"] == 0
+    assert diag["top_snr_eigenvalue"] == 0.0
+    assert torch.isfinite(loss)
+    loss.backward()
+    assert z0.grad is not None and torch.isfinite(z0.grad).all()
+
+    # Eval pass with pre-projector features must not mutate _prev_preproj_basis
+    h0, act, h1, _ = _make_mixed_control_and_distractor_transitions(n_samples=48, ambient_dim=8)
+    assert loss_fn._prev_preproj_basis is None
+    _, diag_pre = loss_fn(z0.detach(), act, z1, h_t=h0, h_next=h1, return_diagnostics=True)
+    assert loss_fn._prev_preproj_basis is None
+    assert diag_pre["loss_total"] == pytest.approx(
+        diag_pre["loss_cov"] + diag_pre["loss_align"] + loss_fn.nullspace_weight * diag_pre["loss_nullspace"],
+        rel=1e-5,
+        abs=1e-6,
+    )
+
+    with pytest.raises(ValueError, match="both be provided"):
+        loss_fn(z0.detach(), act, z1, h_t=h0, h_next=None)
+    with pytest.raises(ValueError, match="Batch size mismatch"):
+        loss_fn(z0[:16].detach(), act[:16], z1[:16], h_t=h0, h_next=h1)
+    with pytest.raises(ValueError, match="temper_alpha"):
+        ControllabilityGramRegLoss(temper_alpha=-0.1)
+
