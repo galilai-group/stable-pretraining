@@ -73,6 +73,12 @@ from .__about__ import (  # noqa: F401, E402
 OmegaConf.register_new_resolver("eval", eval)
 
 
+# Old module paths of code that moved into method folders stay importable.
+from . import _compat  # noqa: E402
+
+_compat.install()
+
+
 # ---------------------------------------------------------------------------
 # Logger setup
 # ---------------------------------------------------------------------------
@@ -154,6 +160,7 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
         "TeacherStudentWrapper",
     ),
     # Callbacks (re-exported from .callbacks)
+    "CAPIEMA": ("stable_pretraining.callbacks", "CAPIEMA"),
     "EarlyStopping": ("stable_pretraining.callbacks", "EarlyStopping"),
     "ImageRetrieval": ("stable_pretraining.callbacks", "ImageRetrieval"),
     "LiDAR": ("stable_pretraining.callbacks", "LiDAR"),
@@ -177,18 +184,6 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     # Registry
     "RegistryLogger": ("stable_pretraining.registry", "RegistryLogger"),
     "open_registry": ("stable_pretraining.registry", "open_registry"),
-    # Method classes (most-used; full catalog in stable_pretraining.methods)
-    "BarlowTwins": ("stable_pretraining.methods.barlow_twins", "BarlowTwins"),
-    "BYOL": ("stable_pretraining.methods.byol", "BYOL"),
-    "CrossMAE": ("stable_pretraining.methods.cross_mae", "CrossMAE"),
-    "DINO": ("stable_pretraining.methods.dino", "DINO"),
-    "DINOv2": ("stable_pretraining.methods.dinov2", "DINOv2"),
-    "DirectPred": ("stable_pretraining.methods.directpred", "DirectPred"),
-    "MAE": ("stable_pretraining.methods.mae", "MAE"),
-    "NNCLR": ("stable_pretraining.methods.nnclr", "NNCLR"),
-    "SimCLR": ("stable_pretraining.methods.simclr", "SimCLR"),
-    "SwAV": ("stable_pretraining.methods.swav", "SwAV"),
-    "VICReg": ("stable_pretraining.methods.vicreg", "VICReg"),
 }
 
 # Sub-packages exposed as attributes of `stable_pretraining`.
@@ -306,7 +301,8 @@ def make_it_fast(
 
     - ``torch.set_float32_matmul_precision(matmul_precision)`` — TF32 path for
       fp32 matmuls (``"high"`` = TF32, ``"medium"`` = bf16, ``"highest"`` =
-      full fp32).
+      full fp32). ``"high"`` is skipped when ``torch_tpu`` is installed and there
+      is no CUDA device: a TPU's default is the recommended setting there.
     - ``cuda.matmul.allow_tf32`` / ``cudnn.allow_tf32`` — TF32 for matmul and
       cuDNN convolutions (CUDA only).
     - ``cudnn.benchmark`` — autotune conv algorithms per input shape. A clear
@@ -363,8 +359,16 @@ def make_it_fast(
     applied["fast_mode"] = True
 
     if matmul_precision is not None:
-        torch.set_float32_matmul_precision(matmul_precision)
-        applied["matmul_precision"] = matmul_precision
+        if (
+            matmul_precision == "high"
+            and _find_spec("torch_tpu") is not None
+            and not torch.cuda.is_available()
+        ):
+            # "high" is the CUDA TF32 setting; on a TPU it only costs speed
+            applied["matmul_precision"] = "skipped: torch_tpu installed"
+        else:
+            torch.set_float32_matmul_precision(matmul_precision)
+            applied["matmul_precision"] = matmul_precision
 
     cuda = torch.cuda.is_available()
 
@@ -405,6 +409,14 @@ def make_it_fast(
 
 
 def __getattr__(name: str):
+    if name == "__all__":
+        # The method classes come from the method folders (read without
+        # importing them); computed on first use to keep the import cheap.
+        from .methods import _registry
+
+        value = _STATIC_ALL + sorted(_registry.method_class_names())
+        globals()["__all__"] = value
+        return value
     if name in _LAZY_SUBMODULES:
         mod = importlib.import_module(f".{name}", __name__)
         globals()[name] = mod
@@ -427,6 +439,15 @@ def __getattr__(name: str):
         globals()["SklearnCheckpoint"] = _SC
         _do_deferred_init()
         return _SC
+    # Method classes defined in a method folder (``methods/<name>/method.py``).
+    from .methods import _registry
+
+    package = _registry.method_class_names().get(name)
+    if package is not None:
+        attr = getattr(_registry.import_package(package), name)
+        globals()[name] = attr
+        _do_deferred_init()
+        return attr
     raise AttributeError(f"module 'stable_pretraining' has no attribute {name!r}")
 
 
@@ -438,10 +459,13 @@ def __dir__() -> list[str]:
     # both the runtime helper and this dir() function working.
     import builtins
 
-    return sorted(builtins.set(__all__) | builtins.set(globals().keys()))
+    return sorted(builtins.set(__getattr__("__all__")) | builtins.set(globals().keys()))
 
 
-__all__ = [
+_STATIC_ALL = [
+    # Callback registry helpers
+    "log",
+    "log_dict",
     # Availability flags
     "SKLEARN_AVAILABLE",
     "WANDB_AVAILABLE",
@@ -453,6 +477,7 @@ __all__ = [
     # Performance opt-in
     "make_it_fast",
     # Callbacks
+    "CAPIEMA",
     "OnlineProbe",
     "SklearnCheckpoint",
     "OnlineKNN",
@@ -481,20 +506,6 @@ __all__ = [
     "Manager",
     "Module",
     "TeacherStudentWrapper",
-    # Method classes (most-used; full catalog: stable_pretraining.methods)
-    "BarlowTwins",
-    "BYOL",
-    "CrossMAE",
-    "DINO",
-    "DINOv2",
-    "DirectPred",
-    "MAE",
-    "NNCLR",
-    "SimCLR",
-    "SwAV",
-    "VICReg",
-    "log",
-    "log_dict",
     # Loggers
     "loggers",
     "TrackioLogger",

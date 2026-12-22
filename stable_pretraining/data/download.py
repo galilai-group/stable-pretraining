@@ -17,6 +17,7 @@ from urllib.parse import urlparse
 import rich.progress
 from filelock import FileLock
 from loguru import logger as logging
+from requests import Session
 from requests_cache import CachedSession
 from rich.progress import (
     BarColumn,
@@ -120,7 +121,7 @@ def download(
     Args:
         url: URL to download from
         dest_folder: Destination folder for the download
-        backend: Storage backend type
+        backend: HTTP cache backend. Use None to stream without caching the response body, e.g. for big files.
         cache_dir: Cache directory path
         progress_bar: Whether to show progress bar
         _progress_dict: Internal dictionary for progress tracking
@@ -143,7 +144,11 @@ def download(
         # Use a file lock to prevent concurrent downloads
         with (
             FileLock(lock_filename),
-            closing(CachedSession(cache_dir, backend=backend)) as session,
+            closing(
+                Session()
+                if backend is None
+                else CachedSession(cache_dir, backend=backend)
+            ) as session,
         ):
             # Download the file
             logging.info(f"Downloading: {url}")

@@ -13,11 +13,15 @@ from stable_pretraining.backbone.utils import TeacherStudentWrapper
 pytestmark = pytest.mark.unit
 
 
-@pytest.mark.parametrize("name", ["byol", "vicreg", "barlow_twins", "swav", "nnclr"])
+@pytest.mark.parametrize(
+    "name", ["byol", "mec", "vicreg", "barlow_twins", "swav", "nnclr", "twist", "resa"]
+)
 @pytest.mark.parametrize("multiple", [False, True])
 def test_ssl_evaluation_preserves_labels_and_does_not_require_loss(name, multiple):
     backbone = nn.Linear(3, 4)
-    wrapped = TeacherStudentWrapper(backbone) if name == "byol" else backbone
+    wrapped = (
+        TeacherStudentWrapper(backbone) if name in ("byol", "mec", "resa") else backbone
+    )
     model = SimpleNamespace(backbone=wrapped, training=False)
     views = [
         {"image": torch.randn(2, 3), "label": torch.tensor([0, 1])} for _ in range(2)
@@ -32,7 +36,38 @@ def test_ssl_evaluation_preserves_labels_and_does_not_require_loss(name, multipl
     assert "loss" not in result
 
 
-@pytest.mark.parametrize("name", ["byol", "vicreg", "barlow_twins", "nnclr"])
+@pytest.mark.parametrize("multiple", [False, True])
+def test_equimod_evaluation_preserves_labels_and_does_not_require_loss(multiple):
+    backbone = nn.Linear(3, 4)
+    model = SimpleNamespace(backbone=backbone, training=False)
+    views = [
+        {"image": torch.randn(2, 3), "label": torch.tensor([0, 1])} for _ in range(3)
+    ]
+    batch = {"views": views} if multiple else views[0]
+    result = forward.equimod(model, batch, "validate")
+    # the un-augmented view (views[0]) is excluded from the probe embeddings
+    images = (
+        torch.cat([view["image"] for view in views[1:]])
+        if multiple
+        else views[0]["image"]
+    )
+    torch.testing.assert_close(result["embedding"], backbone(images))
+    assert result["label"].tolist() == ([0, 1] * (2 if multiple else 1))
+    assert "loss" not in result
+
+
+def test_equimod_rejects_wrong_number_of_views():
+    with pytest.raises(ValueError, match="exactly 3"):
+        forward.equimod(
+            SimpleNamespace(),
+            {"views": [{"image": torch.zeros(2, 3)} for _ in range(2)]},
+            "fit",
+        )
+
+
+@pytest.mark.parametrize(
+    "name", ["byol", "mec", "vicreg", "barlow_twins", "nnclr", "twist"]
+)
 def test_two_view_methods_reject_wrong_number_of_views(name):
     with pytest.raises(ValueError, match="exactly 2"):
         getattr(forward, name)(
@@ -42,11 +77,15 @@ def test_two_view_methods_reject_wrong_number_of_views(name):
 
 @pytest.mark.parametrize("epoch", [0, 2])
 def test_swav_queue_only_supplies_detached_features_after_warmup(monkeypatch, epoch):
+    from stable_pretraining.methods.swav import forward as swav_forward
+
     features = torch.randn(3, 4, requires_grad=True)
     queue = SimpleNamespace(get=lambda: features)
-    monkeypatch.setattr(forward.OnlineQueue, "_shared_queues", {"swav_queue": queue})
+    monkeypatch.setattr(
+        swav_forward.OnlineQueue, "_shared_queues", {"swav_queue": queue}
+    )
     factory = Mock(return_value=SimpleNamespace(key="swav_queue"))
-    monkeypatch.setattr(forward, "find_or_create_queue_callback", factory)
+    monkeypatch.setattr(swav_forward, "find_or_create_queue_callback", factory)
     loss = Mock(return_value=torch.tensor(1.0, requires_grad=True))
     model = SimpleNamespace(
         training=True,
@@ -62,7 +101,7 @@ def test_swav_queue_only_supplies_detached_features_after_warmup(monkeypatch, ep
         log=Mock(),
     )
     batch = {"views": [{"image": torch.randn(2, 3)} for _ in range(2)]}
-    result = forward.swav(model, batch, "fit")
+    result = swav_forward.swav_joint(model, batch, "fit")
     supplied = loss.call_args.args[-1]
     if epoch == 0:
         assert supplied is None
@@ -72,7 +111,7 @@ def test_swav_queue_only_supplies_detached_features_after_warmup(monkeypatch, ep
         assert supplied.data_ptr() != features.data_ptr()
     assert result["swav_queue"].shape == (4, 4)
     assert not result["swav_queue"].requires_grad
-    forward.swav(model, batch, "fit")
+    swav_forward.swav_joint(model, batch, "fit")
     factory.assert_called_once()
 
 
