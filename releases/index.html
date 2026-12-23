@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Releases &#8212; stable-pretraining 0.1.dev1+g75f14d54d documentation</title>
+    <title>Releases &#8212; stable-pretraining 0.1.dev1+gc3fae2b18 documentation</title>
   
   
   
@@ -43,7 +43,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../_static/documentation_options.js?v=36853f13"></script>
+    <script src="../_static/documentation_options.js?v=2198ff44"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -181,7 +181,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g75f14d54d documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+gc3fae2b18 documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -1213,6 +1213,9 @@ views were passed as named keys, so the two-view forward functions
 (<code class="docutils literal notranslate"><span class="pre">simclr</span></code>, <code class="docutils literal notranslate"><span class="pre">byol</span></code>, <code class="docutils literal notranslate"><span class="pre">directpred</span></code>, <code class="docutils literal notranslate"><span class="pre">vicreg</span></code>, <code class="docutils literal notranslate"><span class="pre">vibcreg</span></code>,
 <code class="docutils literal notranslate"><span class="pre">barlow_twins</span></code>, <code class="docutils literal notranslate"><span class="pre">swav</span></code>, <code class="docutils literal notranslate"><span class="pre">nnclr</span></code>) failed on named-view batches under <code class="docutils literal notranslate"><span class="pre">Manager</span></code>. Only dict entries
 are now treated as views.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">EnvironmentDumpCallback</span></code>: when <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">pip</span> <span class="pre">freeze</span></code> is unavailable
+(e.g. <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">venv</span></code> without pip), fall back to <code class="docutils literal notranslate"><span class="pre">importlib.metadata</span></code> instead
+of recording 0 packages.</p></li>
 </ul>
 <p><strong>Dependencies</strong></p>
 <ul class="simple">
