@@ -23,7 +23,7 @@
     detailRunId: null,       // run currently shown in the modal
     detailFilter: '',
     filters: [],             // [{key, values: [string,...]}], AND across, OR within
-    expandedMetrics: new Set(),  // metric tree paths the user has expanded (closed by default)
+    expandedMetrics: new Map(),  // explicit open/closed choices by metric path
     openSidebarGroups: new Set(), // sidebar group keys the user has expanded
     theme: 'dark',
     activeTab: 'figures',   // 'figures' | 'out' | 'err' | 'table'
@@ -51,6 +51,7 @@
   let _scatterPlot = null;
 
   const SYNC_KEY = 'sptweb-x';
+  const AXIS_FONT = `12px ${cssVar('mono')}`;
 
   // Virtual scroll state — set by renderRunList when the flat list is large.
   const VSCROLL_THRESHOLD = 300;
@@ -75,7 +76,7 @@
     + '<path d="M14 9.5A6 6 0 1 1 6.5 2a4.5 4.5 0 0 0 7.5 7.5z"/>'
     + '</svg>';
 
-  function themeColor(name) {
+  function cssVar(name) {
     return getComputedStyle(document.documentElement).getPropertyValue(`--${name}`).trim();
   }
 
@@ -89,6 +90,7 @@
     // which picks up the new themed colors via getComputedStyle.
     for (const e of state.charts.values()) e.configKey = '';
     colorCache.clear();
+    state._lastListKey = null;
     if (state.runs.size > 0) renderRunList();
     if (state.detailRunId) renderDetail();
     scheduleRerender();
@@ -195,7 +197,7 @@
     if (tcsEl) tcsEl.value = state.tableColSearch;
     const hsBtn = document.getElementById('table-hide-same');
     if (hsBtn) {
-      hsBtn.textContent = state.tableHideSame ? 'show same' : 'hide same';
+      hsBtn.textContent = state.tableHideSame ? 'Show all' : 'Hide identical';
       hsBtn.classList.toggle('active', state.tableHideSame);
     }
     // Apply active tab to DOM directly — calling setActiveTab() would fire
@@ -240,11 +242,11 @@
       h ^= id.charCodeAt(i);
       h = Math.imul(h, 16777619);
     }
-    const hue = Math.abs(h) % 360;
+    const hue = ((h ^ (h >>> 16)) >>> 0) % 360;
     // Brighter on dark, slightly darker/saturated on light for contrast.
     const isLight = state.theme === 'light';
     const sat = isLight ? '70%' : '75%';
-    const lum = isLight ? '42%' : '62%';
+    const lum = isLight ? '36%' : '68%';
     c = `hsl(${hue} ${sat} ${lum})`;
     colorCache.set(id, c);
     return c;
@@ -534,8 +536,9 @@
         sortKeys.add(`summary.${k}`);
       }
     }
-    fillSelect('group-by', ['', ...[...groupKeys].sort()], state.groupBy, v => v || 'none');
-    fillSelect('sort-by', [...sortKeys].sort(), state.sortBy);
+    fillSelect('group-by', ['', ...[...groupKeys].sort()], state.groupBy, v => v || 'None');
+    fillSelect('sort-by', [...sortKeys].sort(), state.sortBy,
+      v => ({ created_at: 'Created', run_id: 'Run ID', status: 'Status' })[v] || v);
   }
 
   function fillSelect(id, options, current, label) {
@@ -723,12 +726,12 @@
     displayEl.title = `${r.run_id}\n${r.run_dir || ''}`;
     nameWrap.appendChild(displayEl);
 
-    // Show run_id as a hint only when it differs from the display name
-    // (i.e. the path has been shortened, or a custom name was set).
-    if (r.display_name && r.display_name !== r.run_id) {
+    const description = [r.hparams?.method, r.hparams?.dataset].filter(Boolean).join(' · ');
+    if (description || (r.display_name && r.display_name !== r.run_id)) {
       const hint = document.createElement('div');
       hint.className = 'run-id-hint';
-      hint.textContent = r.run_id;
+      hint.textContent = description || r.run_id;
+      hint.title = r.run_id;
       nameWrap.appendChild(hint);
     }
 
@@ -810,6 +813,7 @@
     const sorted = sortRuns(filtered);
     const { groups, ungrouped } = partitionRuns(sorted);
 
+    document.getElementById('selected-count').textContent = `${state.visible.size} selected`;
     document.getElementById('run-count').textContent =
       `${state.runs.size} run${state.runs.size === 1 ? '' : 's'}` +
       (filtered.length !== state.runs.size ? ` (${filtered.length} shown)` : '');
@@ -966,15 +970,13 @@
     }
     const all = [...names].sort();
     const q = (state.metricSearch || '').trim().toLowerCase();
-    if (!q) return all;
-    const filtered = all.filter(n => n.toLowerCase().includes(q));
-    // Update the "M of N matches" status if the input exists.
     const status = document.getElementById('metric-search-status');
-    if (status) {
-      status.textContent = filtered.length === all.length
-        ? `${all.length}`
-        : `${filtered.length} / ${all.length} match`;
+    if (!q) {
+      status.textContent = '';
+      return all;
     }
+    const filtered = all.filter(n => n.toLowerCase().includes(q));
+    status.textContent = `${filtered.length} / ${all.length}`;
     return filtered;
   }
 
@@ -1028,8 +1030,9 @@
         const path = pathPrefix ? `${pathPrefix}/${item.key}` : item.key;
         const det = document.createElement('details');
         det.className = 'metric-group';
-        // Closed by default; track explicit user expansion in the set.
-        det.open = state.expandedMetrics.has(path);
+        const count = countLeaves(item.node);
+        det.open = state.expandedMetrics.get(path) ??
+          (['fit', 'train', 'eval', 'val'].includes(path) && count <= 6);
 
         const sm = document.createElement('summary');
         const lab = document.createElement('span');
@@ -1037,7 +1040,7 @@
         lab.textContent = item.key;
         const cnt = document.createElement('span');
         cnt.className = 'metric-group-count';
-        cnt.textContent = `(${countLeaves(item.node)})`;
+        cnt.textContent = `(${count})`;
         sm.appendChild(lab);
         sm.appendChild(cnt);
         det.appendChild(sm);
@@ -1046,8 +1049,8 @@
         body.className = 'metric-group-body';
         det.appendChild(body);
         det.addEventListener('toggle', () => {
-          if (det.open) state.expandedMetrics.add(path);
-          else state.expandedMetrics.delete(path);
+          state.expandedMetrics.set(path, det.open);
+          if (det.open) resizeCharts();
         });
 
         parent.appendChild(det);
@@ -1097,7 +1100,14 @@
       state.mediaPanels.clear();
       state._lastTreeKey = null; // force rebuild next time we leave overview
       if (_scatterPlot) { _scatterPlot.destroy(); _scatterPlot = null; }
-      renderOverview(root);
+      if (state.metricSearch.trim() && effectivelyVisible().length) {
+        const empty = document.createElement('div');
+        empty.className = 'empty-state';
+        empty.textContent = 'No matching metrics. Try a different search.';
+        root.replaceChildren(empty);
+      } else {
+        renderOverview(root);
+      }
       return;
     }
 
@@ -1357,10 +1367,10 @@
     off.width  = srcCanvas.width + PAD * 2;
     off.height = srcCanvas.height + TITLE_H + PAD * 2;
     const ctx = off.getContext('2d');
-    ctx.fillStyle = themeColor('surface') || '#11151c';
+    ctx.fillStyle = cssVar('surface') || '#11151c';
     ctx.fillRect(0, 0, off.width, off.height);
-    ctx.font = `bold ${Math.round(13 * dpr)}px ui-monospace, SFMono-Regular, Menlo, monospace`;
-    ctx.fillStyle = themeColor('text-strong') || '#f1f5f9';
+    ctx.font = `600 ${Math.round(16 * dpr)}px ${cssVar('sans')}`;
+    ctx.fillStyle = cssVar('text-strong') || '#f1f5f9';
     ctx.fillText(displayName || metricName, PAD, PAD + Math.round(15 * dpr));
     ctx.drawImage(srcCanvas, PAD, TITLE_H + PAD);
     const fileName = (displayName || metricName).replace(/[/\\:*?"<>|]/g, '_') + '.png';
@@ -1427,7 +1437,7 @@
     dlBtn.className = 'chart-download-btn icon-btn';
     dlBtn.type = 'button';
     dlBtn.title = 'download chart as PNG';
-    dlBtn.textContent = '⬇';
+    dlBtn.textContent = '↓';
     dlBtn.addEventListener('click', () => downloadChartPNG(fullName, displayName || fullName));
     title.appendChild(dlBtn);
     const resetBtn = document.createElement('button');
@@ -1733,8 +1743,8 @@
         label,
         runId: s.id, // used by the in-chart tooltip as the row label
         stroke: runColor(s.id),
-        width: 1.6,
-        points: { show: false },
+        width: 1.8,
+        points: { show: u => u.data[0].length === 1, size: 7 },
         spanGaps: true,
       });
     }
@@ -1810,8 +1820,8 @@
         label,
         runId: label,
         stroke: runColor(multiRun ? `${s.metricName}:${s.id}` : s.metricName),
-        width: 1.6,
-        points: { show: false },
+        width: 1.8,
+        points: { show: u => u.data[0].length === 1, size: 7 },
         spanGaps: true,
       });
     }
@@ -1993,7 +2003,7 @@
             if (kIdx < 0) continue;
             const y = arr[kIdx];
             const color = typeof s.stroke === 'function' ? s.stroke(u, i) : s.stroke;
-            rows.push({ color, label: s.runId || s.label || '', value: y });
+            rows.push({ color, label: state.runs.get(s.runId)?.display_name || s.label, value: y });
           }
           if (rows.length === 0) {
             tip.style.display = 'none';
@@ -2052,9 +2062,18 @@
     };
   }
 
+  // Canvas labels need a repaint if the first draw used a fallback font.
+  function redrawAfterFonts(plot) {
+    if (document.fonts.status === 'loading') {
+      document.fonts.ready.then(() => {
+        if (plot.root.isConnected) plot.redraw();
+      });
+    }
+  }
+
   function makeUplotOpts(name, width, seriesCfg, resetBtn) {
-    const muted = themeColor('muted') || '#8aa0b8';
-    const grid = themeColor('grid') || '#1f2630';
+    const muted = cssVar('muted') || '#8aa0b8';
+    const grid = cssVar('grid') || '#1f2630';
     return {
       width,
       height: 240,
@@ -2071,13 +2090,14 @@
         y: { distr: state.logY ? 3 : 1 },
       },
       axes: [
-        { stroke: muted, grid: { stroke: grid, width: 1 }, ticks: { stroke: grid } },
-        { stroke: muted, grid: { stroke: grid, width: 1 }, ticks: { stroke: grid } },
+        { font: AXIS_FONT, stroke: muted, grid: { stroke: grid, width: 1 }, ticks: { stroke: grid } },
+        { font: AXIS_FONT, stroke: muted, grid: { stroke: grid, width: 1 }, ticks: { stroke: grid } },
       ],
       series: seriesCfg,
       legend: { show: false },
       plugins: [tooltipPlugin()],
       hooks: {
+        ready: [redrawAfterFonts],
         setScale: [
           (u, key) => {
             if (!resetBtn || key !== 'x') return;
@@ -2108,7 +2128,7 @@
     // Header row
     const hdr = document.createElement('div');
     hdr.className = 'chart-annot-row chart-annot-header';
-    hdr.innerHTML = '<span></span><span></span><span>last</span><span>' + (lower ? 'min' : 'max') + '</span>';
+    hdr.innerHTML = '<span></span><span>Run</span><span>last</span><span>' + (lower ? 'min' : 'max') + '</span>';
     annot.appendChild(hdr);
 
     for (let i = 0; i < seriesStats.length; i++) {
@@ -2129,7 +2149,7 @@
 
       const label = document.createElement('span');
       label.className = 'annot-label';
-      label.textContent = id.split('/').pop() || id;
+      label.textContent = state.runs.get(id)?.display_name || id;
 
       const lastEl = document.createElement('span');
       lastEl.className = 'annot-val';
@@ -2366,12 +2386,13 @@
     const bars = uPlot.paths.bars
       ? uPlot.paths.bars({ size: [0.7, 80], align: 0 })
       : undefined;
-    const muted  = themeColor('muted')  || '#8aa0b8';
-    const grid   = themeColor('grid')   || '#1f2630';
-    const accent = themeColor('accent') || '#22d3ee';
-    const bad    = themeColor('bad')    || '#f87171';
-    const warn   = themeColor('warn')   || '#f59e0b';
+    const muted  = cssVar('muted')  || '#8aa0b8';
+    const grid   = cssVar('grid')   || '#1f2630';
+    const accent = cssVar('accent') || '#22d3ee';
+    const bad    = cssVar('bad')    || '#f87171';
+    const warn   = cssVar('warn')   || '#f59e0b';
     new uPlot({
+      hooks: { ready: [redrawAfterFonts] },
       width, height: 180,
       cursor: { drag: { x: false, y: false } },
       scales: {
@@ -2380,7 +2401,7 @@
       },
       axes: [
         {
-          stroke: muted,
+          font: AXIS_FONT, stroke: muted,
           grid: { stroke: grid, width: 1 },
           ticks: { stroke: grid },
           values: (_, ticks) => ticks.map(t => {
@@ -2389,7 +2410,7 @@
           }),
         },
         {
-          stroke: muted,
+          font: AXIS_FONT, stroke: muted,
           grid: { stroke: grid, width: 1 },
           ticks: { stroke: grid },
           size: 40,
@@ -2488,8 +2509,8 @@
     // Shared x-axis: deduplicated, sorted numeric x-values across all runs.
     const allXVals = [...new Set(validRuns.map(r => getScatterVal(r, xKey)))].sort((a, b) => a - b);
 
-    const muted = themeColor('muted') || '#8aa0b8';
-    const grid  = themeColor('grid')  || '#1f2630';
+    const muted = cssVar('muted') || '#8aa0b8';
+    const grid  = cssVar('grid')  || '#1f2630';
 
     const series = [{ label: '' }];
     const data   = [allXVals];
@@ -2512,18 +2533,21 @@
 
     const width = plotDiv.clientWidth || 600;
     _scatterPlot = new uPlot({
+      hooks: { ready: [redrawAfterFonts] },
       width, height: 260,
       cursor: { drag: { x: false, y: false } },
       scales: { x: { time: false }, y: {} },
       axes: [
         {
           label: xKey.replace(/^(summary|hparams)\./, ''),
-          stroke: muted, grid: { stroke: grid, width: 1 }, ticks: { stroke: grid },
+          labelFont: `500 13px ${cssVar('sans')}`,
+          font: AXIS_FONT, stroke: muted, grid: { stroke: grid, width: 1 }, ticks: { stroke: grid },
           size: 50,
         },
         {
           label: yKey.replace(/^(summary|hparams)\./, ''),
-          stroke: muted, grid: { stroke: grid, width: 1 }, ticks: { stroke: grid },
+          labelFont: `500 13px ${cssVar('sans')}`,
+          font: AXIS_FONT, stroke: muted, grid: { stroke: grid, width: 1 }, ticks: { stroke: grid },
           size: 60,
         },
       ],
@@ -2641,11 +2665,11 @@
 
     const cards = document.createElement('div');
     cards.className = 'stat-cards';
-    cards.appendChild(statCard('total runs', allRuns.length, themeColor('text-strong')));
-    cards.appendChild(statCard('running',   counts.running   || 0, themeColor('accent')));
-    if (counts.stale) cards.appendChild(statCard('stale', counts.stale, themeColor('warn')));
-    cards.appendChild(statCard('completed', counts.completed || 0, themeColor('good')));
-    cards.appendChild(statCard('failed',    counts.failed    || 0, themeColor('bad')));
+    cards.appendChild(statCard('total runs', allRuns.length, cssVar('text-strong')));
+    cards.appendChild(statCard('running',   counts.running   || 0, cssVar('accent')));
+    if (counts.stale) cards.appendChild(statCard('stale', counts.stale, cssVar('warn')));
+    cards.appendChild(statCard('completed', counts.completed || 0, cssVar('good')));
+    cards.appendChild(statCard('failed',    counts.failed    || 0, cssVar('bad')));
     wrap.appendChild(cards);
 
     const activity = document.createElement('div');
@@ -3174,6 +3198,7 @@
   function setActiveTab(name) {
     if (!['figures', 'out', 'err', 'table'].includes(name)) return;
     state.activeTab = name;
+    if (name === 'figures') resizeCharts();
     for (const btn of document.querySelectorAll('#tabs .tab')) {
       btn.classList.toggle('active', btn.dataset.tab === name);
     }
@@ -3341,9 +3366,25 @@
     const resizer = document.getElementById('sidebar-resizer');
     const sidebar = document.getElementById('sidebar');
 
+    const toggle = document.getElementById('toggle-sidebar');
+    const narrow = window.matchMedia('(max-width: 740px)');
+    function showSidebar(open) {
+      sidebar.hidden = !open;
+      toggle.setAttribute('aria-expanded', String(open));
+      resizeCharts();
+    }
+    showSidebar(!narrow.matches);
+    narrow.addEventListener('change', () => showSidebar(!narrow.matches));
+    toggle.addEventListener('click', () => showSidebar(sidebar.hidden));
+    document.addEventListener('click', e => {
+      if (!narrow.matches || sidebar.hidden) return;
+      const path = e.composedPath();
+      if (!path.includes(sidebar) && !path.includes(toggle)) showSidebar(false);
+    });
+
     const saved = parseInt(localStorage.getItem('sptSidebarWidth'), 10);
     if (saved && saved > 100 && saved < 800) {
-      app.style.gridTemplateColumns = `${saved}px 6px 1fr`;
+      app.style.setProperty('--sidebar-width', `${saved}px`);
     }
 
     resizer.addEventListener('mousedown', e => {
@@ -3353,8 +3394,8 @@
       resizer.classList.add('dragging');
 
       function onMove(e) {
-        const newW = Math.max(160, Math.min(600, startW + (e.clientX - startX)));
-        app.style.gridTemplateColumns = `${newW}px 6px 1fr`;
+        const newW = Math.max(240, Math.min(600, startW + (e.clientX - startX)));
+        app.style.setProperty('--sidebar-width', `${newW}px`);
       }
       function onUp() {
         resizer.classList.remove('dragging');
@@ -3363,6 +3404,7 @@
         if (w) localStorage.setItem('sptSidebarWidth', String(w));
         document.removeEventListener('mousemove', onMove);
         document.removeEventListener('mouseup', onUp);
+        resizeCharts();
       }
       document.addEventListener('mousemove', onMove);
       document.addEventListener('mouseup', onUp);
@@ -3606,7 +3648,7 @@
     if (hideSameBtn) {
       hideSameBtn.addEventListener('click', () => {
         state.tableHideSame = !state.tableHideSame;
-        hideSameBtn.textContent = state.tableHideSame ? 'show same' : 'hide same';
+        hideSameBtn.textContent = state.tableHideSame ? 'Show all' : 'Hide identical';
         hideSameBtn.classList.toggle('active', state.tableHideSame);
         saveState();
         renderRunsTable();
@@ -3682,15 +3724,20 @@
       if (e.key === 'Escape' && state.detailRunId) closeDetail();
     });
 
-    const onResize = debounce(() => {
-      for (const { panel, plot } of state.charts.values()) {
-        if (!plot) continue;
-        const body = panel.querySelector('.chart-body');
-        plot.setSize({ width: body.clientWidth || 400, height: 240 });
-      }
-    }, 80);
-    window.addEventListener('resize', onResize);
+    window.addEventListener('resize', resizeCharts);
   }
+
+  const resizeCharts = debounce(() => {
+    const scatterWidth = _scatterPlot?.root.parentElement?.clientWidth;
+    if (scatterWidth && scatterWidth !== _scatterPlot.width) {
+      _scatterPlot.setSize({ width: scatterWidth, height: 260 });
+    }
+    for (const { panel, plot } of state.charts.values()) {
+      if (!plot) continue;
+      const width = panel.querySelector('.chart-body').clientWidth;
+      if (width && width !== plot.width) plot.setSize({ width, height: 240 });
+    }
+  }, 80);
 
   // ---- scan progress overlay -------------------------------------------
   // The backend's initial walk over a large NFS run tree can take many
@@ -3747,6 +3794,7 @@
       renderRunList();
       updateHeaderStats();
     }, 60_000);
+    document.fonts.load(AXIS_FONT).catch(err => console.warn('Using fallback axis font', err));
     // Start SSE first so we don't miss progress events emitted between the
     // status fetch and the first scan-tick.
     startSSE();
