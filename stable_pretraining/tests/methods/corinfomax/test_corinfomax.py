@@ -153,7 +153,10 @@ def _two_rank_corinfomax(rank, rendezvous, backend):
         world_size=2,
         timeout=timedelta(seconds=45),
     )
-    try:
+
+    # Run the body in its own function so its DDP model is freed before the
+    # process group is destroyed (its destructor can hang the worker at exit).
+    def _run() -> None:
         torch.manual_seed(42)
         encoder = nn.Linear(6, 4).double().to(device)
         reference_encoder = copy.deepcopy(encoder)
@@ -216,6 +219,9 @@ def _two_rank_corinfomax(rank, rendezvous, backend):
                     reference.add_(reference.grad, alpha=-0.01)
             distributed_encoder.zero_grad(set_to_none=True)
             reference_encoder.zero_grad(set_to_none=True)
+
+    try:
+        _run()
     finally:
         dist.destroy_process_group()
 
