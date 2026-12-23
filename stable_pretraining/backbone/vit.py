@@ -3,15 +3,36 @@ import torch.nn as nn
 import torch.nn.functional as F
 from typing import Optional, Tuple, Literal, Union
 import timm
-from timm.layers import DropPath, Mlp, trunc_normal_
+from timm.layers import DropPath, Mlp, PatchEmbed, trunc_normal_
+from loguru import logger
 from .patch_masking import PatchMasking
 from dataclasses import dataclass
+from transformers.utils import ModelOutput
 from .pos_embed import (
+    build_rotary_pos_embed,
     get_sincos_pos_embed,
     get_timestep_embed,
     interpolate_pos_embed,
-    RotaryPositionEmbedding2D,
 )
+
+
+def _normalize_rope_mode(
+    use_rope: "bool | str | None",
+) -> "str | None":
+    """Normalize the ``use_rope`` argument to a RoPE mode string or None.
+
+    Accepts: True ('2d' for backward compat), False/None (disabled),
+    or one of '1d'/'2d'/'3d'. Raises ValueError for any other value.
+    """
+    if use_rope is None or use_rope is False:
+        return None
+    if use_rope is True:
+        return "2d"
+    if isinstance(use_rope, str) and use_rope in ("1d", "2d", "3d"):
+        return use_rope
+    raise ValueError(
+        f"use_rope must be one of '1d', '2d', '3d', True, False, or None; got {use_rope!r}"
+    )
 
 
 class SwiGLU(nn.Module):
@@ -190,7 +211,7 @@ class QKNorm(nn.Module):
 
 
 @dataclass
-class MaskedEncoderOutput:
+class MaskedEncoderOutput(ModelOutput):
     """Output from MaskedEncoder forward pass.
 
     :ivar encoded: Encoded token representations (B, num_prefix + N_visible, D)
@@ -199,10 +220,10 @@ class MaskedEncoderOutput:
     :ivar grid_size: Patch grid dimensions (height, width)
     """
 
-    encoded: torch.Tensor
-    mask: torch.Tensor
-    ids_keep: torch.Tensor
-    grid_size: Tuple[int, int]
+    encoded: torch.Tensor = None
+    mask: torch.Tensor = None
+    ids_keep: torch.Tensor = None
+    grid_size: Tuple[int, int] = None
 
 
 class MaskedEncoder(nn.Module):
@@ -267,12 +288,29 @@ class MaskedEncoder(nn.Module):
 
             self.vit = timm.create_model(model_or_model_name, **create_kwargs)
         else:
+            logger.warning(
+                "MaskedEncoder received a pre-instantiated nn.Module. "
+                "Internals assume a timm ViT model with attributes such as "
+                "patch_embed, pos_embed, cls_token, blocks, norm, etc. "
+                "If you pass a non-timm module, unexpected errors may occur."
+            )
             self.vit = model_or_model_name
-            if patch_size is not None:
-                self._rebuild_patch_embed(patch_size, img_size)
             # Remove classification head if present
             if hasattr(self.vit, "head") and hasattr(self.vit.head, "in_features"):
                 self.vit.head = nn.Identity()
+        self.has_class_token = (
+            hasattr(self.vit, "cls_token") and self.vit.cls_token is not None
+        )
+        if hasattr(self.vit, "reg_token") and self.vit.reg_token is not None:
+            self.num_reg_tokens = self.vit.reg_token.shape[1]
+        else:
+            self.num_reg_tokens = getattr(self.vit, "num_reg_tokens", 0)
+        self.num_prefix_tokens = (
+            1 if self.has_class_token else 0
+        ) + self.num_reg_tokens
+        self.no_embed_class = getattr(self.vit, "no_embed_class", False)
+        if not isinstance(model_or_model_name, str) and patch_size is not None:
+            self._rebuild_patch_embed(patch_size, img_size)
         # === Cache encoder properties ===
         self.embed_dim = self.vit.embed_dim
         self.patch_embed = self.vit.patch_embed
@@ -282,10 +320,6 @@ class MaskedEncoder(nn.Module):
         self.default_grid_h, self.default_grid_w = (
             (gs, gs) if isinstance(gs, int) else gs
         )
-        self.num_prefix_tokens = getattr(self.vit, "num_prefix_tokens", 1)
-        self.has_class_token = getattr(self.vit, "has_class_token", True)
-        self.num_reg_tokens = getattr(self.vit, "num_reg_tokens", 0)
-        self.no_embed_class = getattr(self.vit, "no_embed_class", False)
 
     def _rebuild_patch_embed(
         self,
@@ -313,6 +347,8 @@ class MaskedEncoder(nn.Module):
     def _resize_pos_embed(self, new_grid_size: Tuple[int, int]) -> None:
         """Resize positional embeddings to new grid size."""
         old_pos = self.vit.pos_embed
+        if old_pos is None:
+            return
         num_prefix = self.num_prefix_tokens if not self.no_embed_class else 0
         src_patches = old_pos.shape[1] - num_prefix
         src_size = int(src_patches**0.5)
@@ -328,9 +364,11 @@ class MaskedEncoder(nn.Module):
 
     def _get_pos_embed(
         self, grid_h: int, grid_w: int
-    ) -> Tuple[Optional[torch.Tensor], torch.Tensor]:
+    ) -> Tuple[Optional[torch.Tensor], Optional[torch.Tensor]]:
         """Get positional embeddings, interpolating if needed for dynamic size."""
         pos_embed = self.vit.pos_embed
+        if pos_embed is None:
+            return None, None
         num_prefix = self.num_prefix_tokens if not self.no_embed_class else 0
         if self.dynamic_img_size and (
             grid_h != self.default_grid_h or grid_w != self.default_grid_w
@@ -370,8 +408,11 @@ class MaskedEncoder(nn.Module):
 
         # Patch embed + positional embed
         x = self.patch_embed(images)
+        if x.ndim == 4:
+            x = x.reshape(B, -1, x.shape[-1])
         prefix_pos, patch_pos = self._get_pos_embed(grid_h, grid_w)
-        x = x + patch_pos
+        if patch_pos is not None:
+            x = x + patch_pos
 
         # Apply masking (training only)
         if self.training and self.masking is not None:
@@ -392,7 +433,12 @@ class MaskedEncoder(nn.Module):
             x = torch.cat([prefix, x], dim=1)
         # Transformer blocks
         x = self.vit.pos_drop(x)
-        x = self.vit.blocks(x) if hasattr(self.vit, "blocks") else self.vit.layers(x)
+        blocks = self.vit.blocks if hasattr(self.vit, "blocks") else self.vit.layers
+        if isinstance(blocks, nn.ModuleList):
+            for blk in blocks:
+                x = blk(x)
+        else:
+            x = blocks(x)
         x = self.vit.norm(x)
         return MaskedEncoderOutput(
             encoded=x,
@@ -528,7 +574,7 @@ class Attention(nn.Module):
         qkv_bias: bool = True,
         attn_drop: float = 0.0,
         proj_drop: float = 0.0,
-        use_rope: bool = False,
+        use_rope: "bool | Literal['1d', '2d', '3d'] | None" = None,
         use_qk_norm: bool = False,
         max_grid_size: int = 32,
     ):
@@ -541,7 +587,8 @@ class Attention(nn.Module):
         self.num_heads = num_heads
         self.head_dim = dim // num_heads
         self.scale = self.head_dim**-0.5
-        self.use_rope = use_rope
+        self.rope_mode = _normalize_rope_mode(use_rope)
+        self.use_rope = self.rope_mode is not None
         self.use_qk_norm = use_qk_norm
 
         self.qkv = nn.Linear(dim, dim * 3, bias=qkv_bias)
@@ -549,8 +596,9 @@ class Attention(nn.Module):
         self.proj = nn.Linear(dim, dim)
         self.proj_drop = nn.Dropout(proj_drop)
 
-        if use_rope:
-            self.rope = RotaryPositionEmbedding2D(self.head_dim, max_grid_size)
+        self.rope = build_rotary_pos_embed(
+            self.rope_mode, self.head_dim, max_grid_size=max_grid_size
+        )
 
         if use_qk_norm:
             self.qk_norm = QKNorm(self.head_dim)
@@ -559,7 +607,7 @@ class Attention(nn.Module):
         self,
         x: torch.Tensor,
         attn_mask: Optional[torch.Tensor] = None,
-        grid_size: Optional[Tuple[int, int]] = None,
+        grid_size: "Optional[Tuple[int, ...] | int]" = None,
     ) -> torch.Tensor:
         """Compute multi-head self-attention.
 
@@ -578,14 +626,18 @@ class Attention(nn.Module):
             - Causal: ``torch.triu(torch.ones(N, N, dtype=torch.bool), diagonal=1)``
             - Leave-one-out: ``torch.eye(N, dtype=torch.bool)``
 
-        :param grid_size: Spatial grid dimensions as ``(height, width)``.
-            **Required when** ``use_rope=True``. Used to compute 2D rotary
-            position embeddings. For a 224x224 image with patch_size=16,
-            use ``grid_size=(14, 14)``.
+        :param grid_size: Grid dimensions used by RoPE. Meaning depends on
+            ``use_rope``:
+
+            - ``'1d'``: ignored (sequence length is inferred from ``x``)
+            - ``'2d'``: ``(height, width)`` — required
+            - ``'3d'``: ``(time, height, width)`` — required
+
+            For ``'2d'`` with a square grid, this can be inferred from ``N``.
 
         :return: Output tensor of shape ``[B, N, D]``
 
-        :raises ValueError: If ``use_rope=True`` but ``grid_size`` is None
+        :raises ValueError: If the grid_size shape doesn't match ``use_rope``
         """
         B, N, C = x.shape
 
@@ -601,19 +653,27 @@ class Attention(nn.Module):
         if self.use_qk_norm:
             q, k = self.qk_norm(q, k)
 
-        # Apply 2D Rotary Position Embedding
-        if self.use_rope:
+        # Apply Rotary Position Embedding (mode-dependent)
+        if self.rope_mode == "1d":
+            q, k = self.rope(q, k)
+        elif self.rope_mode == "2d":
             if grid_size is None:
-                # Attempt to infer square grid
                 grid_h = grid_w = int(N**0.5)
                 if grid_h * grid_w != N:
                     raise ValueError(
-                        f"use_rope=True requires grid_size parameter for non-square "
+                        f"use_rope='2d' requires grid_size for non-square "
                         f"sequences. Got N={N} which is not a perfect square."
                     )
             else:
                 grid_h, grid_w = grid_size
             q, k = self.rope(q, k, grid_h, grid_w)
+        elif self.rope_mode == "3d":
+            if grid_size is None or len(grid_size) != 3:
+                raise ValueError(
+                    f"use_rope='3d' requires grid_size=(T, H, W); got {grid_size!r}"
+                )
+            grid_t, grid_h, grid_w = grid_size
+            q, k = self.rope(q, k, grid_t, grid_h, grid_w)
 
         # Convert boolean mask to SDPA-compatible float mask
         attn_mask_sdpa = self._prepare_attn_mask(attn_mask, q.dtype, q.device)
@@ -663,7 +723,7 @@ class Attention(nn.Module):
     def extra_repr(self) -> str:
         return (
             f"num_heads={self.num_heads}, head_dim={self.head_dim}, "
-            f"use_rope={self.use_rope}, use_qk_norm={self.use_qk_norm}"
+            f"rope_mode={self.rope_mode!r}, use_qk_norm={self.use_qk_norm}"
         )
 
 
@@ -898,7 +958,7 @@ class TransformerBlock(nn.Module):
         self_attn: bool = True,
         cross_attn: bool = False,
         use_adaln: bool = False,
-        use_rope: bool = False,
+        use_rope: "bool | Literal['1d', '2d', '3d'] | None" = None,
         use_qk_norm: bool = False,
         mlp_type: Literal["gelu", "swiglu"] = "gelu",
         use_layer_scale: bool = False,
@@ -913,7 +973,8 @@ class TransformerBlock(nn.Module):
         self.use_self_attn = self_attn
         self.use_cross_attn = cross_attn
         self.use_adaln = use_adaln
-        self.use_rope = use_rope
+        self.rope_mode = _normalize_rope_mode(use_rope)
+        self.use_rope = self.rope_mode is not None
         self.use_layer_scale = use_layer_scale
 
         if not self_attn and not cross_attn:
@@ -935,22 +996,26 @@ class TransformerBlock(nn.Module):
             if use_layer_scale:
                 self.ls1 = nn.Parameter(layer_scale_init * torch.ones(dim))
 
-        # Cross-attention
+        # Cross-attention. Norms are named ``norm_xattn_q`` / ``norm_xattn_kv``
+        # so the standard ViT (cross_attn=False) state_dict has only ``norm1``
+        # and ``norm2`` — exactly matching timm/torchvision/HF key names.
         if cross_attn:
-            self.norm2_q = nn.LayerNorm(dim, elementwise_affine=not use_adaln)
-            self.norm2_kv = nn.LayerNorm(dim, elementwise_affine=not use_adaln)
+            self.norm_xattn_q = nn.LayerNorm(dim, elementwise_affine=not use_adaln)
+            self.norm_xattn_kv = nn.LayerNorm(dim, elementwise_affine=not use_adaln)
             self.cross_attn = CrossAttention(
                 dim,
                 num_heads=num_heads,
                 attn_drop=attn_drop,
                 proj_drop=proj_drop,
             )
-            self.drop_path2 = DropPath(drop_path) if drop_path > 0.0 else nn.Identity()
+            self.drop_path_xattn = (
+                DropPath(drop_path) if drop_path > 0.0 else nn.Identity()
+            )
             if use_layer_scale:
-                self.ls2 = nn.Parameter(layer_scale_init * torch.ones(dim))
+                self.ls_xattn = nn.Parameter(layer_scale_init * torch.ones(dim))
 
         # MLP
-        self.norm3 = nn.LayerNorm(dim, elementwise_affine=not use_adaln)
+        self.norm2 = nn.LayerNorm(dim, elementwise_affine=not use_adaln)
         mlp_hidden = int(dim * mlp_ratio)
         if mlp_type == "swiglu":
             self.mlp = SwiGLU(dim, mlp_hidden, dim, drop=proj_drop)
@@ -961,9 +1026,9 @@ class TransformerBlock(nn.Module):
                 act_layer=act_layer,
                 drop=proj_drop,
             )
-        self.drop_path3 = DropPath(drop_path) if drop_path > 0.0 else nn.Identity()
+        self.drop_path2 = DropPath(drop_path) if drop_path > 0.0 else nn.Identity()
         if use_layer_scale:
-            self.ls3 = nn.Parameter(layer_scale_init * torch.ones(dim))
+            self.ls2 = nn.Parameter(layer_scale_init * torch.ones(dim))
 
         # AdaLN modulation
         if use_adaln:
@@ -983,7 +1048,7 @@ class TransformerBlock(nn.Module):
         cond: Optional[torch.Tensor] = None,
         attn_mask: Optional[torch.Tensor] = None,
         cross_attn_mask: Optional[torch.Tensor] = None,
-        grid_size: Optional[Tuple[int, int]] = None,
+        grid_size: "Optional[Tuple[int, ...] | int]" = None,
     ) -> torch.Tensor:
         """Forward pass.
 
@@ -992,15 +1057,16 @@ class TransformerBlock(nn.Module):
         :param cond: Conditioning tensor [B, D] (required if use_adaln=True)
         :param attn_mask: Self-attention mask. True = blocked.
         :param cross_attn_mask: Cross-attention mask. True = blocked.
-        :param grid_size: (grid_h, grid_w) for RoPE. Required if use_rope=True.
+        :param grid_size: Grid dims for RoPE. For 2D: (H, W); for 3D: (T, H, W);
+            ignored for 1D.
         :return: Output tensor [B, N, D]
         """
         if self.use_cross_attn and context is None:
             raise ValueError("context required when cross_attn=True")
         if self.use_adaln and cond is None:
             raise ValueError("cond required when use_adaln=True")
-        if self.use_rope and grid_size is None:
-            raise ValueError("grid_size required when use_rope=True")
+        if self.rope_mode in ("2d", "3d") and grid_size is None:
+            raise ValueError(f"grid_size required when use_rope={self.rope_mode!r}")
 
         if self.use_adaln:
             mods = self.adaLN_mlp(cond).chunk(self.num_mods, dim=-1)
@@ -1021,17 +1087,17 @@ class TransformerBlock(nn.Module):
             if self.use_cross_attn:
                 shift, scale, gate = mods[i], mods[i + 1], mods[i + 2]
                 i += 3
-                x = x + gate * self.drop_path2(
+                x = x + gate * self.drop_path_xattn(
                     self.cross_attn(
-                        modulate(self.norm2_q(x), shift, scale),
-                        self.norm2_kv(context),
+                        modulate(self.norm_xattn_q(x), shift, scale),
+                        self.norm_xattn_kv(context),
                         attn_mask=cross_attn_mask,
                     )
                 )
 
             shift, scale, gate = mods[i], mods[i + 1], mods[i + 2]
-            x = x + gate * self.drop_path3(
-                self.mlp(modulate(self.norm3(x), shift, scale))
+            x = x + gate * self.drop_path2(
+                self.mlp(modulate(self.norm2(x), shift, scale))
             )
         else:
             # Standard forward (with optional LayerScale)
@@ -1047,18 +1113,18 @@ class TransformerBlock(nn.Module):
 
             if self.use_cross_attn:
                 cross_out = self.cross_attn(
-                    self.norm2_q(x),
-                    self.norm2_kv(context),
+                    self.norm_xattn_q(x),
+                    self.norm_xattn_kv(context),
                     attn_mask=cross_attn_mask,
                 )
                 if self.use_layer_scale:
-                    cross_out = self.ls2 * cross_out
-                x = x + self.drop_path2(cross_out)
+                    cross_out = self.ls_xattn * cross_out
+                x = x + self.drop_path_xattn(cross_out)
 
-            mlp_out = self.mlp(self.norm3(x))
+            mlp_out = self.mlp(self.norm2(x))
             if self.use_layer_scale:
-                mlp_out = self.ls3 * mlp_out
-            x = x + self.drop_path3(mlp_out)
+                mlp_out = self.ls2 * mlp_out
+            x = x + self.drop_path2(mlp_out)
 
         return x
 
@@ -1069,6 +1135,7 @@ class FlexibleTransformer(nn.Module):
     Unified backbone for:
     - **MAE decoder**: `self_attn=True, cross_attn=False, use_adaln=False`
     - **IJEPA predictor**: `self_attn=True, cross_attn=True, use_adaln=False`
+    - **IWM predictor**: IJEPA predictor + `query_cond_net` (action-conditioned queries)
     - **DiT / Flow**: `self_attn=True, cross_attn=True/False, use_adaln=True`
     - **MaskGIT**: `self_attn=True, cross_attn=False, use_adaln=True, add_mask_token=True`
     - **Lightweight predictor**: `self_attn=True, cross_attn=False, use_adaln=False, num_registers>0`
@@ -1099,6 +1166,11 @@ class FlexibleTransformer(nn.Module):
     :param add_mask_token: Enable learnable [MASK] token for masked prediction.
         When enabled, use `context_mask` and/or `query_mask` in forward() to
         replace tokens at specified positions with the [MASK] token.
+    :param query_cond_net: Network conditioning the query tokens on a per-sample
+        vector (None disables). When set, pass `query_cond` in forward(): it is
+        concatenated to every query token after positional embedding and mapped
+        back by this network, which must take `hidden_dim + C` features and return
+        `hidden_dim` (feature conditioning, as in IWM).
 
     Example::
 
@@ -1224,8 +1296,10 @@ class FlexibleTransformer(nn.Module):
         self_attn: bool = True,
         cross_attn: bool = True,
         use_adaln: bool = True,
-        pos_embed_type: Literal["sincos_1d", "sincos_2d", "learned"] = "sincos_2d",
-        grid_size: Optional[int | tuple[int, int]] = None,
+        pos_embed_type: Literal[
+            "sincos_1d", "sincos_2d", "sincos_3d", "learned", "none"
+        ] = "sincos_2d",
+        grid_size: "Optional[int | tuple[int, int] | tuple[int, int, int]]" = None,
         drop_path_rate: float = 0.0,
         attn_drop: float = 0.0,
         proj_drop: float = 0.0,
@@ -1233,6 +1307,22 @@ class FlexibleTransformer(nn.Module):
         num_prefix_tokens: int = 1,
         num_registers: int = 0,
         add_mask_token: bool = False,
+        # Modern transformer features forwarded to every TransformerBlock.
+        # Use ``pos_embed_type='none'`` together with ``use_rope='2d'`` (or
+        # ``'3d'``) to get pure RoPE-2D/3D positional encoding (no additive
+        # pos_embed). Caveat: RoPE-2D/3D in the underlying ``Attention``
+        # treats the entire token sequence as a (grid_h × grid_w) grid, so
+        # combining it with non-zero ``num_prefix_tokens`` or
+        # ``num_registers`` is not generally meaningful — those extra tokens
+        # share the patch-grid rotation. For a pure image encoder with
+        # RoPE-2D set ``num_prefix_tokens=0, num_registers=0``.
+        use_rope: "bool | Literal['1d', '2d', '3d'] | None" = None,
+        use_qk_norm: bool = False,
+        mlp_type: Literal["gelu", "swiglu"] = "gelu",
+        use_layer_scale: bool = False,
+        layer_scale_init: float = 1e-5,
+        max_grid_size: int = 32,
+        query_cond_net: Optional[nn.Module] = None,
     ):
         super().__init__()
         if hidden_dim % num_heads != 0:
@@ -1246,6 +1336,28 @@ class FlexibleTransformer(nn.Module):
         self.use_cross_attn = cross_attn
         self.use_adaln = use_adaln
         self.add_mask_token = add_mask_token
+        self.rope_mode = _normalize_rope_mode(use_rope)
+        # Stash the (grid_h, grid_w[, grid_d]) tuple needed by RoPE-2D/3D.
+        # The blocks need it on every forward call.
+        self._rope_grid: Optional[Tuple[int, ...]] = None
+        if self.rope_mode in ("2d", "3d"):
+            if grid_size is None:
+                raise ValueError(
+                    f"use_rope={self.rope_mode!r} requires grid_size at __init__"
+                )
+            if isinstance(grid_size, int):
+                grid_size_tuple = (grid_size, grid_size)
+            else:
+                grid_size_tuple = tuple(grid_size)
+            if self.rope_mode == "2d" and len(grid_size_tuple) != 2:
+                raise ValueError(
+                    f"use_rope='2d' needs grid_size=(H, W); got {grid_size_tuple!r}"
+                )
+            if self.rope_mode == "3d" and len(grid_size_tuple) != 3:
+                raise ValueError(
+                    f"use_rope='3d' needs grid_size=(T, H, W); got {grid_size_tuple!r}"
+                )
+            self._rope_grid = grid_size_tuple
 
         # Input/output projections
         self.context_proj = nn.Linear(input_dim, hidden_dim)
@@ -1268,12 +1380,37 @@ class FlexibleTransformer(nn.Module):
                 hidden_dim, num_patches, mode="2d", grid_size=grid_size
             )
             self.register_buffer("pos_embed", pe.unsqueeze(0))
+        elif pos_embed_type == "sincos_3d":
+            if grid_size is None or not (
+                isinstance(grid_size, tuple) and len(grid_size) == 3
+            ):
+                raise ValueError(
+                    f"sincos_3d requires grid_size=(T, H, W); got {grid_size!r}"
+                )
+            if grid_size[0] * grid_size[1] * grid_size[2] != num_patches:
+                raise ValueError(
+                    f"grid_size {grid_size} has {grid_size[0] * grid_size[1] * grid_size[2]} "
+                    f"elements but num_patches={num_patches}"
+                )
+            pe = get_sincos_pos_embed(
+                hidden_dim, num_patches, mode="3d", grid_size=grid_size
+            )
+            self.register_buffer("pos_embed", pe.unsqueeze(0))
         elif pos_embed_type == "sincos_1d":
             pe = get_sincos_pos_embed(hidden_dim, num_patches, mode="1d")
             self.register_buffer("pos_embed", pe.unsqueeze(0))
-        else:  # learned
+        elif pos_embed_type == "none":
+            # No additive positional embed (typically paired with RoPE).
+            # Register zeros so downstream gather/add code is unchanged.
+            self.register_buffer("pos_embed", torch.zeros(1, num_patches, hidden_dim))
+        elif pos_embed_type == "learned":
             self.pos_embed = nn.Parameter(torch.zeros(1, num_patches, hidden_dim))
             trunc_normal_(self.pos_embed, std=0.02)
+        else:
+            raise ValueError(
+                f"pos_embed_type must be one of 'sincos_1d', 'sincos_2d', "
+                f"'sincos_3d', 'learned', 'none'; got {pos_embed_type!r}"
+            )
 
         # Prefix token positional embeddings (content comes from input)
         if num_prefix_tokens > 0:
@@ -1298,6 +1435,8 @@ class FlexibleTransformer(nn.Module):
             self.mask_token = nn.Parameter(torch.zeros(1, 1, hidden_dim))
             nn.init.normal_(self.mask_token, std=0.02)
 
+        self.query_cond_net = query_cond_net
+
         # Time embedding MLP (only needed for AdaLN)
         if use_adaln:
             self.time_mlp = nn.Sequential(
@@ -1317,6 +1456,12 @@ class FlexibleTransformer(nn.Module):
                     self_attn=self_attn,
                     cross_attn=cross_attn,
                     use_adaln=use_adaln,
+                    use_rope=use_rope,
+                    use_qk_norm=use_qk_norm,
+                    mlp_type=mlp_type,
+                    use_layer_scale=use_layer_scale,
+                    layer_scale_init=layer_scale_init,
+                    max_grid_size=max_grid_size,
                     drop_path=dpr[i],
                     attn_drop=attn_drop,
                     proj_drop=proj_drop,
@@ -1415,6 +1560,9 @@ class FlexibleTransformer(nn.Module):
         context_mask: Optional[torch.Tensor] = None,
         query_mask: Optional[torch.Tensor] = None,
         attn_mask: Optional[torch.Tensor] = None,
+        query_cond: Optional[torch.Tensor] = None,
+        context_pos: Optional[torch.Tensor] = None,
+        query_pos: Optional[torch.Tensor] = None,
     ) -> torch.Tensor | tuple[torch.Tensor, torch.Tensor]:
         """Forward pass.
 
@@ -1443,6 +1591,12 @@ class FlexibleTransformer(nn.Module):
             For leave-one-out prediction, use `torch.eye(T, dtype=torch.bool)`.
             Only applies to joint attention mode (cross_attn=False).
             The mask is automatically expanded to account for registers.
+        :param query_cond: Per-sample conditioning vector [B, C], applied to every
+            query token. Required if and only if query_cond_net was given.
+        :param context_pos: Explicit context position embeddings [B, N_ctx, hidden_dim].
+            If None, use context_idx with generated grid-based positional embeddings.
+        :param query_pos: Explicit query position embeddings [B, N_qry, hidden_dim].
+            If None, use query_idx with generated grid-based positional embeddings.
         :return: Output embeddings. Shape depends on mode:
             - cross_attn=True: [B, N_qry, output_dim]
             - cross_attn=False, return_all=False: [B, N_qry, output_dim]
@@ -1472,6 +1626,8 @@ class FlexibleTransformer(nn.Module):
                     "context_mask or query_mask provided but "
                     "add_mask_token=False at initialization"
                 )
+        if (query_cond is None) != (self.query_cond_net is None):
+            raise ValueError("query_cond and query_cond_net must be used together")
 
         if num_prefix is None:
             num_prefix = self.num_prefix_tokens
@@ -1484,14 +1640,24 @@ class FlexibleTransformer(nn.Module):
         if context_mask is not None:
             mask_tokens = self.mask_token.expand_as(context)
             context = torch.where(context_mask.unsqueeze(-1), mask_tokens, context)
-        context = context + self._gather_pos(context_idx, num_prefix)
+        context = context + (
+            context_pos
+            if context_pos is not None
+            else self._gather_pos(context_idx, num_prefix)
+        )
 
         # Project queries and optionally replace masked positions with [MASK] token
         queries = self.query_proj(queries)
         if query_mask is not None:
             mask_tokens = self.mask_token.expand_as(queries)
             queries = torch.where(query_mask.unsqueeze(-1), mask_tokens, queries)
-        queries = queries + self._gather_pos(query_idx)
+        queries = queries + (
+            query_pos if query_pos is not None else self._gather_pos(query_idx)
+        )
+        if query_cond is not None:
+            query_cond = query_cond.to(queries.dtype).unsqueeze(1)
+            query_cond = query_cond.expand(-1, queries.shape[1], -1)
+            queries = self.query_cond_net(torch.cat([queries, query_cond], dim=-1))
 
         n_context_orig = context.shape[1]  # before adding registers
         n_queries = queries.shape[1]
@@ -1515,7 +1681,11 @@ class FlexibleTransformer(nn.Module):
             # attn_mask not typically used here, but could be passed for cross-attn masking
             for block in self.blocks:
                 queries = block(
-                    queries, context=context, cond=cond, attn_mask=attn_mask
+                    queries,
+                    context=context,
+                    cond=cond,
+                    attn_mask=attn_mask,
+                    grid_size=self._rope_grid,
                 )
             out = self.output_proj(self.final_norm(queries))
 
@@ -1536,7 +1706,9 @@ class FlexibleTransformer(nn.Module):
             )
 
         for block in self.blocks:
-            x = block(x, cond=cond, attn_mask=expanded_attn_mask)
+            x = block(
+                x, cond=cond, attn_mask=expanded_attn_mask, grid_size=self._rope_grid
+            )
         x = self.final_norm(x)
 
         # Extract register outputs if needed
@@ -1979,8 +2151,14 @@ class PositionalEncoding2D(nn.Module):
         x1, x2, x3, x4 = patches.split(d_quarter, dim=-1)
 
         # Get frequencies (interpolate if needed)
-        freqs_h = self.freqs_h[:grid_h, :d_quarter]  # [H, d_quarter]
-        freqs_w = self.freqs_w[:grid_w, :d_quarter]  # [W, d_quarter]
+        freqs_h = self.freqs_h
+        freqs_w = self.freqs_w
+        if grid_h > freqs_h.shape[0]:
+            freqs_h = self._build_rope_freqs(d_quarter, grid_h).to(freqs_h)
+        if grid_w > freqs_w.shape[0]:
+            freqs_w = self._build_rope_freqs(d_quarter, grid_w).to(freqs_w)
+        freqs_h = freqs_h[:grid_h, :d_quarter]
+        freqs_w = freqs_w[:grid_w, :d_quarter]
 
         # Apply rotation to height dimension (x1, x2)
         cos_h = torch.cos(freqs_h).unsqueeze(1)  # [H, 1, d_quarter]
@@ -2045,3 +2223,521 @@ class PositionalEncoding2D(nn.Module):
         patch_pos = patch_pos.permute(0, 2, 3, 1).reshape(1, target_h * target_w, D)
 
         return torch.cat([prefix_pos, patch_pos], dim=1)
+
+
+class ViT(nn.Module):
+    """Vision Transformer (Dosovitskiy et al., 2021).
+
+    A standard ViT encoder/classifier composed from the building blocks in this
+    module: ``PatchEmbed`` → optional CLS / register tokens → positional embed →
+    stack of :class:`TransformerBlock` → final ``LayerNorm`` → optional pool →
+    optional classification head.
+
+    Configurations match timm / torchvision / HF: same ``embed_dim``, ``depth``,
+    ``num_heads``, and ``mlp_ratio`` for the standard tiny / small / base /
+    large / huge variants. Use the factory functions (``vit_tiny_patch16_224``,
+    ``vit_base_patch16_224``, ...) for the named presets.
+
+    Checkpoint compatibility: with the default settings (``cross_attn`` not in
+    use, ``use_qk_norm=False``, ``layer_norm_eps=1e-6``), the parameter names
+    and tensor shapes are identical to timm's ViT, so a timm pretrained
+    state_dict loads cleanly with ``model.load_state_dict(timm_state_dict)``
+    and produces bit-identical outputs. Enabling ``use_qk_norm=True`` adds a
+    ``qk_norm`` submodule whose keys differ from timm's ``q_norm`` / ``k_norm``
+    convention; loading a non-matching checkpoint will fail loudly.
+
+    :param img_size: Input image size (int or (H, W)).
+    :param patch_size: Patch size (int or (H, W)).
+    :param in_chans: Number of input channels.
+    :param num_classes: Number of classes for the head. ``0`` means no head
+        (use the model as a feature extractor; ``forward`` returns the pooled
+        feature when ``global_pool != ''`` else the token sequence).
+    :param embed_dim: Token embedding dimension.
+    :param depth: Number of transformer blocks.
+    :param num_heads: Number of attention heads. Must divide ``embed_dim``.
+    :param mlp_ratio: MLP hidden dim multiplier (``mlp_hidden = embed_dim * mlp_ratio``).
+    :param class_token: If True, prepend a learnable CLS token.
+    :param num_reg_tokens: Number of learnable register tokens (DINOv2-style).
+    :param global_pool: Pooling for the classification head:
+
+        - ``'token'``: use the CLS token (requires ``class_token=True``)
+        - ``'avg'``: mean over patch tokens
+        - ``'avg_token'``: average of CLS and mean of patches
+        - ``''``: no pooling — ``forward`` returns the full token sequence
+
+    :param pos_embed_type: ``'learned'`` (default, matches timm/HF), ``'sincos_2d'``,
+        or ``'none'`` (typically paired with ``use_rope``).
+    :param drop_rate: Dropout applied after positional embedding.
+    :param attn_drop: Dropout on attention weights inside blocks.
+    :param proj_drop: Dropout on attention output / MLP projection.
+    :param drop_path_rate: Stochastic depth rate; linearly increased through layers.
+    :param use_rope: Optional Rotary Position Embedding mode (forwarded to blocks).
+        See :class:`Attention`. Note RoPE-2D treats the full token sequence as a
+        2D grid, so combining with ``class_token``/``num_reg_tokens`` is awkward.
+    :param use_qk_norm: Enable Query-Key normalization in attention.
+    :param mlp_type: ``'gelu'`` (default) or ``'swiglu'``.
+    :param use_layer_scale: Enable LayerScale on residual connections.
+    :param layer_scale_init: Initial LayerScale value.
+    :param layer_norm_eps: Epsilon for every ``LayerNorm`` in the model
+        (blocks + final norm). Defaults to ``1e-6`` to match timm and
+        torchvision (both use ``partial(nn.LayerNorm, eps=1e-6)``). HF's
+        ``ViTModel`` uses ``1e-12``; pass that explicitly for HF parity.
+
+    Example::
+
+        # Feature extractor (no head): forward returns the pooled CLS feature
+        model = ViT(
+            img_size=224,
+            patch_size=16,
+            embed_dim=768,
+            depth=12,
+            num_heads=12,
+            num_classes=0,
+        )
+        feats = model(torch.randn(2, 3, 224, 224))  # [2, 768]
+
+        # Classifier
+        model = ViT(num_classes=1000)
+        logits = model(torch.randn(2, 3, 224, 224))  # [2, 1000]
+
+        # Token-level features (no pooling, no head)
+        model = ViT(num_classes=0, global_pool="")
+        tokens = model(torch.randn(2, 3, 224, 224))  # [2, 1 + 196, 768]
+    """
+
+    def __init__(
+        self,
+        img_size: Union[int, Tuple[int, int]] = 224,
+        patch_size: Union[int, Tuple[int, int]] = 16,
+        in_chans: int = 3,
+        num_classes: int = 0,
+        embed_dim: int = 768,
+        depth: int = 12,
+        num_heads: int = 12,
+        mlp_ratio: float = 4.0,
+        class_token: bool = True,
+        num_reg_tokens: int = 0,
+        global_pool: Literal["token", "avg", "avg_token", ""] = "token",
+        pos_embed_type: Literal["learned", "sincos_2d", "none"] = "learned",
+        drop_rate: float = 0.0,
+        attn_drop: float = 0.0,
+        proj_drop: float = 0.0,
+        drop_path_rate: float = 0.0,
+        use_rope: "bool | Literal['1d', '2d', '3d'] | None" = None,
+        use_qk_norm: bool = False,
+        mlp_type: Literal["gelu", "swiglu"] = "gelu",
+        use_layer_scale: bool = False,
+        layer_scale_init: float = 1e-5,
+        layer_norm_eps: float = 1e-6,
+    ):
+        super().__init__()
+        if global_pool == "token" and not class_token:
+            raise ValueError("global_pool='token' requires class_token=True")
+        if global_pool == "" and num_classes > 0:
+            raise ValueError(
+                "num_classes > 0 requires global_pool != '' (need to pool before head)"
+            )
+        if global_pool not in ("token", "avg", "avg_token", ""):
+            raise ValueError(
+                f"global_pool must be one of 'token', 'avg', 'avg_token', ''; got {global_pool!r}"
+            )
+
+        self.num_classes = num_classes
+        self.embed_dim = embed_dim
+        self.global_pool = global_pool
+        self.has_class_token = class_token
+        self.num_reg_tokens = num_reg_tokens
+        self.num_prefix_tokens = (1 if class_token else 0) + num_reg_tokens
+
+        self.patch_embed = PatchEmbed(
+            img_size=img_size,
+            patch_size=patch_size,
+            in_chans=in_chans,
+            embed_dim=embed_dim,
+        )
+        num_patches = self.patch_embed.num_patches
+        gs = self.patch_embed.grid_size
+        self.grid_size = gs if isinstance(gs, tuple) else (gs, gs)
+        ps = self.patch_embed.patch_size
+        self.patch_size = ps if isinstance(ps, tuple) else (ps, ps)
+
+        if class_token:
+            self.cls_token = nn.Parameter(torch.zeros(1, 1, embed_dim))
+            trunc_normal_(self.cls_token, std=0.02)
+        else:
+            self.register_parameter("cls_token", None)
+        if num_reg_tokens > 0:
+            self.reg_token = nn.Parameter(torch.zeros(1, num_reg_tokens, embed_dim))
+            trunc_normal_(self.reg_token, std=0.02)
+        else:
+            self.register_parameter("reg_token", None)
+
+        self.rope_mode = _normalize_rope_mode(use_rope)
+        self.use_rope = self.rope_mode is not None
+        if self.use_rope:
+            # RoPE encodes positions inside attention; no additive pos embed.
+            self.register_parameter("pos_embed", None)
+            self.pos_embed_type = "none"
+        else:
+            self.pos_embed_type = pos_embed_type
+            total_pos = self.num_prefix_tokens + num_patches
+            if pos_embed_type == "learned":
+                self.pos_embed = nn.Parameter(torch.zeros(1, total_pos, embed_dim))
+                trunc_normal_(self.pos_embed, std=0.02)
+            elif pos_embed_type == "sincos_2d":
+                pe = get_sincos_pos_embed(
+                    embed_dim, num_patches, mode="2d", grid_size=self.grid_size
+                )
+                if self.num_prefix_tokens > 0:
+                    pe = torch.cat(
+                        [torch.zeros(self.num_prefix_tokens, embed_dim), pe], dim=0
+                    )
+                self.register_buffer("pos_embed", pe.unsqueeze(0))
+            elif pos_embed_type == "none":
+                self.register_parameter("pos_embed", None)
+            else:
+                raise ValueError(
+                    f"pos_embed_type must be 'learned', 'sincos_2d', or 'none'; got {pos_embed_type!r}"
+                )
+
+        self.pos_drop = nn.Dropout(drop_rate)
+
+        dpr = [x.item() for x in torch.linspace(0, drop_path_rate, depth)]
+        self.blocks = nn.ModuleList(
+            [
+                TransformerBlock(
+                    dim=embed_dim,
+                    num_heads=num_heads,
+                    mlp_ratio=mlp_ratio,
+                    self_attn=True,
+                    cross_attn=False,
+                    use_adaln=False,
+                    use_rope=use_rope,
+                    use_qk_norm=use_qk_norm,
+                    mlp_type=mlp_type,
+                    use_layer_scale=use_layer_scale,
+                    layer_scale_init=layer_scale_init,
+                    drop_path=dpr[i],
+                    attn_drop=attn_drop,
+                    proj_drop=proj_drop,
+                )
+                for i in range(depth)
+            ]
+        )
+        self.norm = nn.LayerNorm(embed_dim)
+
+        if num_classes > 0:
+            self.head = nn.Linear(embed_dim, num_classes)
+            trunc_normal_(self.head.weight, std=0.02)
+            nn.init.zeros_(self.head.bias)
+        else:
+            self.head = nn.Identity()
+
+        # Apply chosen eps to every LayerNorm (default 1e-6 = timm/torchvision).
+        # nn.LayerNorm.eps is a plain float attribute; safe to override post-init.
+        for mod in self.modules():
+            if isinstance(mod, nn.LayerNorm):
+                mod.eps = layer_norm_eps
+
+    def _resolved_pos_embed(self, grid_h: int, grid_w: int) -> Optional[torch.Tensor]:
+        if self.pos_embed is None:
+            return None
+        if (grid_h, grid_w) == self.grid_size:
+            return self.pos_embed
+        return interpolate_pos_embed(
+            self.pos_embed, self.grid_size, (grid_h, grid_w), self.num_prefix_tokens
+        )
+
+    def forward_features(self, x: torch.Tensor) -> torch.Tensor:
+        """Encode an image batch to a token sequence (after final norm).
+
+        :param x: ``[B, C, H, W]``
+        :return: ``[B, num_prefix + N, embed_dim]``
+        """
+        B, _, H, W = x.shape
+        ph, pw = self.patch_size
+        grid_h, grid_w = H // ph, W // pw
+
+        x = self.patch_embed(x)
+        if x.ndim == 4:
+            x = x.flatten(2).transpose(1, 2)
+
+        prefix = []
+        if self.cls_token is not None:
+            prefix.append(self.cls_token.expand(B, -1, -1))
+        if self.reg_token is not None:
+            prefix.append(self.reg_token.expand(B, -1, -1))
+        if prefix:
+            x = torch.cat(prefix + [x], dim=1)
+
+        pos = self._resolved_pos_embed(grid_h, grid_w)
+        if pos is not None:
+            x = x + pos
+        x = self.pos_drop(x)
+
+        block_kwargs = {"grid_size": (grid_h, grid_w)} if self.use_rope else {}
+        for blk in self.blocks:
+            x = blk(x, **block_kwargs)
+        return self.norm(x)
+
+    def forward_head(self, x: torch.Tensor) -> torch.Tensor:
+        """Pool tokens and apply the classification head.
+
+        :param x: Token sequence ``[B, num_prefix + N, embed_dim]``.
+        :return: Pooled features (``[B, embed_dim]``) or class logits
+            (``[B, num_classes]``) depending on ``num_classes``. If
+            ``global_pool == ''``, returns the full sequence unchanged
+            (``head`` is required to be Identity in that case).
+        """
+        if self.global_pool == "token":
+            x = x[:, 0]
+        elif self.global_pool == "avg":
+            x = x[:, self.num_prefix_tokens :].mean(dim=1)
+        elif self.global_pool == "avg_token":
+            patch_avg = x[:, self.num_prefix_tokens :].mean(dim=1)
+            x = 0.5 * (x[:, 0] + patch_avg)
+        return self.head(x)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return self.forward_head(self.forward_features(x))
+
+
+# -----------------------------------------------------------------------------
+# Standard ViT presets — configurations match timm / torchvision / HF.
+#
+# Sizes (Dosovitskiy et al. 2021; Touvron et al. 2021 for Tiny):
+#   Tiny:     embed_dim=192,  depth=12, num_heads=3
+#   Small:    embed_dim=384,  depth=12, num_heads=6
+#   Base:     embed_dim=768,  depth=12, num_heads=12
+#   Large:    embed_dim=1024, depth=24, num_heads=16
+#   Huge:     embed_dim=1280, depth=32, num_heads=16
+#   Giant:    embed_dim=1408, depth=40, num_heads=16, mlp_ratio=48/11
+#   Gigantic: embed_dim=1664, depth=48, num_heads=16, mlp_ratio=64/13
+#
+# All variants use mlp_ratio=4 unless noted, qkv_bias=True (Attention default),
+# class_token=True, global_pool='token', and learned absolute pos embeddings.
+# -----------------------------------------------------------------------------
+
+
+def vit_tiny_patch16_224(**kwargs) -> ViT:
+    """ViT-Tiny/16 @ 224. ``embed_dim=192, depth=12, heads=3``."""
+    return ViT(
+        img_size=224, patch_size=16, embed_dim=192, depth=12, num_heads=3, **kwargs
+    )
+
+
+def vit_tiny_patch16_384(**kwargs) -> ViT:
+    """ViT-Tiny/16 @ 384."""
+    return ViT(
+        img_size=384, patch_size=16, embed_dim=192, depth=12, num_heads=3, **kwargs
+    )
+
+
+def vit_small_patch32_224(**kwargs) -> ViT:
+    """ViT-Small/32 @ 224. ``embed_dim=384, depth=12, heads=6``."""
+    return ViT(
+        img_size=224, patch_size=32, embed_dim=384, depth=12, num_heads=6, **kwargs
+    )
+
+
+def vit_small_patch32_384(**kwargs) -> ViT:
+    """ViT-Small/32 @ 384."""
+    return ViT(
+        img_size=384, patch_size=32, embed_dim=384, depth=12, num_heads=6, **kwargs
+    )
+
+
+def vit_small_patch16_224(**kwargs) -> ViT:
+    """ViT-Small/16 @ 224."""
+    return ViT(
+        img_size=224, patch_size=16, embed_dim=384, depth=12, num_heads=6, **kwargs
+    )
+
+
+def vit_small_patch16_384(**kwargs) -> ViT:
+    """ViT-Small/16 @ 384."""
+    return ViT(
+        img_size=384, patch_size=16, embed_dim=384, depth=12, num_heads=6, **kwargs
+    )
+
+
+def vit_small_patch14_224(**kwargs) -> ViT:
+    """ViT-Small/14 @ 224 (DINOv2 patch size)."""
+    return ViT(
+        img_size=224, patch_size=14, embed_dim=384, depth=12, num_heads=6, **kwargs
+    )
+
+
+def vit_small_patch8_224(**kwargs) -> ViT:
+    """ViT-Small/8 @ 224 (DINO patch size)."""
+    return ViT(
+        img_size=224, patch_size=8, embed_dim=384, depth=12, num_heads=6, **kwargs
+    )
+
+
+def vit_base_patch32_224(**kwargs) -> ViT:
+    """ViT-Base/32 @ 224. ``embed_dim=768, depth=12, heads=12``."""
+    return ViT(
+        img_size=224, patch_size=32, embed_dim=768, depth=12, num_heads=12, **kwargs
+    )
+
+
+def vit_base_patch32_384(**kwargs) -> ViT:
+    """ViT-Base/32 @ 384."""
+    return ViT(
+        img_size=384, patch_size=32, embed_dim=768, depth=12, num_heads=12, **kwargs
+    )
+
+
+def vit_base_patch16_224(**kwargs) -> ViT:
+    """ViT-Base/16 @ 224."""
+    return ViT(
+        img_size=224, patch_size=16, embed_dim=768, depth=12, num_heads=12, **kwargs
+    )
+
+
+def vit_base_patch16_384(**kwargs) -> ViT:
+    """ViT-Base/16 @ 384."""
+    return ViT(
+        img_size=384, patch_size=16, embed_dim=768, depth=12, num_heads=12, **kwargs
+    )
+
+
+def vit_base_patch14_224(**kwargs) -> ViT:
+    """ViT-Base/14 @ 224 (DINOv2 patch size)."""
+    return ViT(
+        img_size=224, patch_size=14, embed_dim=768, depth=12, num_heads=12, **kwargs
+    )
+
+
+def vit_base_patch8_224(**kwargs) -> ViT:
+    """ViT-Base/8 @ 224 (DINO patch size)."""
+    return ViT(
+        img_size=224, patch_size=8, embed_dim=768, depth=12, num_heads=12, **kwargs
+    )
+
+
+def vit_large_patch32_224(**kwargs) -> ViT:
+    """ViT-Large/32 @ 224. ``embed_dim=1024, depth=24, heads=16``."""
+    return ViT(
+        img_size=224, patch_size=32, embed_dim=1024, depth=24, num_heads=16, **kwargs
+    )
+
+
+def vit_large_patch32_384(**kwargs) -> ViT:
+    """ViT-Large/32 @ 384."""
+    return ViT(
+        img_size=384, patch_size=32, embed_dim=1024, depth=24, num_heads=16, **kwargs
+    )
+
+
+def vit_large_patch16_224(**kwargs) -> ViT:
+    """ViT-Large/16 @ 224."""
+    return ViT(
+        img_size=224, patch_size=16, embed_dim=1024, depth=24, num_heads=16, **kwargs
+    )
+
+
+def vit_large_patch16_384(**kwargs) -> ViT:
+    """ViT-Large/16 @ 384."""
+    return ViT(
+        img_size=384, patch_size=16, embed_dim=1024, depth=24, num_heads=16, **kwargs
+    )
+
+
+def vit_large_patch14_224(**kwargs) -> ViT:
+    """ViT-Large/14 @ 224 (CLIP / DINOv2 patch size)."""
+    return ViT(
+        img_size=224, patch_size=14, embed_dim=1024, depth=24, num_heads=16, **kwargs
+    )
+
+
+def vit_huge_patch14_224(**kwargs) -> ViT:
+    """ViT-Huge/14 @ 224. ``embed_dim=1280, depth=32, heads=16``."""
+    return ViT(
+        img_size=224, patch_size=14, embed_dim=1280, depth=32, num_heads=16, **kwargs
+    )
+
+
+def vit_huge_patch16_224(**kwargs) -> ViT:
+    """ViT-Huge/16 @ 224."""
+    return ViT(
+        img_size=224, patch_size=16, embed_dim=1280, depth=32, num_heads=16, **kwargs
+    )
+
+
+def vit_giant_patch14_224(**kwargs) -> ViT:
+    """ViT-Giant/14 @ 224. ``embed_dim=1408, depth=40, heads=16, mlp_ratio=48/11``."""
+    return ViT(
+        img_size=224,
+        patch_size=14,
+        embed_dim=1408,
+        depth=40,
+        num_heads=16,
+        mlp_ratio=48 / 11,
+        **kwargs,
+    )
+
+
+def vit_gigantic_patch14_224(**kwargs) -> ViT:
+    """ViT-Gigantic/14 @ 224. ``embed_dim=1664, depth=48, heads=16, mlp_ratio=64/13``."""
+    return ViT(
+        img_size=224,
+        patch_size=14,
+        embed_dim=1664,
+        depth=48,
+        num_heads=16,
+        mlp_ratio=64 / 13,
+        **kwargs,
+    )
+
+
+def vit_enormous_patch14_224(**kwargs) -> ViT:
+    """ViT-e/14 @ 224 (PaLI "enormous"). ``embed_dim=1792, depth=56, heads=16, mlp_ratio=15360/1792``.
+
+    Plain ViT, timm-compatible like the other presets (gelu MLP, learned absolute
+    pos embed, no QK-norm). ``1792 / 16 = 112`` head_dim.
+
+    Reference: Chen et al., "PaLI: A Jointly-Scaled Multilingual Language-Image Model" (2022).
+    """
+    return ViT(
+        img_size=224,
+        patch_size=14,
+        embed_dim=1792,
+        depth=56,
+        num_heads=16,
+        mlp_ratio=15360 / 1792,
+        **kwargs,
+    )
+
+
+def vit_intern6b_patch14_448(**kwargs) -> ViT:
+    """InternViT-6B/14 @ 448 architecture. ``embed_dim=3200, depth=48, heads=25, mlp_ratio=4``.
+
+    Matches the *shape* of OpenGVLab's InternViT-6B (``3200 / 25 = 128`` head_dim,
+    448px input → 32×32 patch grid). Enables learnable-stabilizer features used by
+    InternViT: ``use_qk_norm=True`` and ``use_layer_scale=True`` (LayerScale init
+    ``0.1``).
+
+    Note:
+        This builds a randomly-initialized model with the InternViT-6B
+        configuration. It is NOT checkpoint-compatible with the official
+        InternViT-6B weights: this module's :class:`QKNorm` is non-affine and
+        uses a ``qk_norm`` submodule, whereas InternViT uses learnable
+        ``attn.q_norm`` / ``attn.k_norm``. Loading the pretrained checkpoint
+        requires an affine QK-norm and a key-remap step (not done here).
+
+    Reference: Chen et al., "InternVL: Scaling up Vision Foundation Models ..." (2023).
+    """
+    return ViT(
+        img_size=448,
+        patch_size=14,
+        embed_dim=3200,
+        depth=48,
+        num_heads=25,
+        mlp_ratio=4.0,
+        use_qk_norm=True,
+        use_layer_scale=True,
+        layer_scale_init=0.1,
+        **kwargs,
+    )

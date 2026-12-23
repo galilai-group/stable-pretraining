@@ -4,9 +4,11 @@ This module provides dataset utilities, data loading, transformations,
 and other data-related functionality for the stable-pretraining framework.
 """
 
-from . import dataset_stats, sampler, synthetic_data, transforms
+from . import dataset_stats, gpu_transforms, sampler, synthetic_data, transforms
 from .collate import Collator
 from .datasets import Dataset, FromTorchDataset, HFDataset, Subset
+from .point_cloud import PointCloudTransform
+from .gpu_transforms import GPUCompose, MultiView, StackedMultiView, ToDevice
 from .download import bulk_download, download
 from .module import DataModule
 from .sampler import RandomBatchSampler, RepeatedRandomSampler, SupervisedBatchSampler
@@ -23,6 +25,24 @@ from .synthetic_data import (
 )
 from .utils import fold_views, random_split
 
+# Video (Lance-backed) — guard against environments where the cv2 native lib
+# can't load (e.g. missing libGL on a headless server with the GUI wheel
+# installed). The library still works for everything else.
+try:
+    from .video import LanceVideoSegments, build_lance_video_dataset  # noqa: F401
+
+    _VIDEO_AVAILABLE = True
+except ImportError:
+    _VIDEO_AVAILABLE = False
+
+# Image (Lance-backed) — same cv2-guard rationale as video above.
+try:
+    from .images import LanceImageDataset, build_lance_image_dataset  # noqa: F401
+
+    _IMAGE_AVAILABLE = True
+except ImportError:
+    _IMAGE_AVAILABLE = False
+
 # Backward compatibility
 static = dataset_stats
 # Legacy imports - these modules are now consolidated
@@ -34,12 +54,21 @@ __all__ = [
     "dataset_stats",
     "static",  # Backward compatibility
     "transforms",
+    "gpu_transforms",
     "sampler",
     "synthetic_data",
     # Core classes
     "DataModule",
     "Collator",
     "Dataset",
+    "PointCloudTransform",
+    # GPU-side transforms (ToDevice + GPUCompose + view fan-out wrappers
+    # are kornia-free; the kornia-backed ops live in ``gpu_transforms``
+    # submodule)
+    "ToDevice",
+    "GPUCompose",
+    "StackedMultiView",
+    "MultiView",
     # Real data wrappers
     "FromTorchDataset",
     "HFDataset",
@@ -68,3 +97,9 @@ __all__ = [
     "noise",
     "manifold",
 ]
+
+if _VIDEO_AVAILABLE:
+    __all__.extend(["LanceVideoSegments", "build_lance_video_dataset"])
+
+if _IMAGE_AVAILABLE:
+    __all__.extend(["LanceImageDataset", "build_lance_image_dataset"])

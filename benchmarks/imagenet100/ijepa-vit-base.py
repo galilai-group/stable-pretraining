@@ -22,16 +22,13 @@ def main():
 
     def ijepa_forward(self, batch, stage):
         output = IJEPA.forward(self, batch["image"])
-        embedding = output.embedding.mean(dim=1)
+        embedding = output.embedding  # mean-pooled patch features [B, D]
         if self.training:
             embedding = embedding.detach()
 
-        self.log(
-            f"{stage}/loss", output.loss, on_step=True, on_epoch=True, sync_dist=True
-        )
-
+        # forward.ijepa logs the training loss; eval computes none
         return {
-            "loss": output.loss,
+            **({"loss": output.loss} if output.loss is not None else {}),
             "embedding": embedding,
             **({"label": batch["label"].long()} if "label" in batch else {}),
         }
@@ -73,7 +70,7 @@ def main():
     )
 
     module = IJEPA(
-        encoder_name="vit_base_patch16_224",
+        model_or_model_name="vit_base_patch16_224",
         predictor_embed_dim=384,
         predictor_depth=12,
         num_targets=4,

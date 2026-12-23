@@ -36,7 +36,7 @@ vicreg_transform = transforms.MultiViewTransform(
             ),
             transforms.RandomGrayscale(p=0.2),
             transforms.PILGaussianBlur(p=0.1),
-            transforms.RandomSolarize(threshold=0.5, p=0.2),
+            transforms.RandomSolarize(threshold=128, p=0.2),
             transforms.RandomHorizontalFlip(p=0.5),
             transforms.ToImage(**spt.data.static.ImageNet),
         ),
@@ -102,7 +102,7 @@ projector = nn.Sequential(
 module = spt.Module(
     backbone=backbone,
     projector=projector,
-    forward=forward.vicreg_forward,
+    forward=forward.vicreg,
     vicreg_loss=spt.losses.VICRegLoss(
         sim_coeff=25.0,
         std_coeff=25.0,

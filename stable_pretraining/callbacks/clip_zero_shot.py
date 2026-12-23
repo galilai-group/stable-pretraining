@@ -6,8 +6,7 @@ from lightning.pytorch import Callback, LightningModule, Trainer
 from loguru import logger as logging
 import torchmetrics
 
-from ..utils import get_data_from_batch_or_outputs
-from .utils import format_metrics_as_dict
+from .utils import format_metrics_as_dict, get_data_from_batch_or_outputs
 
 
 class CLIPZeroShot(Callback):
@@ -120,4 +119,5 @@ class CLIPZeroShot(Callback):
             )
             logs[f"val/{self.name}_{metric_name}"] = metric
 
-        pl_module.log_dict(logs, on_step=False, on_epoch=True, sync_dist=True)
+        # torchmetrics handle distributed sync internally — do not double-sync
+        pl_module.log_dict(logs, on_step=False, on_epoch=True, sync_dist=False)

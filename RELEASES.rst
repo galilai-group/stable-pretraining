@@ -1,4 +1,639 @@
 
+Unreleased
+----------
+
+**Packaging**
+
+- uv project support: ``requires-python = ">=3.11"`` (the version CI tests), a
+  committed ``uv.lock``, a ``dev`` dependency group (``uv sync`` gives the full
+  dev environment) and ``.python-version``. CI installs with ``uv sync --locked``; the pins from
+  ``requirements-ci.txt`` moved to ``[tool.uv] constraint-dependencies``, so
+  unit tests now run against the locked versions too. ``pip install -e ".[dev]"``
+  is unchanged.
+
+**TPU support (experimental)**
+
+- ``accelerator: tpu`` in a trainer config now runs on Google TPUs through
+  ``torch_tpu``: ``Manager`` swaps in
+  ``stable_pretraining.utils.tpu.TPUAccelerator`` with a TPU strategy and
+  ``bf16-mixed`` autocast. New ``tpu`` extra, ``tpu`` pytest marker and
+  ``docs/source/tpu.rst``.
+- ``devices: N`` trains over every chip of a multi-chip host with DDP
+  (``stable_pretraining.utils.tpu.TPUDDPStrategy``), one process per chip.
+  Start it with ``torchrun``, or with plain ``python``: ``Manager`` then
+  launches the workers itself the way ``torch_tpu`` documents
+  (``set_tpu_launch_env`` + ``elastic_launch``).
+- ``Manager`` no longer fails on a struct-mode (Hydra) trainer config, which
+  ``spt run`` hands over for ``accelerator: tpu``.
+- On a TPU, ``ToDevice`` and ``GPUCompose(compile=True)`` now target the chip,
+  ``make_it_fast()`` keeps the default matmul precision, ``compile=True``
+  uses ``backend="tpu"``, ``DeviceStatsMonitor`` reports chip memory, and
+  compiled programs are cached in ``<cache_dir>/torch_tpu_cache``.
+  ``docs/source/tpu.rst`` lists the known ``torch_tpu`` limitations.
+
+**New method**
+
+- ``PMSN`` (Prior Matching for Siamese Networks): extends ``MSN`` by replacing
+  its uniform-prior mean-entropy regulariser with a KL-divergence term against
+  an arbitrary prior distribution over prototypes (power-law by default,
+  ``"uniform"``, or a custom tensor), per Assran et al., "The Hidden Uniform
+  Cluster Prior in Self-Supervised Learning" (ICLR 2023). Registered in
+  ``stable_pretraining.methods`` and ``METHODS.md``.
+- ``VISReg``: multi-view invariance combined with a sliced-Wasserstein
+  goodness-of-fit regulariser (center + scale + sliced inverse-CDF/quantile
+  terms) that pushes embeddings toward an isotropic standard Gaussian — a
+  drop-in alternative to ``LeJEPA``'s Epps-Pulley SIGReg. The loss is a convex
+  mix ``(1 - lamb) * invariance + lamb * visreg``. Registered in
+  ``stable_pretraining.methods`` and ``METHODS.md``, with an Imagenette
+  ViT-S/16 benchmark under ``benchmarks/imagenet10/visreg-vit-small.py``.
+- ``DirectPred``: BYOL whose linear predictor is not trained but set in
+  closed form from a running correlation estimate of the online projections
+  (shared eigenvectors, square-root eigenvalues plus a small boost), per Tian,
+  Chen and Ganguli, "Understanding self-supervised learning dynamics without
+  contrastive pairs" (ICML 2021). Adds ``stable_pretraining.backbone.DirectPredictor``
+  (statistics and weight kept as buffers, so they are checkpointed), the
+  ``directpred`` forward function, and the ``DirectPred`` method class (also
+  ``stable_pretraining.DirectPred``; it trains directly with ``Manager``), with a
+  CIFAR-10 ResNet-18 benchmark under ``benchmarks/cifar10/directpred-resnet18.py``.
+  Registered in ``stable_pretraining.methods`` and ``METHODS.md``.
+- ``ADNCE``: adaptive negative weighting for contrastive learning, following
+  Wu et al., "Understanding Contrastive Learning via Distributionally Robust
+  Optimization" (NeurIPS 2023). Adds ``ADNCELoss``, a composable ``adnce`` forward
+  function, an ``ADNCE`` method class, and a CIFAR-10/CIFAR-100 benchmark
+  with a matched SimCLR baseline and held-out frozen-feature evaluation. The
+  loss uses stable logarithmic calculations and gradient-preserving distributed
+  gathering while retaining the authors' image-loss stop-gradient convention.
+- ``AlignUniform``: two-view self-supervised learning that directly optimizes
+  positive-pair alignment and embedding uniformity on L2-normalized
+  projections, per Wang and Isola (ICML 2020). Includes a CIFAR-10 ResNet-18
+  benchmark using the same training setup as SimCLR.
+- ``All4One``: neighbour, centroid, and feature contrast with parameter-only
+  momentum teachers and a shared neighbour-attention encoder. Includes a
+  composable forward, reusable loss and queue components, pretraining and
+  frozen linear evaluation examples. ``TeacherStudentWrapper`` gains
+  keyword-only ``update_buffers`` (parameter-only EMA) and ``ema_schedule``
+  (``"epoch"`` default, or per-optimizer-step cosine in
+  ``TeacherStudentCallback``); defaults keep the previous behaviour.
+- ``BayesNCL``: nonnegative contrastive learning with learned binary gates
+  and Bernoulli KL regularization. Includes a two-view method class,
+  composable forward function, and ``BayesNCLLoss``.
+- ``CAPI``: masked cluster prediction (Darcet et al., 2025) with position-wise distributed
+  balancing, coordinate-preserving RoPE, a cross-attention predictor, disjoint
+  optimization and checkpointed successful-step EMA. Includes reference
+  configuration, numerical fixtures and a reduced-scale evaluation campaign.
+- ``CMC`` (Contrastive Multiview Coding): contrasts the L (luminance) and ab
+  (chrominance) channels of CIE Lab color space as two views of the same
+  image, using two encoders (1-channel L and 2-channel ab) and ``CLIPLoss`` for the
+  bidirectional InfoNCE objective between views, per Tian et al., "Contrastive
+  Multiview Coding" (ECCV 2020). New ``RGBToLabViews`` transform
+  (``stable_pretraining.data.transforms``) and ``cmc`` forward function
+  (``stable_pretraining/forward.py``), with an optional per-rank FIFO memory
+  bank (``queue_l``/``queue_ab``, following ``PIRL``'s ``UnsortedQueue``
+  usage) for extra negatives beyond the in-batch/cross-GPU ones. The ``CMC``
+  method class (``stable_pretraining.methods.cmc``) takes
+  ``model(l_view, ab_view)`` and returns a ``CMCOutput``; a batch dict
+  delegates to the ``cmc`` forward function, so it trains through
+  ``spt.Manager``/``Trainer.fit`` like the other method classes. Registered
+  in ``stable_pretraining.methods``, ``METHODS.md``, and the top-level
+  ``spt.CMC`` namespace (including the ``.pyi`` stub), with a CIFAR-10
+  ResNet-18 benchmark under ``benchmarks/cifar10/cmc-resnet18.py``.
+- ``CorInfoMax``: combines agreement between augmented views with running
+  covariance log-determinants to discourage dimensional collapse, per Ozsoy
+  et al., "Self-Supervised Learning with an Information Maximization Criterion"
+  (NeurIPS 2022). Includes the ``spt.CorInfoMax`` method, composable
+  ``corinfomax`` forward function, and ``CorInfoMaxLoss`` with checkpointed
+  running statistics. Adds a CIFAR-10 pretraining and frozen linear evaluation
+  recipe in ``benchmarks/cifar10/corinfomax-resnet18.py``, focused unit tests, and API
+  documentation.
+- ``COSTAR`` (Counterfactual Self-Supervised Transformer): self-supervised
+  pretraining for longitudinal histories, combining causal temporal and
+  feature-wise attention with contrastive learning of full histories and their
+  covariate, treatment and outcome components, per Meng et al., "COSTAR: Improved
+  Temporal Counterfactual Estimation with Self-Supervised Learning"
+  (arXiv:2311.00886). Registered in ``stable_pretraining.methods`` and
+  ``METHODS.md``.
+- ``CPLearn`` (Collapse-Proof Non-Contrastive SSL, Sansone et al., ICML 2025):
+  a linear + batch-norm + tanh projector matched against a frozen dictionary of
+  random +/-1 codes, trained with a cross-entropy invariance term plus a
+  uniform-prior matching term. No stop-gradient, momentum encoder or predictor.
+  Adds the ``CPLearn`` method class, ``CPLearnProjector``, ``CPLearnLoss``
+  (with ``terms()`` returning the invariance and prior terms for logging) and
+  the ``forward.cplearn`` forward function. Defaults follow the official code;
+  the points where the paper is ambiguous or differs from it (epsilon, tanh vs.
+  L2 scaling, reverse-KL vs. cross-entropy prior, symmetrization, multi-GPU
+  batch mean) are exposed as options and documented in the docstrings.
+  Registered in ``stable_pretraining.methods``, at the top level as
+  ``spt.CPLearn`` and in ``METHODS.md``, with a CIFAR-10 ResNet-18 benchmark
+  under ``benchmarks/cifar10/cplearn-resnet18.py``.
+- ``DCL`` (Decoupled Contrastive Learning): contrastive learning with positive
+  pairs excluded from the loss denominator, per Yeh et al., "Decoupled
+  Contrastive Learning" (ECCV 2022). Includes ``DCLLoss``, the ``dcl`` forward
+  function, and a method class supporting tensor and batch-dictionary calls.
+  Registered in ``stable_pretraining.methods`` and ``METHODS.md``, with a
+  matched CIFAR-10 ResNet-18 comparison against SimCLR under
+  ``benchmarks/cifar10/dcl-resnet18.py``.
+- ``DenseCL`` (Dense Contrastive Learning): MoCo-style global contrastive
+  loss combined with a dense, per-location contrastive loss between
+  best-matching spatial features of two views, per Wang et al., "Dense
+  Contrastive Learning for Self-Supervised Visual Pre-Training" (CVPR 2021).
+  The key encoder is a momentum (EMA) copy of the backbone and both
+  projection heads, and negatives come from queues of past keys that are
+  all-gathered across GPUs under DDP. Adds the ``DenseCL`` method class, the
+  ``densecl`` forward function and ``DenseCLLoss``, registered in
+  ``stable_pretraining.methods``, ``stable_pretraining.forward``,
+  ``stable_pretraining.losses`` and ``METHODS.md``, with a CIFAR-10 ResNet-18
+  benchmark under ``benchmarks/cifar10/densecl-resnet18.py``.
+- ``DIET`` (Datum Index as Target): learns a representation by predicting each
+  sample's stable dataset index with a bias-free linear classifier under a
+  label-smoothed cross-entropy loss (Balestriero, 2023).
+  Registered in ``stable_pretraining.methods`` and ``METHODS.md`` with a
+  runnable CIFAR-100 ResNet-18 benchmark under
+  ``benchmarks/cifar100/diet-resnet18.py`` with online linear-probe, k-NN, and
+  RankMe evaluation.
+- ``DirectCLR``: symmetric cross-view InfoNCE (the existing ``CLIPLoss``)
+  on a fixed leading subvector of the encoder output, with no trainable
+  projector, per Jing, Vincent, LeCun and Tian, "Understanding Dimensional
+  Collapse in Contrastive Self-supervised Learning" (ICLR 2022). Adds the
+  ``directclr`` forward function and the ``DirectCLR`` method class (also
+  ``stable_pretraining.DirectCLR``; it trains directly with ``Manager``), with
+  a ResNet-50 ImageNet-100 benchmark under ``benchmarks/imagenet100/directclr.py``.
+  Registered in ``stable_pretraining.methods`` and ``METHODS.md``.
+- ``EquiMod``: adds an equivariance module to SimCLR, per Devillers &
+  Lefort, "EquiMod: An Equivariance Module to Improve Self-Supervised Learning"
+  (ICLR 2023). A second projector and an augmentation-conditioned predictor map
+  the embedding of the un-augmented image to the embedding of each augmented
+  view, trained with a second NT-Xent loss. The heads live in a reusable
+  ``EquivarianceModule`` whose ``augmentation_params`` assembles the parameter
+  vector from the records the transforms already write into each view. The
+  ``forward.equimod`` forward function takes three views (``[un-augmented,
+  augmented, augmented]``). ``EquiMod`` follows the method-class API: tensors
+  in, ``EquiModOutput`` out, and a batch dict with a stage runs
+  ``forward.equimod``, so it trains through ``Manager`` as is.
+  Comes with unit, CPU Manager training/requeue-resume (regression) and
+  two-process DDP (distributed) tests. Registered in
+  ``stable_pretraining.methods`` and ``METHODS.md``, with a CIFAR-10 ResNet-18
+  benchmark under ``benchmarks/cifar10/equimod-resnet18.py`` (800 epochs,
+  official recipe: 92.46% online linear top-1 vs 91.53% for the paired SimCLR
+  baseline).
+- ``FlatNCE``: SimCLR-style two-view contrastive learning with the FlatNCE
+  negative-only, self-normalized objective (Chen et al., 2021); adds ``FlatNCELoss``,
+  ``forward.flatnce`` and a CIFAR-10 benchmark
+  (`PR #494 <https://github.com/galilai-group/stable-pretraining/pull/494>`_).
+- ``FLIP``: image-text contrastive learning with image patches removed before
+  transformer attention. Provides ``spt.FLIP`` and ``spt.forward.flip``, reuses
+  ``MaskedEncoder`` and ``CLIPLoss``, and accepts an independent text encoder.
+  Includes a reduced-scale COCO 2017 training/retrieval example and masking,
+  gradient, checkpoint, and distributed tests.
+- ``FroSSL`` (Skean et al., ECCV 2024): multiview joint-embedding learning
+  with a trace-normalized Gram Frobenius regularizer and mean-view invariance.
+  Includes ``FroSSLLoss``, the dictionary-based ``forward.frossl`` function,
+  a pre-wired ``FroSSL`` module, tests for checkpoint resume and two-process
+  CPU DDP, and a CIFAR-10/ResNet-18 benchmark with an online probe and
+  training-curve plotter.
+  The loss follows the authors' released multiview
+  normalization, which does not mean-center projections.
+- ``HCL`` (Contrastive Learning with Hard Negative Samples): SimCLR-style
+  contrastive learning that reweights negatives toward hard negatives
+  (``beta``) and applies the debiasing correction of Debiased Contrastive
+  Learning (``tau_plus``), per Robinson et al., ICLR 2021. ``HCLLoss``
+  (``stable_pretraining.losses``) matches the official implementation, is
+  numerically stable at low temperatures, gathers negatives across ranks like
+  ``NTXEntLoss`` (both now share the same gather / positive-index / self-mask
+  helper), and is a drop-in ``simclr_loss`` for ``forward.simclr``
+  (``beta=0, tau_plus=0`` recovers NT-Xent exactly). The ``HCL`` method class
+  runs ``forward.simclr`` and trains directly with ``Manager``; it is exported
+  from ``stable_pretraining`` and ``stable_pretraining.methods`` and listed in
+  ``METHODS.md``. ``benchmarks/stl10/hcl-resnet50.py`` reproduces the paper's
+  STL-10 result (87.38% vs. 87.44% reported, ResNet-50, 400 epochs).
+- ``IWM`` (Image World Models): builds on I-JEPA so the predictor learns to
+  apply photometric transformations in latent space, predicting a target view
+  from a masked, corrupted source view conditioned on the action between them,
+  per Garrido et al., "Learning and Leveraging World Models in Visual
+  Representation Learning" (2024). Adds the ``IWMAction`` transform, which
+  encodes that action from the parameters recorded by the augmentations, and a
+  ``query_cond_net`` option on ``FlexibleTransformer`` to condition query
+  tokens on a per-sample vector. Registered in ``stable_pretraining.methods``
+  and ``METHODS.md``, with an Imagenette ViT-S/16 benchmark under
+  ``benchmarks/imagenet10/iwm-vit-small.py``.
+- ``JEM`` (Seitzer et al., "Scalable Patch-Level Self-Supervised Learning",
+  2026): a student ViT without class token is aligned with an EMA teacher on
+  the patches two views share, at several depths, through categorical
+  distributions; an entropy term over the batch and a term on patch-to-patch
+  similarities prevent collapse, with no centering, Sinkhorn-Knopp or KoLeo.
+  Adds the ``jem`` forward function, ``JEMLoss``, the ``AlignedMultiCrop``
+  transform that cuts all views on one patch grid, and an Imagenette ViT-S/16
+  benchmark under ``benchmarks/imagenet10/jem-vit-small.py``.
+- ``LambdaJEPA`` (λ-JEPA): multi-view invariance (to an EMA target, or
+  between view pairs) combined with ``SACRegLoss``, a sliced Gaussian moment
+  regulariser (KL of the batch mean and covariance to a standard normal on a
+  random orthonormal slice) applied to the per-image view centers of both the
+  projections and the backbone embeddings, per Demirel et al., "λ-JEPA:
+  Spectral Anti-Collapse Regularization for Self-Supervised Learning" (2026).
+  ``SACRegLoss`` is in ``stable_pretraining.losses`` and the composable form is
+  ``stable_pretraining.forward.lambda_jepa``. Registered in
+  ``stable_pretraining.methods`` (also exported as ``spt.LambdaJEPA``) and
+  ``METHODS.md``, with an ImageNet-100 ViT-S/16 benchmark under
+  ``benchmarks/imagenet100/lambdajepa-vit-small.py`` and an ImageNet-1k ViT-B/16
+  benchmark under ``benchmarks/imagenet1k/lambdajepa-vit-base.py``.
+- ``LeHami`` (Yalovetzky, Balestriero & LeCun, 2026): a JEPA world model whose
+  predictor is an action-conditioned separable Hamiltonian ``K(p) + V(q, u)``
+  integrated with an exactly symplectic leapfrog step, so rollouts preserve
+  latent phase-space volume. Positions come from the encoder and momenta from
+  Savitzky-Golay stencils on the latent trajectory; training unrolls the flow
+  on its own predictions with SIGReg on the latents. Also exposes the reusable
+  ``SeparableHamiltonianFlow`` and the ``centered_momentum`` /
+  ``causal_momentum`` stencils, the ``forward.lehami`` forward function and
+  ``losses.LeHamiLoss``. ``LeHami(video, action)`` returns a ``LeHamiOutput``
+  and single frames give embeddings; ``LeHami(batch, stage=...)`` runs
+  ``forward.lehami`` under ``spt.Manager``. Exported as ``spt.LeHami`` and
+  registered in ``METHODS.md``.
+- ``LeVLJEPA``: adds bidirectional vision-language prediction with
+  stop-gradient targets and per-modality SIGReg. Supports custom image and
+  text encoders and includes a Flickr8k training example with a CLIP control
+  and an ADE20K frozen-feature segmentation example. Paired CC12M benchmark
+  recipes cover segmentation, classification and image-text retrieval.
+- ``LeWM`` (LeWorldModel, Maes et al., 2026): an action-conditioned JEPA
+  world model trained end-to-end from pixels with a latent prediction loss and
+  SIGReg, with an autoregressive AdaLN-zero predictor. Exposed as
+  ``spt.LeWM``, ``spt.forward.lewm`` and ``spt.losses.LeWMLoss``, with an
+  OGBench Cube benchmark. Registered in ``stable_pretraining.methods`` and
+  ``METHODS.md``.
+- ``LFR`` (Learning From Randomness): learns from a single unaugmented view by
+  predicting frozen random projections with per-projector heads, the new
+  sample-wise ``BatchwiseBarlowTwinsLoss`` (global negatives under DDP), and the
+  paper's alternating encoder/predictor epochs. Includes Beta-initialized
+  image projectors with weight dropout, DPP projector selection, a CIFAR-10
+  benchmark with a same-seed random-init baseline, a multi-seed CPU digits
+  example, and unit, regression and two-process DDP tests.
+- ``LocalDIM`` (Local Deep InfoMax, Hjelm et al., ICLR 2019) with the
+  Jensen-Shannon estimator: forward function ``stable_pretraining.forward.local_dim``,
+  losses ``LocalDIMLoss`` and ``DIMPriorLoss`` (optional adversarial prior
+  matching), and the encode-and-dot-product critic ``LocalGlobalCritic`` /
+  ``DIMEmbedding`` in ``stable_pretraining.backbone``, and the pre-wired
+  method class ``LocalDIM`` (``spt.LocalDIM``). Only the local
+  objective is implemented (no global DIM). Registered in ``METHODS.md``, with
+  a CIFAR10 pretraining and frozen-encoder evaluation script under
+  ``benchmarks/cifar10/local-dim-dcgan.py``.
+- ``LpJEPA`` (Rectified LpJEPA): two-view mean squared error and rectified
+  distribution matching with ``RDMReg``. Includes a shared dictionary-based
+  ``stable_pretraining.forward.lpjepa`` function and the ``spt.LpJEPA`` method
+  class, with encoder features and rectified projections available for probing.
+  Adds the ``Sparsity`` monitoring callback and a CIFAR-100 / ResNet-18 benchmark
+  with three-seed results.
+  See `PR #453 <https://github.com/galilai-group/stable-pretraining/pull/453>`_.
+- ``MEC`` (Maximum Entropy Coding): BYOL-style student/EMA-teacher
+  architecture trained to maximize the coding length ``log det(I + λC)`` of
+  the cross-view correlation, estimated with a truncated Taylor series, per
+  Liu et al., "Self-Supervised Learning via Maximum Entropy Coding" (NeurIPS
+  2022). Includes ``MECLoss``, the ``mec`` forward function, and the
+  reference ``1/λ`` warm-up. ``MECLoss(symmetric=True)`` adds an optional
+  symmetrized cross-correlation that avoids a collapse of the paper's
+  objective at small scale (observed on CIFAR-10). Registered in
+  ``stable_pretraining.methods``, the top-level namespace, and ``METHODS.md``.
+- ``MMCR``: maximum manifold capacity representations with an explicit
+  ``[batch, views, features]`` loss, FP32-or-higher SVD, differentiable
+  distributed gathering, dict-based forward function and method class.
+  Includes numerical/gradient tests and a CIFAR-10/ResNet-18 benchmark with a
+  frozen ridge-probe evaluation under ``benchmarks/cifar10/``.
+- ``MSF`` (Mean Shift for Self-Supervised Learning): extends ``BYOL`` by pulling
+  the student prediction toward the mean of the target's k nearest neighbours in
+  a memory bank of past EMA-teacher embeddings, per Koohpayegani et al., "Mean
+  Shift for Self-Supervised Learning" (ICCV 2021). As in the paper, the loss is
+  asymmetric and only the target view's embedding is added to the memory bank
+  before the neighbour search; under DDP the targets of all ranks are gathered
+  before they are enqueued, so the bank is global.
+  Adds ``spt.losses.MSFLoss`` and the ``stable_pretraining.forward.msf``
+  forward function. Registered in ``stable_pretraining.methods``, the top-level
+  namespace and ``METHODS.md``, with an Imagenette ViT-S/16 benchmark under
+  ``benchmarks/imagenet10/msf-vit-small.py``.
+- ``PCL`` (Prototypical Contrastive Learning): extends MoCo-style
+  instance contrastive learning with an EM-style training procedure.
+  Momentum-encoder representations are periodically clustered with PyTorch
+  k-means at multiple resolutions, and a concentration-scaled ProtoNCE
+  objective provides prototype-level supervision. Includes EMA
+  teacher/student encoders, a negative-key queue, clustering warm-up,
+  checkpointable clustering state, and CIFAR-10 training and k-NN
+  evaluation scripts in ``benchmarks/cifar10/``. Available as
+  ``stable_pretraining.PCL``. Based on Li et al., ICLR 2021.
+- ``PointJEPA``: point-cloud self-supervised pretraining with a PointNet patch
+  tokenizer, spatial masking, an EMA teacher, and a Transformer predictor, per
+  Saito, Kudeshia and Poovvancheri, "Point-JEPA" (arXiv:2404.16432). Adds the
+  ``point_jepa`` forward function, ``stable_pretraining.backbone.point_cloud``
+  (``PointTokenizer``, ``PointSequencer``, ``PointJEPAMasking``,
+  ``PointTokenTransformer``, ``farthest_point_indices``),
+  ``stable_pretraining.data.PointCloudTransform``, optional ``context_pos`` /
+  ``query_pos`` arguments to ``FlexibleTransformer.forward`` and
+  ``download(backend=None)`` for uncached streaming downloads, with a ShapeNet55
+  benchmark under ``benchmarks/shapenet55/point-jepa.py``. Registered in
+  ``stable_pretraining.methods`` and ``METHODS.md``.
+- ``PolyView`` (Poly-View Contrastive Learning): generalizes SimCLR from 2 to
+  ``M`` views per sample, per Shidani et al., "Poly-View Contrastive Learning"
+  (ICLR 2024). Adds the ``poly_view`` forward function and two losses:
+  ``PVCLoss`` with ``aggregation="geometric"`` or ``"arithmetic"``, and
+  ``SufficientStatisticsLoss``. All three reduce to ``NTXEntLoss`` with two
+  views. Registered in ``stable_pretraining.methods`` and ``METHODS.md``.
+- ``RC-aux``: adds a budget-conditioned reachability auxiliary objective for
+  latent world models, with multi-horizon prediction, temporal positive and
+  hard-negative pair construction, unit tests, documentation, and reproducible
+  synthetic and offline Reacher experiments, following Li et al.,
+  "Predictive but Not Plannable: RC-aux for Latent World Models" (NeurIPS 2026).
+- ``ReSA`` (Representation Self-Assignment): contrastive learning whose targets
+  are soft labels built by Sinkhorn-Knopp from the encoder's own
+  student-teacher similarities, per Weng et al., "Clustering Properties of
+  Self-Supervised Learning" (ICML 2025). Adds ``ReSALoss``, the ``resa``
+  forward function and the ``ReSA`` method class, registered in
+  ``stable_pretraining``, ``stable_pretraining.methods`` and ``METHODS.md``,
+  with ResNet-18 benchmarks under ``benchmarks/cifar10/resa-resnet18.py`` and
+  ``benchmarks/cifar100/resa-resnet18.py`` and the paper's evaluation in
+  ``benchmarks/cifar10/resa-resnet18-eval.py``.
+- ``ReSSL`` (Relational Self-Supervised Learning): student-teacher self-supervised
+  learning that matches relational similarity distributions over a queue of
+  teacher embeddings using weak teacher and strong student augmentations.
+  Implements temperature-scaled relational cross-entropy, parameter-only EMA
+  teacher updates, SplitBatchNorm, and DDP-compatible queue synchronization,
+  per Zheng et al., "ReSSL: Relational Self-Supervised Learning with Weak
+  Augmentation" (NeurIPS 2021). Registered in ``stable_pretraining.methods``
+  and ``METHODS.md``, with a CIFAR-10 ResNet-18 benchmark under
+  ``benchmarks/cifar10/ressl-resnet18.py``.
+- ``RINCE`` (Robust InfoNCE): a contrastive learning method designed
+  to improve robustness to noisy positive views. Reuses the SimCLR
+  architecture with the RINCE objective from Chuang et al.,
+  "Robust Contrastive Learning Against Noisy Views" (2022).
+  Includes loss and method classes, unit tests, and a CIFAR-10 benchmark
+  under ``benchmarks/cifar10/rince-resnet18.py``. Registered in
+  ``stable_pretraining.methods`` and ``METHODS.md``.
+- ``RotNet`` (Gidaris et al., "Unsupervised Representation Learning by
+  Predicting Image Rotations", ICLR 2018): classifies which of four rotations
+  was applied to each image. Adds ``forward.rotnet``, the ``RotNet`` method
+  class (which also trains directly under ``Manager`` from batch dicts), and
+  the paper's ``NetworkInNetwork`` backbone. CIFAR-10 pretraining and
+  frozen-feature evaluation scripts reproducing the official configs are under
+  ``benchmarks/cifar10/rotnet-nin.py`` and ``rotnet-nin-eval.py``.
+- ``SCE`` (Similarity Contrastive Estimation): combines instance
+  discrimination with relational similarity targets from a momentum teacher.
+  Includes ``SCELoss``, a student-teacher encoder, an automatically updated
+  embedding queue, a reusable ``sce`` forward function, unit and integration
+  tests, and usage documentation.
+  Registered in ``stable_pretraining.methods`` and ``METHODS.md``
+  (PR #485).
+- ``SFRIK``: two-view self-supervised learning with rotation-invariant kernels
+  (Zheng et al., ICLR 2023), with a CIFAR-10 benchmark and usage documentation.
+- ``SigLIP``: language-image pretraining with a pairwise sigmoid loss instead
+  of CLIP's batch softmax, per Zhai et al., "Sigmoid Loss for Language Image
+  Pre-Training" (ICCV 2023). Adds ``SigLIPLoss`` (learnable logit scale and
+  bias; under DDP, scores local images against texts gathered from all ranks),
+  the ``siglip`` forward function, and the ``SigLIP`` method class, which
+  builds Hugging Face SigLIP towers (random init or ``pretrained=True``,
+  loading the checkpoint's logit scale and bias) or wraps custom
+  vision/text encoders. Registered in ``stable_pretraining.methods``, the
+  top-level namespace, and ``METHODS.md``, with a Flickr30k retrieval
+  benchmark under ``benchmarks/flickr30k/siglip-vitb.py`` (results in
+  ``benchmarks/flickr30k/RESULTS.md``).
+- ``SimCo``: adds a symmetric cross-view contrastive loss with detached
+  dual-temperature weighting, a composable forward function and a method class.
+  The CIFAR-10/100 benchmark uses global negatives across DDP ranks.
+- ``SimDINOv2``: simple self-distillation without prototypes or clustering
+  (cosine compression + Gaussian coding-rate expansion + masked patch cosine similarity),
+  per Wu et al., "Simplifying DINO via Coding Rate Regularization"
+  (arXiv:2502.10385). Registered in ``stable_pretraining.methods``, ``stable_pretraining.losses``,
+  ``stable_pretraining.forward`` (``forward.simdinov2``) and ``METHODS.md``, with an
+  Imagenette ViT-S/16 benchmark under
+  ``benchmarks/imagenet10/simdinov2-vit-small.py``.
+- ``SpectralCL`` (Spectral Contrastive Learning): contrastive learning with the
+  spectral contrastive loss, ``-2 E[z . z+] + E[(z . z-)^2]``, per HaoChen et al.,
+  "Provable Guarantees for Self-Supervised Deep Learning with Spectral
+  Contrastive Loss" (NeurIPS 2021). It needs no temperature, momentum encoder,
+  or stop-gradient; embeddings are confined to a ball of radius ``sqrt(mu)``
+  and the loss is divided by ``mu``, as in the authors' code. It accepts both
+  tensors and the batch dicts of ``Module``, so it trains directly with
+  ``Trainer`` / ``Manager``. Registered in ``stable_pretraining.methods``,
+  exported as ``stable_pretraining.SpectralCL``, and listed in ``METHODS.md``.
+  The loss is available as ``stable_pretraining.losses.SpectralContrastiveLoss``
+  and the composable forward as ``stable_pretraining.forward.spectral``.
+  Includes stable gradients for tiny embeddings, real two-process CPU/gloo DDP
+  gradient tests, and a CIFAR-10 ResNet-18 benchmark under
+  ``benchmarks/cifar10/spectral-resnet18.py`` that seeds initialization and uses
+  the same projector for the spectral and NT-Xent objectives.
+- ``SSL-EY``: centered two-view covariance objective, dict-based forward
+  function, method class, and CIFAR-10 example (`#463 <https://github.com/galilai-group/stable-pretraining/pull/463>`_).
+- ``SubJEPA``: action-conditioned latent prediction with frozen orthogonal
+  subspace Gaussian regularization (Zhao et al., 2026). Includes the composable
+  ``subjepa`` forward function, ``SubJEPALoss``, and a reproducible translated
+  handwritten-digits validation example.
+- ``TS2Vec``: dilated time-series encoder, aligned context cropping and
+  hierarchical contrastive loss, with cumulative encoder averaging,
+  timestamp/series representations and a local UCR classification example.
+- ``TWIST`` (Twin Class Distribution Estimation): classifies two augmented
+  views into ``C`` latent classes with a shared network ending in a batch
+  normalisation and a softmax, and trains it with a single loss made of a
+  consistency term (symmetric KL between the views), a sharpness term
+  (per-sample entropy, minimised) and a diversity term (entropy of the
+  batch-mean distribution, maximised), per Wang et al., "Self-Supervised
+  Learning by Estimating Twin Class Distributions" (2021). Ships as
+  ``spt.losses.TWISTLoss`` (DDP-correct global diversity term),
+  ``spt.forward.twist`` and ``spt.methods.TWIST`` (two-view symmetric
+  objective; no multi-crop, self-labeling or momentum encoder), with a
+  CIFAR-10 ResNet-18 benchmark under ``benchmarks/cifar10/twist-resnet18.py``
+  and an Imagenette ViT-S/16 benchmark under
+  ``benchmarks/imagenet10/twist-vit-small.py``.
+- ``VIbCReg`` (Variance-Invariance-better-Covariance Regularization): VICReg
+  with an ``IterNorm`` whitening layer at the end of the projector and a
+  scale-invariant feature-decorrelation term on the correlation matrix, per
+  Lee & Aune (2021). Adds ``VIbCRegLoss``, the ``backbone.IterNorm`` layer,
+  the ``forward.vibcreg`` forward function and the ``VIbCReg`` method class
+  (``forward(view1, view2=None)``, or ``forward(batch, stage=...)`` to train
+  with ``Manager``), registered in
+  ``stable_pretraining.methods``, the top-level namespace and ``METHODS.md``.
+  CIFAR-10 ResNet-18 benchmark under
+  ``benchmarks/cifar10/vibcreg-resnet18.py`` (89.85 +/- 0.07% online linear
+  top-1 over 3 seeds after 1000 epochs; solo-learn reference 91.18%), which
+  also runs the VICReg baseline and the IterNorm ablation.
+
+**Online evaluation**
+
+- ``OnlineKNN(multi_label=True, num_classes=C)`` supports multi-hot targets of
+  shape ``[B, C]`` and works with torchmetrics' multilabel metrics.
+
+**Performance**
+
+- ``LeJEPA(fused_sigreg=True)`` optionally computes SIGReg moments with Triton
+  to reduce peak memory on CUDA, including DDP. The default remains PyTorch.
+- LeJEPA now computes SIGReg over the global batch under DDP, including when
+  the model is constructed before the process group is initialized.
+
+**Discoverability improvements**
+
+- ``METHODS.md``: new root-level catalog table covering every method class and
+  forward function with columns for forward fn, loss class, key callbacks, and
+  paper reference. ``stable_pretraining/forward.py`` module docstring now
+  cross-references ``stable_pretraining/methods/`` and ``METHODS.md`` for the full
+  ``LightningModule`` catalog.
+- Type annotations on the forward functions in ``stable_pretraining/forward.py``:
+  ``batch: dict[str, Any]``, ``stage: str``, and ``-> dict[str, torch.Tensor]``
+  return types. Added ``stable_pretraining/py.typed`` PEP 561 marker so mypy and
+  pyright treat the package as typed.
+- Top-level namespace: ``stable_pretraining.methods`` is now exposed as a lazy
+  submodule. A curated set of common method classes (``SimCLR``, ``BYOL``,
+  ``DINO``, ``DINOv2``, ``VICReg``, ``MAE``, ``NNCLR``, ``SwAV``,
+  ``BarlowTwins``) are hoisted into the top-level ``__all__`` and
+  ``_LAZY_ATTRS``, making ``import stable_pretraining as spt; spt.SimCLR``
+  work without a deep import. The full catalog remains under
+  ``stable_pretraining.methods``.
+- Agent compatibility files: ``AGENTS.md`` (canonical instructions for all coding
+  agents — repository layout, import patterns, core concepts, naming conventions,
+  step-by-step guide for adding a new SSL method, and key design decisions);
+  ``CLAUDE.md`` updated to point to ``AGENTS.md`` and add Claude-specific workflow
+  notes; ``.github/copilot-instructions.md`` and ``.cursor/rules`` added as thin
+  wrappers for GitHub Copilot and Cursor respectively.
+- ``Module`` docstrings: added or expanded docstrings for ``training_step``,
+  ``validation_step``, ``test_step``, ``predict_step``, ``on_train_start``,
+  ``rescale_loss_for_grad_acc``, and ``after_manual_backward``.
+
+- ``spt`` CLI: new ``spt web`` subcommand launches a local, dependency-free
+  web viewer (stdlib ``http.server`` + Server-Sent Events, NFS-safe). Reads
+  ``sidecar.json`` + ``metrics.csv`` (and optional ``media.jsonl``) under a
+  given directory and renders a wandb-like UI with a metric tree, multi-run
+  filter chips, group-by/sort, light/dark theme toggle, in-chart synced
+  cursor tooltip, run-config modal, and a landing-page activity overview.
+- ``spt web`` defaults to ``{cache_dir}/runs`` when no path is passed.
+- ``RegistryLogger.log_image`` / ``log_video``: new methods matching
+  Lightning's ``WandbLogger`` signatures. Existing callbacks gating on
+  ``hasattr(logger, "log_image")`` start writing to disk without code
+  changes. Files land under ``{run_dir}/media/<safe_tag>/`` with an
+  append-only ``media.jsonl`` manifest. The web viewer renders these
+  alongside scalar charts in the same metric tree.
+- ``Manager._resolve_run_dir`` is now DDP-safe: rank-0 picks the
+  ``run_dir`` and atomically publishes it under
+  ``{cache_dir}/.rank_handoff/<launch_key>``; non-zero ranks block on
+  that handoff and adopt the same value. Prevents ranks from generating
+  divergent uuids and writing inconsistent ``.slurm_index`` entries (a
+  silent data-loss source on multi-rank preempt+requeue). Rank detection
+  uses Lightning's ``rank_zero_only.rank``. Override timeout via
+  ``SPT_RANK_HANDOFF_TIMEOUT_S``.
+- New documentation pages: :doc:`cache_dir` (run directory layout,
+  resume / requeue / DDP semantics, media layout) and :doc:`cli`
+  (full ``spt run`` / ``spt web`` / ``spt registry`` reference).
+- New API pages: :doc:`api/registry` (RegistryLogger + Registry query)
+  and :doc:`api/web` (``serve`` entry point).
+
+**spt web — viewer improvements**
+
+- **State persistence & shareable URLs**: all interactive state
+  (selected runs, filters, group-by, sort, x-axis, smoothing, log-y, active
+  tab, theme) is serialised to ``localStorage`` on every mutation and restored
+  on load. The URL fragment is kept in sync (``#runs=…&tab=…``) so copying the
+  address bar produces a link that reopens the exact same selection.
+
+- **Chart value annotations**: each metric chart now has a compact table below
+  it showing the last and best value for every visible series. The best row is
+  highlighted; clicking a row toggles that series on/off. Lower-is-better is
+  inferred automatically from metric names containing ``loss``, ``err``,
+  ``perplexity``, or ``ppl``.
+
+- **Runs table view**: a fourth **table** tab renders a horizontally-scrollable
+  grid with one row per visible run and one column per hparam/summary key. Cells
+  whose values differ across runs are highlighted in amber; identical cells are
+  dimmed. Columns are sortable by click and filterable by a search box. The
+  run-ID column and header row are sticky.
+
+- **Run display names**: the sidebar and table now show ``display_name`` as the
+  primary label with the raw path shown as a dimmed hint. Double-clicking the
+  label opens an inline editor; changes are persisted via ``PATCH /api/run-meta``.
+
+- **Notes editing**: the run detail modal has an editable notes textarea that
+  auto-resizes to its content. Notes are saved on blur or ``Ctrl+Enter`` via
+  ``PATCH /api/run-meta``.
+
+- **Log auto-refresh / live tail**: the ``.out`` and ``.err`` tabs auto-refresh
+  every 10 s while the selected run is running or stale, showing a pulsing
+  **live** badge. A pause button stops the timer; a refresh button triggers a
+  manual fetch. Scroll position is preserved when the user has scrolled up.
+
+- **Elapsed time / duration**: each run row and the detail modal now show the
+  elapsed or total duration. Running runs tick forward every 60 s without a full
+  re-render. ``RegistryLogger.finalize()`` now records ``ended_at`` in the
+  sidecar so completed durations survive restarts.
+
+- **Heartbeat staleness**: runs whose heartbeat file is more than 5 minutes old
+  are flagged as **stale** with an amber ⚠ indicator in the sidebar, topbar
+  stats, detail modal, figures overview, and activity timeline. Filters,
+  group-by, and sort all treat stale as a distinct status value via a centralised
+  ``effectiveStatus()`` helper.
+
+- **Scatter plot**: the figures tab renders a scatter plot below the metric
+  charts when two or more runs are visible. X and Y axes are independently
+  selectable from any numeric ``hparams.*`` or ``summary.*`` key across visible
+  runs. Each run contributes one point (its final summary scalar). Axis
+  selection is persisted to ``localStorage``.
+
+- **CSV export**: a **download CSV** button in the figures toolbar downloads all
+  visible metrics for the currently selected runs as a flat CSV
+  (``run_id, run_name, metric, step, epoch, value``). Only the runs and metrics
+  currently in view (respecting the metric-search filter) are included. No
+  server round-trip — the data is built entirely from the in-memory metrics
+  cache.
+
+- **Zoom reset**: drag-selecting a region on any chart zooms all charts
+  simultaneously (shared sync key). A **⤢** reset button appears in the chart
+  title bar after zooming and resets all charts to their full x-range in one
+  click. The drag-selection region is now styled with an accent-coloured border
+  and fill.
+
+- **Sidebar resize + virtual scroll**: the sidebar can be dragged to any width
+  between 160 px and 600 px; the chosen width is persisted. The
+  search/filter/sort controls are now fixed at the top of the sidebar while the
+  run list scrolls independently below them. When more than 300 ungrouped runs
+  are visible, the run list switches to a virtual-scroll window so SSE updates
+  remain smooth at scale.
+
+- **Keyboard shortcuts**: ``/`` focuses metric search, ``r`` focuses run
+  search, ``t`` cycles tabs, ``Shift+A`` selects all, ``Shift+C`` clears all,
+  ``?`` opens a help popover listing all shortcuts. ``Esc`` exits focused inputs
+  and dismisses all modals and popovers.
+
+- **Tag editing**: run tags are now displayed as editable pills in the detail
+  modal. Clicking **star** on a pill removes the tag; a dashed ``+ tag`` input
+  with autocomplete (populated from tags on other runs) adds new ones. All
+  changes are persisted via ``PATCH /api/run-meta`` with optimistic updates and
+  revert on failure.
+
+**Bug fixes**
+
+- Benchmarks and examples: ``RandomSolarize`` ran with ``threshold=0.5`` on
+  PIL images, whose pixels range over 0-255, so it inverted almost every pixel
+  instead of those above half brightness. The call sites that run before
+  ``ToImage`` now use ``threshold=128``; earlier benchmark numbers used the
+  stronger augmentation (#491).
+- ``Manager`` and ``EnvironmentDumpCallback`` Windows and ``uv`` compatibility
+  (#503, #506): guard POSIX-only ``SIGUSR1``, ``SIGUSR2``, ``SIGCONT``,
+  unsupported integer SLURM preemption signals, and missing ``os.getpgid`` on
+  Windows; fall back to ``importlib.metadata`` (preserving PEP 610
+  ``direct_url.json`` editable ``#subdirectory`` and VCS provenance) when
+  ``python -m pip`` is absent in ``uv venv`` environments.
+- ``stable_pretraining.registry`` scanner: always record the discovered
+  ``run_dir`` instead of ``setdefault`` (which preserved the pre-move path in
+  ``sidecar.json``), rebase ``checkpoint_path`` when it lives under the
+  original ``run_dir``, and re-upsert on incremental scans when a run directory
+  has moved, so relocated caches are no longer marked ``orphaned``.
+- ``forward._get_views_list`` counted the ``batch_idx`` that
+  ``Module.training_step`` injects into every batch as an extra view when
+  views were passed as named keys, so the two-view forward functions
+  (``simclr``, ``byol``, ``directpred``, ``vicreg``, ``vibcreg``,
+  ``barlow_twins``, ``swav``, ``nnclr``) failed on named-view batches under ``Manager``. Only dict entries
+  are now treated as views.
+- ``EnvironmentDumpCallback``: when ``python -m pip freeze`` is unavailable
+  (e.g. ``uv venv`` without pip), fall back to ``importlib.metadata`` instead
+  of recording 0 packages.
+
+**Dependencies**
+
+- ``torchvision>=0.21`` is now required (previously unbounded).
+  ``stable_pretraining.data.transforms`` calls the public
+  ``Transform.make_params`` / ``Transform.transform`` hooks that torchvision
+  introduced in 0.21 (paired with torch 2.6); on older torchvision they are
+  still named ``_get_params`` / ``_transform`` and every ``spt`` transform
+  raised ``AttributeError`` when called.
+
 Version 0.1
 -----------
 

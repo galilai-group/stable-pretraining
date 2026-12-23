@@ -1,12 +1,359 @@
+import collections.abc
+import copy
+import dataclasses
+import types
 from functools import partial
-from typing import Optional, Union
+from typing import Any, Dict, Iterable, Optional, Union
 
 import torch
 import torchmetrics
 from lightning.pytorch import Callback, LightningModule
 from loguru import logger as logging
-import types
+
 from ..optim import create_optimizer, create_scheduler, LARS
+
+_HEADER_WIDTH = 50
+
+
+def get_data_from_batch_or_outputs(
+    key: Union[Iterable[str], str],
+    batch: Dict[str, Any],
+    outputs: Optional[Dict[str, Any]] = None,
+    caller_name: str = "Callback",
+) -> Optional[Any]:
+    """Get data from either outputs or batch dictionary.
+
+    In PyTorch Lightning, the outputs parameter in callbacks contains the return
+    value from training_step/validation_step, while batch contains the original
+    input. Since forward methods may modify batch in-place but Lightning creates
+    a copy for outputs, we need to check both.
+
+    Args:
+        key: The key(s) to look for in the dictionaries
+        batch: The original batch dictionary
+        outputs: The outputs dictionary from training/validation step
+        caller_name: Name of the calling function/class for logging
+
+    Returns:
+        The data associated with the key, or None if not found
+    """
+    output_as_list = True
+    if type(key) is str:
+        key = [key]
+        output_as_list = False
+    out = []
+    for k in key:
+        # First check outputs (which contains the forward pass results)
+        if outputs is not None and k in outputs:
+            out.append(outputs[k])
+        elif k in batch:
+            out.append(batch[k])
+        else:
+            msg = (
+                f"{caller_name}: Key '{k}' not found in batch or outputs. "
+                f"Available batch keys: {list(batch.keys())}, "
+                f"Available output keys: {list(outputs.keys()) if outputs else 'None'}"
+            )
+            logging.warning(msg)
+            raise ValueError(msg)
+    if output_as_list:
+        return out
+    return out[0]
+
+
+def detach_tensors(obj: Any) -> Any:
+    """Recursively traverse an object and return an equivalent structure with all torch tensors detached.
+
+    - Preserves structure, types, and shared references.
+    - Handles cycles and arbitrary Python objects (including __dict__ and __slots__).
+    - Does not mutate the input; only rebuilds containers if needed.
+    - torch.nn.Parameter is replaced with a detached Tensor (not Parameter).
+    - Optionally supports attrs classes if 'attr' is installed.
+
+    Args:
+        obj: The input object (can be arbitrarily nested).
+
+    Returns:
+        A new object with all torch tensors detached, or the original object if no tensors found.
+    Performance notes:
+        - Uses memoization to avoid redundant work and preserve shared/cyclic structure.
+        - Avoids unnecessary copies: unchanged subtrees are returned as-is (same id).
+        - Shallow-copies objects with __dict__ or __slots__ (does not call __init__).
+    """
+    memo: Dict[int, Any] = {}
+    # Feature-detect attrs support
+    try:
+        import attr
+
+        _HAS_ATTRS = True
+    except ImportError:
+        _HAS_ATTRS = False
+
+    def _detach_impl(o: Any) -> Any:
+        oid = id(o)
+        if oid in memo:
+            return memo[oid]
+        # Tensors (including Parameter)
+        if isinstance(o, torch.Tensor):
+            result = o.detach()
+            memo[oid] = result
+            return result
+        # defaultdict: must preserve default_factory and handle cycles
+        if isinstance(o, collections.defaultdict):
+            result = type(o)(o.default_factory)
+            memo[oid] = result
+            changed = False
+            for k, v in o.items():
+                new_v = _detach_impl(v)
+                changed = changed or (new_v is not v)
+                result[k] = new_v
+            # Always return the new result, even if not changed, to ensure correct default_factory and keys
+            return result
+        # dict/OrderedDict/other Mapping (excluding defaultdict)
+        if isinstance(o, collections.abc.Mapping):
+            # For custom mapping subclasses, try to preserve type
+            result = type(o)()
+            memo[oid] = result
+            changed = False
+            for k, v in o.items():
+                new_v = _detach_impl(v)
+                changed = changed or (new_v is not v)
+                result[k] = new_v
+            # For plain dict, if nothing changed, return original
+            if not changed and type(o) is dict:
+                memo[oid] = o
+                return o
+            return result
+        # Dataclasses (handle frozen and init=False fields)
+        if dataclasses.is_dataclass(o) and not isinstance(o, type):
+            # Step 1: create a shallow copy via dataclasses.replace (no field overrides)
+            try:
+                copy_obj = dataclasses.replace(o)
+            except Exception:
+                # fallback for dataclasses with no fields
+                copy_obj = copy.copy(o)
+            memo[oid] = copy_obj
+            changed = False
+            for f in dataclasses.fields(o):
+                v = getattr(o, f.name)
+                new_v = _detach_impl(v)
+                if new_v is not v:
+                    object.__setattr__(copy_obj, f.name, new_v)
+                    changed = True
+            if not changed:
+                memo[oid] = o
+                return o
+            return copy_obj
+        # attrs classes (if available)
+        if _HAS_ATTRS and attr.has(o) and not isinstance(o, type):
+            # Use attr.evolve to create a shallow copy, then set fields
+            copy_obj = attr.evolve(o)
+            memo[oid] = copy_obj
+            changed = False
+            for f in attr.fields(type(o)):
+                v = getattr(o, f.name)
+                new_v = _detach_impl(v)
+                if new_v is not v:
+                    object.__setattr__(copy_obj, f.name, new_v)
+                    changed = True
+            if not changed:
+                memo[oid] = o
+                return o
+            return copy_obj
+        # Namedtuple (but not plain tuple)
+        if isinstance(o, tuple) and hasattr(o, "_fields"):
+            values = []
+            changed = False
+            for v in o:
+                new_v = _detach_impl(v)
+                changed = changed or (new_v is not v)
+                values.append(new_v)
+            if not changed:
+                memo[oid] = o
+                return o
+            result = type(o)(*values)
+            memo[oid] = result
+            return result
+        # List
+        if isinstance(o, list):
+            result = []
+            memo[oid] = result
+            changed = False
+            for v in o:
+                new_v = _detach_impl(v)
+                changed = changed or (new_v is not v)
+                result.append(new_v)
+            if not changed:
+                memo[oid] = o
+                return o
+            return result
+        # Tuple (not namedtuple)
+        if isinstance(o, tuple):
+            values = []
+            changed = False
+            for v in o:
+                new_v = _detach_impl(v)
+                changed = changed or (new_v is not v)
+                values.append(new_v)
+            if not changed:
+                memo[oid] = o
+                return o
+            result = tuple(values)
+            memo[oid] = result
+            return result
+        # Set
+        if isinstance(o, set):
+            result = set()
+            memo[oid] = result
+            changed = False
+            for v in o:
+                new_v = _detach_impl(v)
+                changed = changed or (new_v is not v)
+                result.add(new_v)
+            if not changed:
+                memo[oid] = o
+                return o
+            return result
+        # Frozenset
+        if isinstance(o, frozenset):
+            values = []
+            changed = False
+            for v in o:
+                new_v = _detach_impl(v)
+                changed = changed or (new_v is not v)
+                values.append(new_v)
+            if not changed:
+                memo[oid] = o
+                return o
+            result = frozenset(values)
+            memo[oid] = result
+            return result
+        # Generic objects with __dict__ or __slots__
+        if hasattr(o, "__dict__") or hasattr(o, "__slots__"):
+            result = copy.copy(o)
+            memo[oid] = result
+            changed = False
+            # __dict__ attributes
+            if hasattr(result, "__dict__"):
+                for k, v in result.__dict__.items():
+                    new_v = _detach_impl(v)
+                    if new_v is not v:
+                        setattr(result, k, new_v)
+                        changed = True
+            # __slots__ attributes
+            if hasattr(result, "__slots__"):
+                for slot in result.__slots__:
+                    if hasattr(result, slot):
+                        v = getattr(result, slot)
+                        new_v = _detach_impl(v)
+                        if new_v is not v:
+                            setattr(result, slot, new_v)
+                            changed = True
+            if not changed:
+                memo[oid] = o
+                return o
+            return result
+        # All other types: return as is
+        memo[oid] = o
+        return o
+
+    return _detach_impl(obj)
+
+
+def log_header(name: str, width: int = _HEADER_WIDTH) -> None:
+    """Log a unified section header: ``── Name ────────────``."""
+    pad = max(width - len(name) - 4, 2)
+    logging.info(f"── {name} " + "─" * pad)
+
+
+# Registry of callbacks whose position in ``trainer.callbacks`` matters.
+# Each entry: class name → human-readable ordering rule.
+#
+# Scope: ONLY include callbacks where two callbacks act in the **same**
+# Lightning hook and the order of writes/reads inside that hook matters.
+# Lightning runs each hook to completion across all callbacks before moving
+# to the next, so producer/consumer pairs split across different hooks
+# (e.g., OnlineQueue creates the snapshot in on_validation_epoch_start;
+# consumers read it in on_validation_batch_end) are NOT order-sensitive —
+# the producer hook finishes for every callback before any consumer hook
+# runs. Don't list those here.
+ORDER_SENSITIVE_CALLBACKS: Dict[str, str] = {
+    "_RequeueCheckpoint": (
+        "saves training state in on_train_batch_end — place AFTER callbacks "
+        "that update parameters or callback state in that hook"
+    ),
+    "ReconViz": (
+        "reads predictions in on_validation_batch_end — place AFTER "
+        "OnlineImageDecoder or other callbacks that write predictions in that hook"
+    ),
+    "CAPIEMA": "Updates teacher in student optimizer post-step hook, before on_train_batch_end readers",
+    "TeacherStudentCallback": (
+        "EMA update fires in on_train_batch_end; place AFTER any callback "
+        "that reads the teacher's parameters in that same hook"
+    ),
+    "OnlineProbe": (
+        "trains its own probe on the current batch's embeddings inside "
+        "on_train_batch_end — place AFTER callbacks that mutate the "
+        "embedding in the same hook (e.g., normalization probes)"
+    ),
+    "OnlineWriter": (
+        "writes batch outputs to disk in on_train_batch_end — place LAST "
+        "among per-batch callbacks so it captures all mutations"
+    ),
+    "CleanUpCallback": (
+        "deletes files in on_train_end / teardown — must come AFTER any "
+        "callback that saves artefacts in the same hook (checkpoint "
+        "callbacks, hf_models, etc.)"
+    ),
+}
+
+
+def log_callbacks_order(callbacks: Iterable[Callback]) -> None:
+    """Log the callback execution order with annotations on order-sensitive ones.
+
+    Lightning runs ``trainer.callbacks`` in registration order. Within a
+    single hook, callbacks fire in that order; across hooks, Lightning
+    finishes each hook across all callbacks before moving to the next. So
+    only same-hook read/write dependencies are order-sensitive (post-backward
+    EMA updates, end-of-training cleanup, batch-output writers). This helper
+    surfaces the actual order at runtime so misplacements are easy to spot.
+
+    The list of order-sensitive callback class names + their constraints is
+    kept in :data:`ORDER_SENSITIVE_CALLBACKS`.
+    """
+    log_header("Callbacks (in order)")
+    callbacks = list(callbacks)
+    if not callbacks:
+        logging.info("  (none registered)")
+        return
+    width = len(str(len(callbacks)))
+    for i, cb in enumerate(callbacks):
+        cls = type(cb).__name__
+        rule = ORDER_SENSITIVE_CALLBACKS.get(cls)
+        marker = "⚑" if rule is not None else " "
+        logging.info(f"  {marker} [{i:>{width}}] {cls}")
+        if rule is not None:
+            logging.info(f"       └─ order rule: {rule}")
+    logging.info(
+        "  ⚑ marks order-sensitive callbacks; see AGENTS.md → Callback "
+        "ordering for the full rules."
+    )
+
+
+def resolve_verbose(verbose: Optional[bool]) -> bool:
+    """Resolve a callback's ``verbose`` flag.
+
+    * ``True`` / ``False`` — honour the explicit choice.
+    * ``None`` — derive from the global config: verbose if the global
+      log level is INFO or lower (i.e. more detailed).
+    """
+    if verbose is not None:
+        return verbose
+    from .._config import get_config, _VALID_LOG_LEVELS
+
+    level = get_config().verbose
+    # INFO is index 2; anything <= INFO means "chatty enough for verbose"
+    return _VALID_LOG_LEVELS.index(level) <= _VALID_LOG_LEVELS.index("INFO")
 
 
 class TrainableCallback(Callback):
@@ -67,16 +414,19 @@ class TrainableCallback(Callback):
             fn()
             module = callback.configure_model(self)
             # Store module in pl_module.callbacks_modules
-            logging.info(f"{callback.name}: Storing module in callbacks_modules")
+            logging.info("  storing module in callbacks_modules")
             self.callbacks_modules[callback.name] = module
-            logging.info(f"{callback.name}: Setting up metrics")
-            assert callback.name not in self.callbacks_metrics
-            self.callbacks_metrics[callback.name] = format_metrics_as_dict(
-                callback.metrics
-            )
+            # Metrics are optional — not all trainable callbacks expose
+            # them (e.g. generative/reconstruction heads whose only output
+            # is a loss scalar).
+            metrics = getattr(callback, "metrics", None)
+            if metrics is not None:
+                logging.info("  setting up metrics")
+                assert callback.name not in self.callbacks_metrics
+                self.callbacks_metrics[callback.name] = format_metrics_as_dict(metrics)
 
         # Bind the new method to the instance
-        logging.info(f"{self.name}: We are wrapping up your `configure_optimizers`!")
+        logging.info("  wrapping configure_model")
         pl_module.configure_model = types.MethodType(new_configure_model, pl_module)
 
     def configure_model(self, pl_module: LightningModule) -> torch.nn.Module:
@@ -109,6 +459,13 @@ class TrainableCallback(Callback):
             assert callback.name not in self._optimizer_gradient_clip_algorithm
             assert len(optimizers) not in self._optimizer_index_to_name
             self._optimizer_index_to_name[len(optimizers)] = callback.name
+            # Mark this optimizer as callback-owned. ``Module.training_step``
+            # uses this to step the underlying ``torch.optim.Optimizer``
+            # rather than the ``LightningOptimizer`` wrapper, so
+            # ``trainer.global_step`` is not advanced by every callback
+            # optimizer (which would otherwise break ``Trainer(max_steps=...)``
+            # and step-based schedulers when many callbacks are attached).
+            self._callback_optimizer_names.add(callback.name)
             # self._optimizer_name_to_index[callback.name] = len(self._optimizer_names)
             # self._optimizer_names.append(callback.name)
             self._optimizer_frequencies[callback.name] = (
@@ -125,7 +482,7 @@ class TrainableCallback(Callback):
             return optimizers, schedulers
 
         # Bind the new method to the instance
-        logging.info(f"{self.name}: We are wrapping up your `configure_optimizers`!")
+        logging.info("  wrapping configure_optimizers")
         pl_module.configure_optimizers = types.MethodType(
             new_configure_optimizers, pl_module
         )
@@ -134,7 +491,7 @@ class TrainableCallback(Callback):
         """Initialize optimizer with default LARS if not specified."""
         if self._optimizer_config is None:
             # Use default LARS optimizer for SSL linear probes
-            logging.info(f"{self.name}: No optimizer given, using default LARS")
+            logging.info("  no optimizer given, using default LARS")
             return LARS(
                 self.module.parameters(),
                 lr=0.1,
@@ -143,17 +500,23 @@ class TrainableCallback(Callback):
                 exclude_bias_n_norm=True,
                 weight_decay=0,
             )
-        # Use explicitly provided optimizer config
-        logging.info(f"{self.name}: Use explicitly provided optimizer")
-        return create_optimizer(self.module.parameters(), self._optimizer_config)
+        # Use explicitly provided optimizer config. Passing ``named_params``
+        # lets ``exclude_bias_norm`` (#368) work whether set per-config or via
+        # the global default.
+        logging.info("  using explicitly provided optimizer")
+        return create_optimizer(
+            self.module.parameters(),
+            self._optimizer_config,
+            named_params=self.module.named_parameters(),
+        )
 
     def setup_scheduler(self, optimizer, pl_module: LightningModule) -> None:
         """Initialize scheduler with default ConstantLR if not specified."""
         if self._scheduler_config is None:
             # Use default ConstantLR scheduler
-            logging.info(f"{self.name}: No scheduler given, using default ConstantLR")
+            logging.info("  no scheduler given, using default ConstantLR")
             return torch.optim.lr_scheduler.ConstantLR(optimizer, factor=1.0)
-        logging.info(f"{self.name}: Use explicitly provided scheduler")
+        logging.info("  using explicitly provided scheduler")
         return create_scheduler(optimizer, self._scheduler_config, module=pl_module)
 
     @property

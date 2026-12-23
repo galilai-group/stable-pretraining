@@ -29,7 +29,9 @@ repos:
       - id: check-toml
       - id: check-case-conflict
       - id: check-added-large-files
+        exclude: '^(uv\.lock|\.test_durations)$'
       - id: check-merge-conflict
+        exclude: '\.rst$'
 
   # shell scripts linter
   - repo: https://github.com/shellcheck-py/shellcheck-py
@@ -46,4 +48,4 @@ repos:
         require_serial: true
         args:
           - --skip=logs/**,data/**,*.ipynb
-          - --ignore-words-list=socio-economic
+          - --ignore-words-list=socio-economic,nce,nin,reacher,carin,enver
