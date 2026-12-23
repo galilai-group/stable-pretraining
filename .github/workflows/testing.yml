@@ -14,11 +14,16 @@ on:
       - "**"
 
 jobs:
-  # Keep each unit test in one of four shards. Recording .test_durations
-  # with pytest --store-durations lets pytest-split balance historical runtimes.
+  # Keep each unit test in one of four shards. pytest-split balances them with
+  # the committed .test_durations; refresh it when shards drift apart with
+  #   pytest stable_pretraining/ -m unit --store-durations
+  # (tests missing from the file count as the average duration).
   Test:
     name: Unit (shard ${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
+    # Normally a few minutes; fail fast if a runner is lost instead of
+    # holding a slot for GitHub's 6-hour default.
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -52,6 +57,7 @@ jobs:
   Test-jax:
     name: JAX unit tests (CPU)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -80,6 +86,7 @@ jobs:
     name: Combined unit coverage (minimum 95%)
     needs: [Test, Test-jax]
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -113,6 +120,7 @@ jobs:
 
   Test-integration:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       fail-fast: false
     defaults:
@@ -131,6 +139,7 @@ jobs:
 
   Test-regression:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       fail-fast: false
     defaults:

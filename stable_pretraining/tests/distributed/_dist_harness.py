@@ -1225,7 +1225,7 @@ def w_lewm_ddp_training(rank, world_size):
     """Verify LeWM trains and synchronizes weights under CPU DDP."""
     from torch.nn.parallel import DistributedDataParallel
 
-    from stable_pretraining.tests.unit.test_lewm_training import make_method
+    from stable_pretraining.tests.methods.lewm.test_lewm_training import make_method
 
     torch.set_num_threads(1)
     torch.manual_seed(42)
@@ -1356,7 +1356,7 @@ def w_sce_ddp_matches_single_process(rank, world_size):
     import copy
     from unittest import mock
 
-    import stable_pretraining.forward as spt_forward
+    import stable_pretraining.methods.sce.forward as sce_forward
     from stable_pretraining.methods.sce import SCE
 
     torch.manual_seed(0)  # identical initial weights on every rank
@@ -1392,7 +1392,7 @@ def w_sce_ddp_matches_single_process(rank, world_size):
 
         # Reference: one process on the global batch, with no communication.
         ref_optimizer.zero_grad()
-        with mock.patch.object(spt_forward, "all_gather", lambda t, *a, **k: [t]):
+        with mock.patch.object(sce_forward, "all_gather", lambda t, *a, **k: [t]):
             ref = reference(global_batch, stage="fit")
         ref["loss"].backward()
 
@@ -1462,7 +1462,7 @@ def w_cmc_bank_matches_reference(rank, world_size):
     """
     import torch.nn.functional as F
 
-    from stable_pretraining.forward import _cmc_bidirectional_loss
+    from stable_pretraining.methods.cmc.forward import _cmc_bidirectional_loss
     from stable_pretraining.losses import CLIPLoss
 
     torch.manual_seed(0)  # identical GLOBAL batch on every rank
@@ -1927,7 +1927,7 @@ def w_poly_view_crossgpu_matches_global(rank, world_size):
     from stable_pretraining.losses import PVCLoss, SufficientStatisticsLoss
     from stable_pretraining.utils import all_reduce
 
-    target = "stable_pretraining.losses.joint_embedding"
+    target = "stable_pretraining.methods.poly_view.loss"
 
     torch.manual_seed(0)  # identical GLOBAL batch on every rank
     m, k, d = 3, 4, 16

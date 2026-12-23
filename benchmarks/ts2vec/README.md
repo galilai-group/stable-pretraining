@@ -71,7 +71,7 @@ For the project's distributed TS2Vec test (which checks that instance
 negatives are local to each rank), run:
 
 ```bash
-python -m pytest stable_pretraining/tests/integration/test_ts2vec_ddp.py -v
+python -m pytest stable_pretraining/tests/methods/ts2vec/test_ts2vec_ddp.py -v
 ```
 
 Instance negatives are **local to each rank**, not global. Each anchor has

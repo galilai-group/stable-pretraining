@@ -80,6 +80,8 @@ import kornia.augmentation as K
 import torch
 from torch import nn
 
+from ..utils.tpu import TPU_DEVICE_TYPE, is_tpu_available
+
 
 def _walk_tensors(obj, fn):
     """Recursively map ``fn`` over every torch.Tensor leaf, preserving structure."""
@@ -141,6 +143,8 @@ class ToDevice(nn.Module):
         if spec is None:
             if torch.cuda.is_available():
                 return torch.device("cuda", torch.cuda.current_device())
+            if is_tpu_available():
+                return torch.device(TPU_DEVICE_TYPE, 0)
             return torch.device("cpu")
         d = torch.device(spec)
         # Normalize bare "cuda" to a specific index so `tensor.device == d`
@@ -252,7 +256,8 @@ class GPUCompose(nn.Module):
         compile: If ``True`` (default), wrap each :class:`_GPUTensorOp`'s
             tensor op with ``torch.compile``. The first batch will pay a
             one-time compile cost; subsequent batches benefit from kernel
-            fusion. Compile is skipped on CPU.
+            fusion. Compile is skipped on CPU; on a TPU it happens at the
+            first batch.
         compile_mode: Mode passed to ``torch.compile`` (e.g.
             ``"reduce-overhead"`` for low launch overhead at the cost of
             extra memory). Defaults to ``None`` (PyTorch's default mode).
@@ -272,15 +277,26 @@ class GPUCompose(nn.Module):
         self.compile = compile and torch.cuda.is_available()
         self.compile_mode = compile_mode
         self.dynamic = dynamic
+        # a TPU is only probed at the first batch: probing it here could touch
+        # a chip before the per-chip workers are launched
+        self._probe_tpu = compile and not self.compile
         if self.compile:
-            kwargs = {"dynamic": dynamic}
-            if compile_mode is not None:
-                kwargs["mode"] = compile_mode
-            for t in self.transforms:
-                if isinstance(t, _GPUTensorOp):
-                    t._enable_compile(**kwargs)
+            self._compile_ops()
+
+    def _compile_ops(self):
+        kwargs = {"dynamic": self.dynamic}
+        if self.compile_mode is not None:
+            kwargs["mode"] = self.compile_mode
+        for t in self.transforms:
+            if isinstance(t, _GPUTensorOp):
+                t._enable_compile(**kwargs)
 
     def forward(self, batch):
+        if self._probe_tpu:
+            self._probe_tpu = False
+            self.compile = is_tpu_available()
+            if self.compile:
+                self._compile_ops()
         for t in self.transforms:
             batch = t(batch)
         return batch

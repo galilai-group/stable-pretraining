@@ -180,8 +180,8 @@ python benchmarks/cifar10/flatnce-resnet18.py --download \
 Run loss, forward, and training tests:
 
 ```bash
-python -m pytest stable_pretraining/tests/unit/test_flatnce.py \
-  stable_pretraining/tests/integration/test_flatnce.py -q
+python -m pytest stable_pretraining/tests/methods/flatnce/test_flatnce.py \
+  stable_pretraining/tests/methods/flatnce/test_flatnce_integration.py -q
 
 python -m pytest stable_pretraining/tests/distributed/test_collectives_dist.py \
   -k flatnce -q

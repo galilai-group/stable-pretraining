@@ -11,7 +11,11 @@ from torch.utils.data import DataLoader
 
 import stable_pretraining as spt
 from stable_pretraining.forward import lfr
-from stable_pretraining.tests.unit.test_lfr import TinyEncoder, image_samples, tiny_lfr
+from stable_pretraining.tests.methods.lfr.test_lfr import (
+    TinyEncoder,
+    image_samples,
+    tiny_lfr,
+)
 
 pytestmark = [pytest.mark.regression, pytest.mark.usefixtures("interaction_runtime")]
 

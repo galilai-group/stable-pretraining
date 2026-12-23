@@ -9,7 +9,7 @@ class LeWMLoss(nn.Module):
 
     Args:
         sigreg: Regularizer applied to ``[T, B, D]`` embeddings, e.g.
-            :class:`~stable_pretraining.methods.lewm_components.architecture.SIGReg`.
+            :class:`~stable_pretraining.methods.lewm.components.architecture.SIGReg`.
         sigreg_weight: Weight of the SIGReg term.
     """
 

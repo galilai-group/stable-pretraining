@@ -24,7 +24,7 @@ import torchvision
 
 import stable_pretraining as spt
 from stable_pretraining.data import transforms
-from stable_pretraining.forward import _mec_lambda_inv_scale
+from stable_pretraining.methods.mec.forward import _mec_lambda_inv_scale
 from stable_pretraining.losses import MECLoss
 from stable_pretraining.methods import BYOL, MEC, SimSiam
 
@@ -203,8 +203,8 @@ def two_view_forward(self, batch, stage):
         return {"embedding": output.embedding, "label": batch["label"].long()}
 
     views = batch["views"]
+    # The method's forward function logs ``{stage}/loss`` itself.
     output = type(self).forward(self, views[0]["image"], views[1]["image"])
-    self.log(f"{stage}/loss", output.loss, on_step=True, on_epoch=True)
     return {
         "loss": output.loss,
         "embedding": output.embedding.detach(),

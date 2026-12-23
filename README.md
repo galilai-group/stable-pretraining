@@ -771,35 +771,21 @@ spt.set(default_loggers={"registry": False})
 <a id="built-in-methods"></a>
 ## Built-in Methods
 
-`stable-pretraining` ships with ready-to-use forward functions and matching loss functions for popular self-supervised learning methods:
+<!-- BEGIN GENERATED: methods (python -m stable_pretraining._generate) -->
+`stable-pretraining` ships **83 methods**, each as a preset class (`spt.methods.<Class>`) and a forward function (`spt.forward.<fn>`) running the same code. Full table with losses, callbacks and papers: [`METHODS.md`](METHODS.md).
 
-| Method | Forward fn | Loss | Description |
-|--------|-----------|------|-------------|
-| Supervised | `forward.supervised` | any | Standard supervised training with labels |
-| SimCLR | `forward.simclr` | `NTXEntLoss` | Contrastive learning with 2 augmented views |
-| TS2Vec | `forward.ts2vec` | `TS2VecLoss` | Hierarchical contrast over aligned time-series contexts |
-| BYOL | `forward.byol` | `BYOLLoss` | Momentum-based self-distillation without negatives |
-| MEC | `forward.mec` | `MECLoss` | Maximum entropy coding of the cross-view correlation |
-| VICReg | `forward.vicreg` | `VICRegLoss` | Variance-invariance-covariance regularization |
-| Rectified LpJEPA | `forward.lpjepa` | `RDMReg` | Two-view invariance and rectified distribution matching |
-| VIbCReg | `forward.vibcreg` | `VIbCRegLoss` | VICReg with IterNorm and scale-invariant feature decorrelation |
-| Barlow Twins | `forward.barlow_twins` | `BarlowTwinsLoss` | Cross-correlation matrix alignment to identity |
-| SSL-EY | `forward.ssley` | `SSLEYLoss` | Unconstrained stochastic CCA on two views |
-| SwAV | `forward.swav` | `SwAVLoss` | Online clustering with Sinkhorn-Knopp normalization |
-| CPLearn | `forward.cplearn` | `CPLearnLoss` | Invariance + uniform prior matching over a frozen random code dictionary |
-| TWIST | `forward.twist` | `TWISTLoss` | Twin class distributions: consistency + sharpness − diversity |
-| NNCLR | `forward.nnclr` | `NTXEntLoss` | Nearest-neighbor contrastive learning |
-| ReSA | `forward.resa` | `ReSALoss` | Contrastive learning with Sinkhorn self-assigned soft targets |
-| DINO | `forward.dino` | `DINOv1Loss` | Self-distillation with multi-crop and centering |
-| DINOv2 | `forward.dinov2` | `DINOv2Loss`, `iBOTPatchLoss` | DINO + iBOT masked patch prediction |
-| CAPI | `forward.capi` | `CAPILoss` | Masked prediction of position-wise balanced teacher clusters |
-| SimDINOv2 | `forward.simdinov2` | `SimDINOv2Loss` | DINOv2 without prototypes: cosine + coding-rate + masked patches |
-| Local DIM | `forward.local_dim` | `LocalDIMLoss`, `DIMPriorLoss` | Mutual information between global and local features |
-| JEM | `forward.jem` | `JEMLoss` | Patch-level alignment across views on one patch grid |
-| EquiMod | `forward.equimod` | `NTXEntLoss` | SimCLR + augmentation-equivariance predictor on 3 views |
-| RotNet | `forward.rotnet` | cross-entropy | Predict which of four rotations was applied to the image |
+| Family | Methods |
+|---|---|
+| Contrastive | [ADNCE](https://arxiv.org/abs/2310.11048), [Alignment & Uniformity](https://arxiv.org/abs/2005.10242), [All4One](https://arxiv.org/abs/2303.09417), [BayesNCL](https://arxiv.org/abs/2605.28441), [BYOL](https://arxiv.org/abs/2006.07733), [CMC](https://arxiv.org/abs/1906.05849), [COSTAR](https://arxiv.org/abs/2311.00886), [DCL](https://arxiv.org/abs/2110.06848), [DenseCL](https://arxiv.org/abs/2011.09157), [DirectCLR](https://arxiv.org/abs/2110.09348), [DirectPred](https://arxiv.org/abs/2102.06810), [EquiMod](https://arxiv.org/abs/2211.01244), [FlatNCE](https://arxiv.org/abs/2107.01152), [HCL](https://arxiv.org/abs/2010.04592), [Local DIM (JSD)](https://arxiv.org/abs/1808.06670), [MEC](https://arxiv.org/abs/2210.11464), [MoCov2](https://arxiv.org/abs/2003.04297), [MoCov3](https://arxiv.org/abs/2104.02057), [MSF](https://arxiv.org/abs/2105.07269), [NNCLR](https://arxiv.org/abs/2104.14548), [PCL](https://arxiv.org/abs/2005.04966), [PIRL](https://arxiv.org/abs/1912.01991), [Poly-View](https://arxiv.org/abs/2403.05490), [ReSA](https://arxiv.org/abs/2501.18452), [RINCE](https://arxiv.org/abs/2201.04309), [SCE](https://arxiv.org/abs/2111.14585), [SimCLR](https://arxiv.org/abs/2002.05709), [SimSiam](https://arxiv.org/abs/2011.10566), [SpectralCL](https://arxiv.org/abs/2106.04156), [TiCO](https://arxiv.org/abs/2206.10698) |
+| Feature Redundancy Reduction | [Barlow Twins](https://arxiv.org/abs/2103.03230), [CorInfoMax](https://arxiv.org/abs/2209.07999), [FroSSL](https://arxiv.org/abs/2310.02903), [LFR](https://arxiv.org/abs/2310.07756), [MMCR](https://arxiv.org/abs/2303.03307), [Rectified LpJEPA](https://arxiv.org/abs/2602.01456), [SFRIK](https://arxiv.org/abs/2208.00789), [SimCo](https://arxiv.org/abs/2203.17248), [SSL-EY](https://arxiv.org/abs/2310.01012), [VIbCReg](https://arxiv.org/abs/2109.00783), [VICReg](https://arxiv.org/abs/2105.04906), [VICRegL](https://arxiv.org/abs/2210.01571), [WMSE](https://arxiv.org/abs/2007.06346) |
+| Self-Distillation and Clustering | [CPLearn](https://arxiv.org/abs/2410.04959), [Data2Vec](https://arxiv.org/abs/2202.03555), [DINO](https://arxiv.org/abs/2104.14294), [DINOv2](https://arxiv.org/abs/2304.07193), [DINOv3](https://arxiv.org/abs/2508.10104), [iBOT](https://arxiv.org/abs/2111.07832), [JEM](https://arxiv.org/abs/2610.10013), [MSN](https://arxiv.org/abs/2204.07141), [PMSN](https://arxiv.org/abs/2210.07277), [ReSSL](https://arxiv.org/abs/2107.09282), [SimDINOv2](https://arxiv.org/abs/2502.10385), [SwAV](https://arxiv.org/abs/2006.09882), [TWIST](https://arxiv.org/abs/2110.07402) |
+| Masked Image Modeling | [BEiT](https://arxiv.org/abs/2106.08254), [CAPI](https://arxiv.org/abs/2502.08769), [CMAE](https://arxiv.org/abs/2207.13532), [CrossMAE](https://arxiv.org/abs/2401.14391), [I-JEPA](https://arxiv.org/abs/2301.08243), [iGPT](https://arxiv.org/abs/2401.08541), [IWM](https://arxiv.org/abs/2403.00504), [LeJEPA](https://arxiv.org/abs/2511.08544), [MAE](https://arxiv.org/abs/2111.06377), [MaskFeat](https://arxiv.org/abs/2112.09133), [MIMRefiner](https://arxiv.org/abs/2402.10093), [SALT](https://arxiv.org/abs/2509.24317), [SimMIM](https://arxiv.org/abs/2111.09886), [VISReg](https://arxiv.org/abs/2606.02572), [λ-JEPA](https://arxiv.org/abs/2609.35288) |
+| Language-Image Pretraining | [FLIP](https://arxiv.org/abs/2212.00794), [LeVLJEPA](https://arxiv.org/abs/2607.00784), [SigLIP](https://arxiv.org/abs/2303.15343) |
+| World Models | [LeHami](https://arxiv.org/abs/2610.15267), [LeWM](https://arxiv.org/abs/2603.19312), [RC-aux](https://arxiv.org/abs/2605.07278), [Sub-JEPA](https://arxiv.org/abs/2605.09241) |
+| Other | [DIET](https://arxiv.org/abs/2302.10260), [NEPA](https://arxiv.org/abs/2512.16922), [Point-JEPA](https://arxiv.org/abs/2404.16432), [RotNet](https://arxiv.org/abs/1803.07728), [TS2Vec](https://arxiv.org/abs/2106.10466) |
+<!-- END GENERATED: methods -->
 
-The table above covers forward functions for use with `spt.Module`. For the full `LightningModule` implementations of every method (BEiT, CMAE, Data2Vec, iBOT, iGPT, IJEPA, LeJEPA, MAE, MaskFeat, MIMRefiner, MoCov2, MoCov3, MSN, PIRL, SimMIM, SimSiam, TiCO, VICRegL, VISReg, WMSE, and more), see [`METHODS.md`](METHODS.md) and `stable_pretraining/methods/`.
+For plain supervised training with labels, use the `spt.forward.supervised` forward function.
 
 <a id="backbones"></a>
 ## Backbones

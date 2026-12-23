@@ -331,7 +331,7 @@ class TestForwardFunctionsWithBenchmarkTransforms:
         module.log = Mock()
         module.use_queue = False
 
-        result = forward_module.swav(module, batch, "train")
+        result = forward_module.swav_joint(module, batch, "train")
 
         assert "embedding" in result
         assert "loss" in result
@@ -529,7 +529,7 @@ class TestForwardFunctionsWithBenchmarkTransforms:
         }
 
         with pytest.raises(ValueError):
-            forward_module.dinov2(module, batch_with_list_views, "train")
+            forward_module.dinov2_hf(module, batch_with_list_views, "train")
 
     def test_supervised_forward(self):
         """Test supervised with validation transform."""

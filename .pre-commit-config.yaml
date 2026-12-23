@@ -29,7 +29,7 @@ repos:
       - id: check-toml
       - id: check-case-conflict
       - id: check-added-large-files
-        exclude: '^uv\.lock$'
+        exclude: '^(uv\.lock|\.test_durations)$'
       - id: check-merge-conflict
         exclude: '\.rst$'
 
@@ -48,4 +48,4 @@ repos:
         require_serial: true
         args:
           - --skip=logs/**,data/**,*.ipynb
-          - --ignore-words-list=socio-economic,nce,nin,reacher,carin
+          - --ignore-words-list=socio-economic,nce,nin,reacher,carin,enver

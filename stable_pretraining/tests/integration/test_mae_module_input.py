@@ -76,17 +76,10 @@ class TestMAEImagenet10LoadModule:
             with torch.no_grad():
                 features = self.encoder.forward_features(batch["image"])
 
-            self.log(
-                f"{stage}/loss",
-                output.loss,
-                on_step=True,
-                on_epoch=True,
-                sync_dist=True,
-            )
-
+            # MAE's forward function logs f"{stage}/loss" itself.
             return {
-                "loss": output.loss,
                 "embedding": features[:, 1:].mean(dim=1).detach(),
+                **({"loss": output.loss} if output.loss is not None else {}),
                 **({"label": batch["label"].long()} if "label" in batch else {}),
             }
 

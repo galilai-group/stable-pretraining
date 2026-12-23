@@ -61,7 +61,7 @@ python benchmarks/cifar10/frossl-resnet18.py --download
 # LFR (single unaugmented view; --cycles sets the budget)
 python benchmarks/cifar10/lfr-resnet18.py --cycles 50
 
-# MMCR (--method simclr trains the matched baseline; see docs/source/guides/mmcr.rst)
+# MMCR (--method simclr trains the matched baseline; see stable_pretraining/methods/mmcr/guide.rst)
 python benchmarks/cifar10/mmcr-resnet18.py --download --save-backbones
 
 # Frozen ridge probe on the MMCR encoder snapshots
@@ -145,7 +145,7 @@ python benchmarks/cifar10/local-dim-dcgan.py --prior-weight 0 --out-dir runs/loc
 ### CIFAR-10 and CIFAR-100 ADNCE benchmarks
 
 Run `python benchmarks/adnce_cifar10.py --help` for options. The
-[ADNCE guide](../docs/source/guides/adnce.md) provides paired ADNCE and SimCLR
+[ADNCE guide](../stable_pretraining/methods/adnce/guide.md) provides paired ADNCE and SimCLR
 commands for both datasets.
 
 ### CIFAR-100 Benchmarks

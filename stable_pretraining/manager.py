@@ -2137,7 +2137,12 @@ class Manager(submitit.helpers.Checkpointable):
 
         if self.compile:
             logging.warning("Compiling module!")
-            self.instantiated_module.compile()
+            from .utils.tpu import TPU_DEVICE_TYPE, TPUAccelerator
+
+            if isinstance(self._trainer.accelerator, TPUAccelerator):
+                self.instantiated_module.compile(backend=TPU_DEVICE_TYPE, dynamic=False)
+            else:
+                self.instantiated_module.compile()
 
         fit_kwargs = {
             "datamodule": self.instantiated_data,
