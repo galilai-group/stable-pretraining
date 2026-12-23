@@ -456,6 +456,11 @@ Unreleased
 - LeJEPA now computes SIGReg over the global batch under DDP, including when
   the model is constructed before the process group is initialized.
 
+**Logging**
+
+- ``OnlineProbe(log_on="step" | "epoch" | "both")`` chooses when the probe loss
+  and metrics are logged. The default, ``"both"``, is unchanged.
+
 **Discoverability improvements**
 
 - ``METHODS.md``: new root-level catalog table covering every method class and
