@@ -155,9 +155,7 @@ def test_packages_info_falls_back_to_importlib_metadata_when_pip_absent(monkeypa
     ]
 
     monkeypatch.setattr(env_info.subprocess, "check_output", _raise_no_pip)
-    monkeypatch.setattr(
-        env_info.importlib.metadata, "distributions", lambda: fake_dists
-    )
+    monkeypatch.setattr(env_info.metadata, "distributions", lambda: fake_dists)
 
     info = env_info.EnvironmentDumpCallback()._get_packages_info()
     assert info["total_packages"] == 6
@@ -186,7 +184,7 @@ def test_packages_from_metadata_handles_unexpected_discovery_error(monkeypatch):
     def _boom():
         raise RuntimeError("corrupted site-packages metadata")
 
-    monkeypatch.setattr(env_info.importlib.metadata, "distributions", _boom)
+    monkeypatch.setattr(env_info.metadata, "distributions", _boom)
     info = env_info.EnvironmentDumpCallback()._get_packages_from_metadata()
     assert info["total_packages"] == 0
     assert info["key_packages"] == {}
@@ -197,7 +195,8 @@ def test_packages_from_metadata_handles_unexpected_discovery_error(monkeypatch):
 
 
 def test_packages_info_preserves_error_on_unrelated_pip_failure(monkeypatch):
-    """Unrelated pip CalledProcessError (bytes or None output) must record failure cleanly."""
+    """If pip fails and the metadata fallback finds nothing, the pip error is recorded."""
+    monkeypatch.setattr(env_info.metadata, "distributions", lambda: [])
 
     def _raise_other_err(*args, **kwargs):
         raise subprocess.CalledProcessError(
