@@ -92,8 +92,10 @@ def visreg_forward(self, batch, stage):
         output: VISRegOutput = self.model.forward(images=images)
         out["label"] = batch["label"].long()
 
-    out["loss"] = output.loss
     out["embedding"] = output.embedding
+    if output.loss is None:  # eval mode computes no loss
+        return out
+    out["loss"] = output.loss
 
     self.log(
         f"{stage}/visreg",
@@ -105,13 +107,13 @@ def visreg_forward(self, batch, stage):
     self.log(
         f"{stage}/inv", output.inv_loss, on_step=True, on_epoch=True, sync_dist=True
     )
-    self.log(f"{stage}/loss", output.loss, on_step=True, on_epoch=True, sync_dist=True)
+    # The forward function logs ``{stage}/loss`` (and its terms) itself.
     return out
 
 
 def main():
     sys.path.append(str(Path(__file__).parent.parent))
-    from utils import get_data_dir
+    from utils import imagenette
 
     # Disable spt.Manager's automatic requeue checkpoint (run_dir/checkpoints/
     # last.ckpt, saved every epoch). Combined with enable_checkpointing=False on
@@ -124,8 +126,6 @@ def main():
     max_epochs = int(__import__("os").environ.get("MAX_EPOCHS", 200))
     global_views = 2
     all_views = 8
-
-    data_dir = str(get_data_dir("imagenet10"))
 
     # 2 global views (blur p=1.0, p=0.1) + 6 local views
     train_transform = transforms.MultiViewTransform(
@@ -147,11 +147,8 @@ def main():
 
     data = spt.data.DataModule(
         train=torch.utils.data.DataLoader(
-            dataset=spt.data.HFDataset(
-                "frgfm/imagenette",
-                split="train",
-                revision="refs/convert/parquet",
-                cache_dir=data_dir,
+            dataset=imagenette(
+                "train",
                 transform=train_transform,
             ),
             batch_size=batch_size,
@@ -161,11 +158,8 @@ def main():
             shuffle=True,
         ),
         val=torch.utils.data.DataLoader(
-            dataset=spt.data.HFDataset(
-                "frgfm/imagenette",
-                split="validation",
-                revision="refs/convert/parquet",
-                cache_dir=data_dir,
+            dataset=imagenette(
+                "validation",
                 transform=val_transform,
             ),
             batch_size=batch_size,

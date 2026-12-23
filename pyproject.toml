@@ -83,6 +83,8 @@ exclude = ["stable_pretraining.tests*"]
 [tool.setuptools.package-data]
 "stable_pretraining" = ["py.typed", "*.pyi"]
 "stable_pretraining.backbone" = ["licenses/*"]
+"stable_pretraining.methods.lehami" = ["NOTICE"]
+"stable_pretraining.methods.lewm.components" = ["LICENSE"]
 "stable_pretraining.web" = ["assets/*.html", "assets/*.js", "assets/*.css"]
 
 [tool.setuptools_scm]

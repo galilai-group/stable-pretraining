@@ -66,23 +66,23 @@ def lejepa_forward(self, batch, stage):
         output: LeJEPAOutput = self.model.forward(images=images)
         out["label"] = batch["label"].long()
 
-    out["loss"] = output.loss
     out["embedding"] = output.embedding
-    self.log(f"{stage}/loss", output.loss, on_step=True, on_epoch=True, sync_dist=True)
+    if output.loss is None:  # eval mode computes no loss
+        return out
+    out["loss"] = output.loss
+    # The forward function logs ``{stage}/loss`` (and its terms) itself.
     return out
 
 
 def main():
     sys.path.append(str(Path(__file__).parent.parent))
-    from utils import get_data_dir
+    from utils import imagenette
 
     num_gpus = torch.cuda.device_count() or 1
     batch_size = 128
     max_epochs = int(__import__("os").environ.get("MAX_EPOCHS", 20))
     global_views = 2
     all_views = 8
-
-    data_dir = str(get_data_dir("imagenet10"))
 
     train_transform = transforms.MultiViewTransform(
         {
@@ -103,11 +103,8 @@ def main():
 
     data = spt.data.DataModule(
         train=torch.utils.data.DataLoader(
-            dataset=spt.data.HFDataset(
-                "frgfm/imagenette",
-                split="train",
-                revision="refs/convert/parquet",
-                cache_dir=data_dir,
+            dataset=imagenette(
+                "train",
                 transform=train_transform,
             ),
             batch_size=batch_size,
@@ -117,11 +114,8 @@ def main():
             shuffle=True,
         ),
         val=torch.utils.data.DataLoader(
-            dataset=spt.data.HFDataset(
-                "frgfm/imagenette",
-                split="validation",
-                revision="refs/convert/parquet",
-                cache_dir=data_dir,
+            dataset=imagenette(
+                "validation",
                 transform=val_transform,
             ),
             batch_size=batch_size,
