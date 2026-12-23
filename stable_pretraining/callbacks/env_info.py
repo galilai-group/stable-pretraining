@@ -1,25 +1,26 @@
-# your_module.py
-
+import json
 import os
-import sys
 import platform
+import re
+import shutil
 import subprocess
-from pathlib import Path
-from typing import Optional, Dict, Any
-from datetime import datetime
+import sys
+import tempfile
 import threading
 import time
+from datetime import datetime
+from importlib import metadata
+from pathlib import Path
+from typing import Any, Dict, Optional
+from urllib.parse import urlparse
+from urllib.request import url2pathname
 
 import lightning as pl
 from lightning.pytorch.callbacks import Callback
-from lightning.pytorch.utilities import rank_zero_only
 from loguru import logger
 
+from ..utils.distributed import rank_zero_only
 from .utils import log_header
-
-import tempfile
-import shutil
-import json
 
 
 class EnvironmentDumpCallback(Callback):
@@ -43,6 +44,21 @@ class EnvironmentDumpCallback(Callback):
         logger.info(
             f"  EnvironmentDumpCallback initialized (filename={filename}, async={async_dump})"
         )
+
+    def __getstate__(self):
+        """Return picklable state.
+
+        ``threading.Thread`` holds a ``_thread.lock`` (``_tstate_lock``)
+        which is not picklable. Drop ``_dump_thread`` so spawn-mode
+        DataLoader workers can serialise this callback when it is
+        reachable from the trainer/module graph (see issue #416).
+
+        The dump thread is fire-and-forget on the main process only; the
+        worker side has no use for the handle.
+        """
+        state = self.__dict__.copy()
+        state["_dump_thread"] = None
+        return state
 
     @rank_zero_only
     def setup(
@@ -306,7 +322,18 @@ class EnvironmentDumpCallback(Callback):
         }
 
     def _get_packages_info(self) -> Dict[str, Any]:
-        """Get installed packages information."""
+        """Get installed packages information.
+
+        ``python -m pip freeze`` is the primary source, so its output format
+        (including ``-e git+...`` lines) is kept unchanged. If it fails or
+        lists nothing (e.g. a virtual environment created with ``uv venv``,
+        which does not ship ``pip``), the installed distributions are read
+        with :mod:`importlib.metadata` instead of recording 0 packages.
+
+        Returns:
+            Dict with ``pip_freeze`` (requirements-style text),
+            ``key_packages`` (name -> version) and ``total_packages``.
+        """
         try:
             logger.debug("  Running 'pip freeze'...")
             pip_freeze = subprocess.check_output(
@@ -319,7 +346,7 @@ class EnvironmentDumpCallback(Callback):
         except subprocess.TimeoutExpired:
             logger.warning("! pip freeze timed out after 30 seconds")
             pip_freeze = "Error: pip freeze timed out"
-        except subprocess.CalledProcessError as e:
+        except (subprocess.CalledProcessError, OSError) as e:
             logger.warning(f"! pip freeze failed: {e}")
             pip_freeze = f"Error getting pip freeze: {str(e)}"
 
@@ -331,11 +358,114 @@ class EnvironmentDumpCallback(Callback):
                     pkg, ver = line.split("==", 1)
                     key_packages[pkg.strip()] = ver.strip()
 
+        if not key_packages:
+            fallback = self._get_packages_from_metadata()
+            if fallback["total_packages"]:
+                logger.info(
+                    "  falling back to importlib.metadata "
+                    f"({fallback['total_packages']} packages)"
+                )
+                return fallback
+
         return {
             "pip_freeze": pip_freeze,
             "key_packages": key_packages,
             "total_packages": len(key_packages),
         }
+
+    def _get_packages_from_metadata(self) -> Dict[str, Any]:
+        """List installed distributions with importlib.metadata.
+
+        Names are deduplicated after normalisation (lowercase, runs of
+        ``-``, ``_`` and ``.`` collapsed to ``-``), so an ``.egg-info`` next
+        to a ``.dist-info`` of the same project is listed once. A
+        distribution whose metadata cannot be read, or that has no name or
+        version, is skipped.
+
+        Returns:
+            Same keys as :meth:`_get_packages_info`, with packages sorted
+            case-insensitively by name. If the distributions cannot be
+            listed, ``pip_freeze`` holds the error and there are 0 packages.
+        """
+        try:
+            dists = list(metadata.distributions())
+        except Exception as e:
+            logger.warning(f"! importlib.metadata failed: {e}")
+            return {
+                "pip_freeze": f"Error getting package metadata: {e}",
+                "key_packages": {},
+                "total_packages": 0,
+            }
+        entries = {}
+        for dist in dists:
+            try:
+                name = dist.metadata.get("Name")
+                version = dist.version
+                if not name or not version:
+                    continue
+                key = re.sub(r"[-_.]+", "-", name).lower()
+                if key not in entries:
+                    line = self._format_requirement(name, version, dist)
+                    entries[key] = (name, version, line)
+            except Exception as e:
+                logger.debug(f"  skipping unreadable distribution: {e}")
+        ordered = sorted(entries.values(), key=lambda entry: entry[0].lower())
+        return {
+            "pip_freeze": "".join(f"{line}\n" for _, _, line in ordered),
+            "key_packages": {name: version for name, version, _ in ordered},
+            "total_packages": len(ordered),
+        }
+
+    @staticmethod
+    def _format_requirement(name: str, version: str, dist: Any) -> str:
+        """Render a distribution as a requirements line.
+
+        Uses the PEP 610 ``direct_url.json`` file when present: a VCS install
+        gives ``name @ vcs+url@commit``, an editable local directory gives
+        ``-e /path`` and any other direct URL gives ``name @ url``. A
+        ``subdirectory`` is kept as ``#subdirectory=...`` (on the ``file://``
+        URL for an editable install). Anything else, or an unreadable file,
+        gives ``name==version``.
+
+        Args:
+            name: Distribution name.
+            version: Distribution version.
+            dist: ``importlib.metadata.Distribution``.
+
+        Returns:
+            One requirements line.
+        """
+        plain = f"{name}=={version}"
+        try:
+            direct_url = json.loads(dist.read_text("direct_url.json") or "")
+        except Exception:
+            return plain
+        if not isinstance(direct_url, dict):
+            return plain
+        url = direct_url.get("url")
+        if not isinstance(url, str) or not url:
+            return plain
+        subdirectory = direct_url.get("subdirectory")
+        fragment = f"#subdirectory={subdirectory}" if subdirectory else ""
+        vcs_info = direct_url.get("vcs_info")
+        if isinstance(vcs_info, dict):
+            vcs = vcs_info.get("vcs")
+            if not isinstance(vcs, str) or not vcs:
+                return plain
+            revision = vcs_info.get("commit_id") or vcs_info.get("requested_revision")
+            at_revision = f"@{revision}" if revision else ""
+            return f"{name} @ {vcs}+{url}{at_revision}{fragment}"
+        dir_info = direct_url.get("dir_info")
+        parsed = urlparse(url)
+        if (
+            isinstance(dir_info, dict)
+            and dir_info.get("editable") is True
+            and parsed.scheme == "file"
+        ):
+            if fragment:
+                return f"-e {url}{fragment}"
+            return f"-e {url2pathname(parsed.path)}"
+        return f"{name} @ {url}{fragment}"
 
     def _get_cuda_info(self) -> Optional[Dict[str, Any]]:
         """Get CUDA information from nvidia-smi if available."""

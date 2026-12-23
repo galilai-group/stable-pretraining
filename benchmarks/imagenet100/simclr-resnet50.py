@@ -36,7 +36,7 @@ simclr_transform = transforms.MultiViewTransform(
             ),
             transforms.RandomGrayscale(p=0.2),
             transforms.PILGaussianBlur(p=0.1),
-            transforms.RandomSolarize(threshold=0.5, p=0.2),
+            transforms.RandomSolarize(threshold=128, p=0.2),
             transforms.RandomHorizontalFlip(p=0.5),
             transforms.ToImage(**spt.data.static.ImageNet),
         ),
@@ -96,13 +96,13 @@ projector = nn.Sequential(
     nn.BatchNorm1d(2048),
     nn.ReLU(inplace=True),
     nn.Linear(2048, 128, bias=False),
-    spt.utils.BatchNorm1dNoBias(128),
+    spt.backbone.BatchNorm1dNoBias(128),
 )
 
 module = spt.Module(
     backbone=backbone,
     projector=projector,
-    forward=forward.simclr_forward,
+    forward=forward.simclr,
     simclr_loss=spt.losses.NTXEntLoss(temperature=0.5),
     optim={
         "optimizer": {

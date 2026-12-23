@@ -82,6 +82,7 @@ def _encode_one_video(task):
     skipped.
     """
     video_id, path_str, quality, resize = task
+    cap = None
     try:
         cap = cv2.VideoCapture(path_str)
         if not cap.isOpened():
@@ -103,7 +104,6 @@ def _encode_one_video(task):
                 bgr = cv2.resize(bgr, (out_W, out_H), interpolation=cv2.INTER_AREA)
             ok, buf = cv2.imencode(".webp", bgr, enc_params)
             if not ok:
-                cap.release()
                 return (
                     "error",
                     video_id,
@@ -111,13 +111,15 @@ def _encode_one_video(task):
                     f"webp encode failed at t={len(blobs)}",
                 )
             blobs.append(buf.tobytes())
-        cap.release()
         T = len(blobs)
         if T == 0:
             return ("error", video_id, path_str, "empty video")
         return ("ok", video_id, path_str, T, out_H, out_W, blobs)
     except Exception as e:  # decode error, codec missing, corrupt file, ...
         return ("error", video_id, path_str, f"{type(e).__name__}: {e}")
+    finally:
+        if cap is not None:
+            cap.release()
 
 
 def _batch_stream(
@@ -265,8 +267,17 @@ def build_lance_video_dataset(
 
     t0 = time.time()
     with progress:
-        with ctx.Pool(n_workers) as pool:
-            pool_iter = pool.imap(_encode_one_video, tasks, chunksize=1)
+        # workers=1 short-circuits the multiprocessing pool: spawning a
+        # single child process and re-importing ``stable_pretraining`` in
+        # it costs ~30s (the parent's entire dep tree, Lightning included)
+        # for zero parallelism benefit. Running ``_encode_one_video``
+        # in-process is semantically equivalent for n_workers=1 and lets
+        # tiny single-worker builds (notably the unit-test fixtures)
+        # finish in <1s instead of 30s. The spawn path is still used
+        # whenever n_workers > 1 — there we get real parallelism that
+        # pays for the import cost.
+        if n_workers == 1:
+            pool_iter = (_encode_one_video(task) for task in tasks)
             reader = pa.RecordBatchReader.from_batches(
                 _SCHEMA,
                 _batch_stream(
@@ -274,6 +285,16 @@ def build_lance_video_dataset(
                 ),
             )
             lance.write_dataset(reader, str(output_path), mode="create")
+        else:
+            with ctx.Pool(n_workers) as pool:
+                pool_iter = pool.imap(_encode_one_video, tasks, chunksize=1)
+                reader = pa.RecordBatchReader.from_batches(
+                    _SCHEMA,
+                    _batch_stream(
+                        pool_iter, video_records, skip_corrupt, progress, task_id
+                    ),
+                )
+                lance.write_dataset(reader, str(output_path), mode="create")
 
     elapsed = time.time() - t0
     total_frames = sum(v["T"] for v in video_records)

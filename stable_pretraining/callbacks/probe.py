@@ -1,14 +1,17 @@
 from functools import partial
-from typing import Optional, Union
+from typing import Literal, Optional, Union
 
 import torch
 import torchmetrics
 from lightning.pytorch import LightningModule
 from loguru import logger as logging
 import types
-from ..utils import get_data_from_batch_or_outputs, detach_tensors
-
-from .utils import TrainableCallback, log_header
+from .utils import (
+    TrainableCallback,
+    detach_tensors,
+    get_data_from_batch_or_outputs,
+    log_header,
+)
 
 
 class OnlineProbe(TrainableCallback):
@@ -50,9 +53,17 @@ class OnlineProbe(TrainableCallback):
             (constant LR, default).
         accumulate_grad_batches: Number of batches to accumulate gradients before
             optimizer step. Default is 1 (no accumulation).
+        gradient_clip_val: Maximum gradient norm for clipping probe gradients.
+            ``None`` disables clipping. Default is ``None``.
+        gradient_clip_algorithm: Norm type used for gradient clipping — ``"norm"``
+            (L2) or ``"value"`` (element-wise). Default is ``"norm"``.
         metrics: Metrics to track during training/validation. Can be dict, list, tuple,
             or single metric instance.
-        log_on: Log intervals for probe metrics. Options are "step", "epoch", or "both" (default "both").
+        verbose: If ``True``, log extra per-step detail. ``None`` inherits the
+            global ``spt`` verbosity setting.
+        log_on: When to log the probe loss and metrics: ``"step"``, ``"epoch"`` or
+            ``"both"`` (default). With ``"both"``, Lightning adds a ``_step`` and an
+            ``_epoch`` suffix to the logged names; otherwise the names have no suffix.
 
     Note:
         * The probe module is stored in ``pl_module.callbacks_modules[name]``.
@@ -79,9 +90,14 @@ class OnlineProbe(TrainableCallback):
         gradient_clip_algorithm: str = "norm",
         metrics: Optional[Union[dict, tuple, list, torchmetrics.Metric]] = None,
         verbose: bool = None,
-        log_on: str = "both",
+        log_on: Literal["step", "epoch", "both"] = "both",
     ) -> None:
         from .utils import resolve_verbose
+
+        if log_on not in ("step", "epoch", "both"):
+            raise ValueError(
+                f"log_on must be 'step', 'epoch' or 'both', got {log_on!r}"
+            )
 
         # Initialize base class
         self.input = input
@@ -111,6 +127,7 @@ class OnlineProbe(TrainableCallback):
         logging.info(f"  input: {input}")
         logging.info(f"  target: {target}")
         logging.info(f"  accumulate_grad_batches: {accumulate_grad_batches}")
+        # Setup metrics
         self.metrics = metrics
         logging.info("  wrapping forward")
         self.wrap_forward(pl_module=module)
@@ -130,6 +147,11 @@ class OnlineProbe(TrainableCallback):
 
         def new_forward(self, batch, stage, callback=self, fn=fn):
             outputs = fn(batch, stage)
+            if not isinstance(outputs, dict):
+                raise ValueError(
+                    f"OnlineProbe '{callback.name}' (stage={stage!r}) requires "
+                    f"forward to return a dict, got {type(outputs).__name__}"
+                )
             if (
                 callback.input is None
                 or callback.target is None
@@ -141,19 +163,45 @@ class OnlineProbe(TrainableCallback):
                 return callback.module(batch, outputs, self)
             else:
                 x = get_data_from_batch_or_outputs(
-                    callback.input, batch, outputs, caller_name=callback.name
+                    callback.input,
+                    batch,
+                    outputs,
+                    caller_name=f"OnlineProbe '{callback.name}' (stage={stage!r})",
                 )
                 y = get_data_from_batch_or_outputs(
-                    callback.target, batch, outputs, caller_name=callback.name
+                    callback.target,
+                    batch,
+                    outputs,
+                    caller_name=f"OnlineProbe '{callback.name}' (stage={stage!r})",
                 )
 
                 if x is None or y is None:
                     raise ValueError(
-                        f"Callback {callback.name} missing {callback.input} or {callback.target}"
+                        f"OnlineProbe '{callback.name}' (stage={stage!r}) requires "
+                        f"non-None values for '{callback.input}' and '{callback.target}'"
                     )
 
-                preds = callback.module(detach_tensors(x))
+                try:
+                    preds = callback.module(detach_tensors(x))
+                except (RuntimeError, ValueError, TypeError) as error:
+                    raise ValueError(
+                        f"OnlineProbe '{callback.name}' (stage={stage!r}) failed "
+                        f"on input '{callback.input}' with shape "
+                        f"{tuple(x.shape) if torch.is_tensor(x) else type(x).__name__}: {error}"
+                    ) from error
                 y = detach_tensors(y)
+                if (
+                    torch.is_tensor(preds)
+                    and torch.is_tensor(y)
+                    and preds.ndim > 0
+                    and y.ndim > 0
+                    and preds.shape[0] != y.shape[0]
+                ):
+                    raise ValueError(
+                        f"OnlineProbe '{callback.name}' (stage={stage!r}) batch size mismatch: "
+                        f"predictions from '{callback.input}' have shape {tuple(preds.shape)}; "
+                        f"target '{callback.target}' has shape {tuple(y.shape)}"
+                    )
 
             prediction_key = f"{callback.name}_preds"
             assert prediction_key not in batch
@@ -162,7 +210,16 @@ class OnlineProbe(TrainableCallback):
             scalar_logs = {}
             metric_logs = {}
             if stage == "fit":
-                loss = callback.loss(preds, y)
+                try:
+                    loss = callback.loss(preds, y)
+                except (RuntimeError, ValueError, TypeError) as error:
+                    raise ValueError(
+                        f"OnlineProbe '{callback.name}' (stage={stage!r}) loss failed: "
+                        f"input '{callback.input}' produced predictions with shape "
+                        f"{tuple(preds.shape) if torch.is_tensor(preds) else type(preds).__name__}; "
+                        f"target '{callback.target}' has shape "
+                        f"{tuple(y.shape) if torch.is_tensor(y) else type(y).__name__}: {error}"
+                    ) from error
                 assert f"train/{callback.name}_loss" not in scalar_logs
                 if "loss" not in outputs:
                     outputs["loss"] = 0
@@ -171,28 +228,38 @@ class OnlineProbe(TrainableCallback):
 
                 my_metrics = self.callbacks_metrics[callback.name]["_train"]
                 for metric_name, metric in my_metrics.items():
-                    metric.update(preds, y)
+                    if callback.log_on == "step":
+                        # ``update`` alone gives Lightning no per-batch value to log.
+                        metric(preds, y)
+                    else:
+                        metric.update(preds, y)
                     assert f"train/{callback.name}_{metric_name}" not in metric_logs
                     metric_logs[f"train/{callback.name}_{metric_name}"] = metric
             elif stage == "validate":
                 my_metrics = pl_module.callbacks_metrics[callback.name]["_val"]
                 for metric_name, metric in my_metrics.items():
-                    metric(preds, y)
+                    try:
+                        metric(preds, y)
+                    except (RuntimeError, ValueError, TypeError) as error:
+                        raise ValueError(
+                            f"OnlineProbe '{callback.name}' (stage={stage!r}) metric "
+                            f"'{metric_name}' failed: predictions from '{callback.input}' "
+                            f"have shape {tuple(preds.shape) if torch.is_tensor(preds) else type(preds).__name__}; "
+                            f"target '{callback.target}' has shape "
+                            f"{tuple(y.shape) if torch.is_tensor(y) else type(y).__name__}: {error}"
+                        ) from error
                     metric_logs[f"eval/{callback.name}_{metric_name}"] = metric
 
-            on_step = callback.log_on in ["step", "both"]
-            on_epoch = callback.log_on in ["epoch", "both"]
-
+            when = {
+                "on_step": callback.log_on in ("step", "both"),
+                "on_epoch": callback.log_on in ("epoch", "both"),
+            }
             # Raw scalars (loss): sync across GPUs
             if scalar_logs:
-                self.log_dict(
-                    scalar_logs, on_step=on_step, on_epoch=on_epoch, sync_dist=True
-                )
+                self.log_dict(scalar_logs, sync_dist=True, **when)
             # torchmetrics: handle their own distributed sync, do NOT use sync_dist
             if metric_logs:
-                self.log_dict(
-                    metric_logs, on_step=on_step, on_epoch=on_epoch, sync_dist=False
-                )
+                self.log_dict(metric_logs, sync_dist=False, **when)
             return outputs
 
         # Bind the new method to the instance

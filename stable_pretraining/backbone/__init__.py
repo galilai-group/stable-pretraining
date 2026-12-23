@@ -1,6 +1,28 @@
 from .convmixer import ConvMixer
+from .direct_predictor import DirectPredictor
+from .point_cloud import (
+    farthest_point_indices,
+    PointJEPAMasking,
+    PointJEPAMaskOutput,
+    PointSequencer,
+    PointTokenizer,
+    PointTokenTransformer,
+)
+from .dim import DIMEmbedding, LocalGlobalCritic
+from .jet import Jet
+from .capi import CAPIBackbone, capi_backbone
 from .mlp import MLP
+from .nn_modules import (
+    BatchNorm1dNoBias,
+    EMA,
+    ImageToVideoEncoder,
+    IterNorm,
+    L2Norm,
+    Normalize,
+)
+from .nin import NetworkInNetwork, nin_block
 from .resnet9 import Resnet9
+from .ts2vec import TS2VecEncoder
 from .probe import (
     MultiHeadAttentiveProbe,
     LinearProbe,
@@ -12,6 +34,8 @@ from .patch_masking import (
     IJEPAMasking,
     IJEPAMaskOutput,
     MultiBlockMasking,
+    patchify,
+    unpatchify,
 )
 from .utils import (
     EvalOnly,
@@ -33,25 +57,84 @@ from .vit import (
     CrossAttention,
     TransformerBlock,
     FlexibleTransformer,
+    ViT,
     modulate,
+    vit_tiny_patch16_224,
+    vit_tiny_patch16_384,
+    vit_small_patch32_224,
+    vit_small_patch32_384,
+    vit_small_patch16_224,
+    vit_small_patch16_384,
+    vit_small_patch14_224,
+    vit_small_patch8_224,
+    vit_base_patch32_224,
+    vit_base_patch32_384,
+    vit_base_patch16_224,
+    vit_base_patch16_384,
+    vit_base_patch14_224,
+    vit_base_patch8_224,
+    vit_large_patch32_224,
+    vit_large_patch32_384,
+    vit_large_patch16_224,
+    vit_large_patch16_384,
+    vit_large_patch14_224,
+    vit_huge_patch14_224,
+    vit_huge_patch16_224,
+    vit_giant_patch14_224,
+    vit_gigantic_patch14_224,
+    vit_enormous_patch14_224,
+    vit_intern6b_patch14_448,
+)
+
+from .split_batchnorm import (
+    SplitBatchNorm,
+)
+
+from .ressl import (
+    ReSSLTeacherStudentWrapper,
 )
 
 from .aggregator import TensorAggregator
+from .decoders import CNNImageDecoder, ViTImageDecoder, build_image_decoder
+from . import video  # noqa: F401  — video encoders live under sp.backbone.video.*
 
 __all__ = [
+    Jet,
+    CAPIBackbone,
+    capi_backbone,
     MLP,
+    DirectPredictor,
+    TS2VecEncoder,
     TensorAggregator,
     TeacherStudentWrapper,
     Resnet9,
+    NetworkInNetwork,
+    nin_block,
+    BatchNorm1dNoBias,
+    EMA,
+    ImageToVideoEncoder,
+    IterNorm,
+    L2Norm,
+    Normalize,
     from_timm,
     from_torchvision,
     EvalOnly,
     FeaturesConcat,
     set_embedding_dim,
     ConvMixer,
+    PointTokenizer,
+    PointSequencer,
+    PointJEPAMasking,
+    PointJEPAMaskOutput,
+    PointTokenTransformer,
+    DIMEmbedding,
+    LocalGlobalCritic,
     vit_hf,
+    farthest_point_indices,
     MultiHeadAttentiveProbe,
     LinearProbe,
+    SplitBatchNorm,
+    ReSSLTeacherStudentWrapper,
     AutoLinearClassifier,
     EfficientMaskedTimmViT,
     register_lr_scale_hook,
@@ -65,8 +148,39 @@ __all__ = [
     CrossAttention,
     TransformerBlock,
     FlexibleTransformer,
+    ViT,
     IJEPAMasking,
     IJEPAMaskOutput,
     MultiBlockMasking,
+    patchify,
+    unpatchify,
     modulate,
+    vit_tiny_patch16_224,
+    vit_tiny_patch16_384,
+    vit_small_patch32_224,
+    vit_small_patch32_384,
+    vit_small_patch16_224,
+    vit_small_patch16_384,
+    vit_small_patch14_224,
+    vit_small_patch8_224,
+    vit_base_patch32_224,
+    vit_base_patch32_384,
+    vit_base_patch16_224,
+    vit_base_patch16_384,
+    vit_base_patch14_224,
+    vit_base_patch8_224,
+    vit_large_patch32_224,
+    vit_large_patch32_384,
+    vit_large_patch16_224,
+    vit_large_patch16_384,
+    vit_large_patch14_224,
+    vit_huge_patch14_224,
+    vit_huge_patch16_224,
+    vit_giant_patch14_224,
+    vit_gigantic_patch14_224,
+    vit_enormous_patch14_224,
+    vit_intern6b_patch14_448,
+    CNNImageDecoder,
+    ViTImageDecoder,
+    build_image_decoder,
 ]

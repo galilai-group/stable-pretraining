@@ -399,6 +399,87 @@ class TestScanner:
             r = scan(tmp_path, store)
             assert r.total_sidecars == 0
 
+    def test_relocated_cache_updates_run_dir_instead_of_orphaning(self, tmp_path):
+        import shutil
+
+        old_cache = tmp_path / "old_cache"
+        old_run_dir = _make_run_dir(old_cache, "a")
+        old_ckpt = old_run_dir / "checkpoints" / "last.ckpt"
+        _write_test_sidecar(
+            old_run_dir,
+            status="completed",
+            summary={"loss": 0.4},
+            checkpoint_path=str(old_ckpt),
+        )
+
+        new_cache = tmp_path / "new_cache"
+        shutil.move(str(old_cache), str(new_cache))
+        moved_run_dir = new_cache / "runs" / "20260101" / "000000" / "a"
+
+        with Store(new_cache / "registry.db") as store:
+            r = scan(new_cache, store)
+            assert r.upserted == 1
+            assert r.orphaned == 0
+            row = store.get_run("a")
+            assert row["status"] == "completed"
+            assert row["run_dir"] == str(moved_run_dir)
+            assert row["checkpoint_path"] == str(
+                moved_run_dir / "checkpoints" / "last.ckpt"
+            )
+            assert row["summary"] == {"loss": 0.4}
+
+    def test_relocated_cache_with_existing_db_updates_run_dir_incrementally(
+        self, tmp_path
+    ):
+        import shutil
+
+        old_cache = tmp_path / "old_cache"
+        old_run_dir = _make_run_dir(old_cache, "a")
+        old_ckpt = old_run_dir / "checkpoints" / "last.ckpt"
+        _write_test_sidecar(
+            old_run_dir, status="completed", checkpoint_path=str(old_ckpt)
+        )
+
+        with Store(old_cache / "registry.db") as store:
+            assert scan(old_cache, store).upserted == 1
+
+        new_cache = tmp_path / "new_cache"
+        shutil.move(str(old_cache), str(new_cache))
+        moved_run_dir = new_cache / "runs" / "20260101" / "000000" / "a"
+
+        with Store(new_cache / "registry.db") as store:
+            r = scan(new_cache, store, full=False)
+            assert r.upserted == 1
+            assert r.orphaned == 0
+            row = store.get_run("a")
+            assert row["status"] == "completed"
+            assert row["run_dir"] == str(moved_run_dir)
+            assert row["checkpoint_path"] == str(
+                moved_run_dir / "checkpoints" / "last.ckpt"
+            )
+
+    def test_relocated_cache_preserves_external_checkpoint_path(self, tmp_path):
+        import shutil
+
+        old_cache = tmp_path / "old_cache"
+        old_run_dir = _make_run_dir(old_cache, "a")
+        external_ckpt = tmp_path / "custom_ckpts" / "last.ckpt"
+        _write_test_sidecar(
+            old_run_dir, status="completed", checkpoint_path=str(external_ckpt)
+        )
+
+        new_cache = tmp_path / "new_cache"
+        shutil.move(str(old_cache), str(new_cache))
+        moved_run_dir = new_cache / "runs" / "20260101" / "000000" / "a"
+
+        with Store(new_cache / "registry.db") as store:
+            r = scan(new_cache, store)
+            assert r.upserted == 1
+            assert r.orphaned == 0
+            row = store.get_run("a")
+            assert row["run_dir"] == str(moved_run_dir)
+            assert row["checkpoint_path"] == str(external_ckpt)
+
 
 # ============================================================================
 # RegistryLogger
@@ -639,6 +720,97 @@ class TestRegistryLogger:
         # New row has the new metric populated.
         assert float(rows[1]["loss"]) == 0.5
         assert float(rows[1]["eval/r2"]) == 0.42
+
+
+# ============================================================================
+# RegistryLogger.summary.json
+# ============================================================================
+
+
+class TestRegistrySummaryFile:
+    """``summary.json``: per-metric last/min/max stats."""
+
+    def _read_summary(self, run_dir: Path) -> dict:
+        return json.loads((run_dir / "summary.json").read_text())
+
+    def test_save_writes_summary_file(self, tmp_path):
+        logger = RegistryLogger(run_dir=tmp_path, run_id="r1")
+        logger.log_hyperparams({})
+        logger.log_metrics({"loss": 1.0}, step=0)
+        logger.save()
+        assert (tmp_path / "summary.json").is_file()
+
+    def test_summary_tracks_min_max(self, tmp_path):
+        logger = RegistryLogger(run_dir=tmp_path, run_id="r1")
+        logger.log_hyperparams({})
+        logger.log_metrics({"loss": 1.5, "epoch": 0}, step=0)
+        logger.log_metrics({"loss": 2.0, "epoch": 0}, step=10)
+        logger.log_metrics({"loss": 0.5, "epoch": 1}, step=20)
+        logger.log_metrics({"loss": 1.0, "epoch": 1}, step=30)
+        logger.save()
+
+        s = self._read_summary(tmp_path)
+        loss = s["metrics"]["loss"]
+        assert loss["last"] == 1.0
+        assert loss["min"] == 0.5
+        assert loss["max"] == 2.0
+        assert loss["count"] == 4
+        # Top-level last-seen step + epoch.
+        assert s["step"] == 30 and s["epoch"] == 1
+
+    def test_summary_first_observation_is_both_min_and_max(self, tmp_path):
+        logger = RegistryLogger(run_dir=tmp_path, run_id="r1")
+        logger.log_hyperparams({})
+        logger.log_metrics({"acc": 0.42, "epoch": 7}, step=42)
+        logger.save()
+        acc = self._read_summary(tmp_path)["metrics"]["acc"]
+        assert acc["last"] == acc["min"] == acc["max"] == 0.42
+        assert acc["count"] == 1
+
+    def test_summary_skips_non_numeric(self, tmp_path):
+        logger = RegistryLogger(run_dir=tmp_path, run_id="r1")
+        logger.log_hyperparams({})
+        logger.log_metrics({"loss": 1.0, "tag": "blue"}, step=0)
+        logger.save()
+        metrics = self._read_summary(tmp_path)["metrics"]
+        assert "loss" in metrics and "tag" not in metrics
+
+    def test_summary_atomic_no_partial_observable(self, tmp_path):
+        """Atomic write: no temp leaks behind, target is whole or absent."""
+        logger = RegistryLogger(run_dir=tmp_path, run_id="r1")
+        logger.log_hyperparams({})
+        logger.log_metrics({"loss": 1.0}, step=0)
+        logger.save()
+        leftovers = [p.name for p in tmp_path.iterdir() if p.name.startswith(".")]
+        assert leftovers == [], f"temp files leaked: {leftovers}"
+        # File is parseable in one shot.
+        json.loads((tmp_path / "summary.json").read_text())
+
+    def test_summary_finalize_flushes_summary(self, tmp_path):
+        logger = RegistryLogger(run_dir=tmp_path, run_id="r1")
+        logger.log_hyperparams({})
+        logger.log_metrics({"loss": 0.7}, step=5)
+        logger.finalize("success")
+        loss = self._read_summary(tmp_path)["metrics"]["loss"]
+        assert loss["last"] == 0.7 and loss["count"] == 1
+
+    def test_summary_rank_zero_only(self, tmp_path, monkeypatch):
+        """``log_metrics`` + ``save`` are gated by ``@rank_zero_only``.
+
+        On rank>0 the wrapper turns them into no-ops, so neither the
+        in-memory stats nor the on-disk file are written. ``RegistryLogger``
+        uses spt's in-house ``rank_zero_only``, which resolves the rank from the
+        distributed group / launcher environment (``RANK`` etc.) rather than a
+        cached attribute — so we simulate a non-zero rank the way a real
+        launcher (torchrun / SLURM) does, by setting ``RANK=1``.
+        """
+        monkeypatch.setenv("RANK", "1")
+        logger = RegistryLogger(run_dir=tmp_path, run_id="r1")
+        logger.log_hyperparams({})
+        logger.log_metrics({"loss": 0.1}, step=0)
+        logger.save()
+        assert not (tmp_path / "summary.json").exists()
+        assert logger._metric_stats == {}
 
 
 # ============================================================================

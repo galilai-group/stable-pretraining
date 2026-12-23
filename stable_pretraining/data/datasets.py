@@ -29,7 +29,12 @@ import lightning as pl
 import torch
 from loguru import logger as logging
 from datasets import config as hf_config
-from ..utils import with_hf_retry_ratelimit
+
+# Direct leaf-module import to avoid a circular dependency through
+# ``utils/__init__.py`` (data_generation → backbone → patch_masking → data →
+# synthetic_data → datasets → utils.with_hf_retry_ratelimit, which isn't
+# bound yet when the chain re-enters ``utils/__init__.py``).
+from ..utils.error_handling import with_hf_retry_ratelimit
 
 
 # ---------------------------------------------------------------------------
@@ -43,15 +48,40 @@ class DatasetMixin:
     Provides transform application, PyTorch Lightning trainer integration
     (injecting ``global_step`` and ``current_epoch`` into every sample), and
     a unified ``process_sample`` pipeline.
+
+    Args:
+        transform: Per-sample CPU transform applied inside DataLoader
+            workers (called once per ``__getitem__`` / ``__iter__`` step).
+        gpu_transform: Optional batch-level GPU transform stored on the
+            dataset and **not** applied here. It is discovered by
+            :meth:`Module.on_after_batch_transfer` via the active
+            DataLoader and run on the post-collated batch (after Lightning
+            has moved it to the model's device). Use this for kornia /
+            :mod:`gpu_transforms` pipelines so the augmentation spec
+            lives next to the dataset spec.
     """
 
-    def __init__(self, transform=None):
+    def __init__(self, transform=None, gpu_transform=None):
         self.transform = transform
+        self.gpu_transform = gpu_transform
         self._trainer = None
 
     def set_pl_trainer(self, trainer: pl.Trainer):
         """Attach a Lightning trainer so its state is injected into samples."""
         self._trainer = trainer
+
+    def __getstate__(self):
+        # Drop the trainer back-reference AND the gpu_transform reference.
+        # Trainer pickling reaches the active DataLoader's iterator
+        # (``_MultiProcessingDataLoaderIter``) which raises on
+        # ``__getstate__``; gpu_transform lives on the main process where
+        # the Module reads it during ``on_after_batch_transfer`` — workers
+        # never need it, and dropping it avoids serialising an nn.Module
+        # (and its buffers) into every worker spawn.
+        state = self.__dict__.copy()
+        state["_trainer"] = None
+        state["gpu_transform"] = None
+        return state
 
     def process_sample(self, sample, **kwargs):
         """Run a raw sample dict through trainer-injection and transforms.
@@ -81,8 +111,8 @@ class DatasetMixin:
 class Dataset(DatasetMixin, torch.utils.data.Dataset):
     """Base map-style dataset with transform and trainer support."""
 
-    def __init__(self, transform=None):
-        DatasetMixin.__init__(self, transform)
+    def __init__(self, transform=None, gpu_transform=None):
+        DatasetMixin.__init__(self, transform, gpu_transform)
 
     def __getitem__(self, idx):
         raise NotImplementedError
@@ -94,8 +124,8 @@ class Dataset(DatasetMixin, torch.utils.data.Dataset):
 class IterableDataset(DatasetMixin, torch.utils.data.IterableDataset):
     """Base iterable (streaming) dataset with transform and trainer support."""
 
-    def __init__(self, transform=None):
-        DatasetMixin.__init__(self, transform)
+    def __init__(self, transform=None, gpu_transform=None):
+        DatasetMixin.__init__(self, transform, gpu_transform)
 
     def __iter__(self):
         raise NotImplementedError
@@ -143,8 +173,14 @@ class Subset(Dataset):
         return len(self.indices)
 
     def __getattr__(self, name):
-        if name == "dataset":
-            raise AttributeError("dataset")
+        # Don't proxy dunders to the wrapped dataset. Pickle/copy/etc. on
+        # the Subset must use Subset's own machinery, not the inner ds's.
+        # On Python <3.11 ``object.__getstate__`` doesn't exist, so a bare
+        # proxy makes pickle read the inner dataset's ``__getstate__`` and
+        # serialize the wrong state (inner's ``__dict__`` under Subset's
+        # class), breaking spawn-mode DataLoader workers.
+        if name == "dataset" or (name.startswith("__") and name.endswith("__")):
+            raise AttributeError(name)
         return getattr(self.dataset, name)
 
 
@@ -163,8 +199,10 @@ class FromTorchDataset(Dataset):
         add_sample_idx: If ``True``, adds a ``sample_idx`` field to each sample.
     """
 
-    def __init__(self, dataset, names, transform=None, add_sample_idx=True):
-        super().__init__(transform)
+    def __init__(
+        self, dataset, names, transform=None, gpu_transform=None, add_sample_idx=True
+    ):
+        super().__init__(transform, gpu_transform=gpu_transform)
         self.dataset = dataset
         self.names = names
         self.add_sample_idx = add_sample_idx
@@ -203,9 +241,14 @@ class HFMapDataset(Dataset):
     """
 
     def __init__(
-        self, dataset, transform=None, rename_columns=None, remove_columns=None
+        self,
+        dataset,
+        transform=None,
+        rename_columns=None,
+        remove_columns=None,
+        gpu_transform=None,
     ):
-        super().__init__(transform)
+        super().__init__(transform, gpu_transform=gpu_transform)
         dataset = dataset.add_column("sample_idx", list(range(dataset.num_rows)))
         if rename_columns:
             for k, v in rename_columns.items():
@@ -258,12 +301,15 @@ class HFIterableDataset(IterableDataset):
     """
 
     def __init__(
-        self, dataset, transform=None, rename_columns=None, remove_columns=None
+        self,
+        dataset,
+        transform=None,
+        rename_columns=None,
+        remove_columns=None,
+        gpu_transform=None,
     ):
-        super().__init__(transform)
-        dataset = dataset.map(
-            lambda sample, idx: {**sample, "sample_idx": idx}, with_indices=True
-        )
+        super().__init__(transform, gpu_transform=gpu_transform)
+        dataset = dataset.map(_add_sample_idx, with_indices=True)
         if rename_columns:
             for k, v in rename_columns.items():
                 dataset = dataset.rename_column(k, v)
@@ -300,7 +346,12 @@ class HFIterableDataset(IterableDataset):
 
 
 def HFDataset(
-    *args, transform=None, rename_columns=None, remove_columns=None, **kwargs
+    *args,
+    transform=None,
+    gpu_transform=None,
+    rename_columns=None,
+    remove_columns=None,
+    **kwargs,
 ):
     """Create a HuggingFace dataset wrapper.
 
@@ -317,6 +368,10 @@ def HFDataset(
         *args: Positional arguments forwarded to ``datasets.load_dataset``
             (typically the dataset name/path).
         transform: Optional transform applied to every sample dict.
+        gpu_transform: Optional batch-level GPU transform stored on the
+            returned dataset (see :class:`DatasetMixin`). Discovered by
+            :meth:`Module.on_after_batch_transfer` and run on the
+            post-collated batch after device transfer.
         rename_columns: Optional ``{old: new}`` mapping of columns to rename.
         remove_columns: Optional list of column names to drop.
         **kwargs: Keyword arguments forwarded to ``datasets.load_dataset``
@@ -369,5 +424,22 @@ def HFDataset(
     dataset = with_hf_retry_ratelimit(load_dataset_fn, *args, **kwargs)
 
     if isinstance(dataset, datasets.IterableDataset):
-        return HFIterableDataset(dataset, transform, rename_columns, remove_columns)
-    return HFMapDataset(dataset, transform, rename_columns, remove_columns)
+        return HFIterableDataset(
+            dataset,
+            transform,
+            rename_columns,
+            remove_columns,
+            gpu_transform=gpu_transform,
+        )
+    return HFMapDataset(
+        dataset,
+        transform,
+        rename_columns,
+        remove_columns,
+        gpu_transform=gpu_transform,
+    )
+
+
+def _add_sample_idx(sample: dict, idx: int) -> dict:
+    """Keep the streaming map picklable for spawn-mode DataLoader workers."""
+    return {**sample, "sample_idx": idx}

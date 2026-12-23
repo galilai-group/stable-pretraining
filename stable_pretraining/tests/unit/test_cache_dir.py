@@ -68,11 +68,23 @@ class TestCacheDirConfig:
         cfg.cache_dir = str(tmp_path)
         assert cfg.cache_dir == str(tmp_path)
 
-    def test_set_to_none(self, tmp_path):
+    def test_set_to_none_via_property(self, tmp_path):
+        # The property setter still permits None — the JAX backend uses it to
+        # disable checkpointing (see jax/manager.py). Only the public spt.set()
+        # API prohibits it.
         spt_set(cache_dir=str(tmp_path))
         cfg = get_config()
         cfg.cache_dir = None
         assert cfg.cache_dir is None
+
+    def test_spt_set_none_raises(self, tmp_path):
+        # Public API must reject an explicit None: caching is mandatory so each
+        # run gets a unique, parallel-safe output dir (no CWD collisions).
+        spt_set(cache_dir=str(tmp_path))
+        with pytest.raises(ValueError, match="cache_dir cannot be None"):
+            spt_set(cache_dir=None)
+        # The failed call must not have mutated the existing value.
+        assert get_config().cache_dir == str(tmp_path)
 
     def test_rejects_empty_string(self):
         with pytest.raises(ValueError, match="must not be empty"):
@@ -85,6 +97,18 @@ class TestCacheDirConfig:
     def test_rejects_non_string(self):
         with pytest.raises(TypeError, match="must be a str"):
             get_config().cache_dir = 123
+
+    def test_rejects_relative_path(self):
+        with pytest.raises(ValueError, match="must be an absolute path"):
+            spt_set(cache_dir="runs")
+        with pytest.raises(ValueError, match="must be an absolute path"):
+            get_config().cache_dir = "./out"
+
+    def test_accepts_tilde_path(self):
+        # '~/...' expands to an absolute path, so it is accepted and stored
+        # verbatim (expansion happens later in _resolve_run_dir).
+        spt_set(cache_dir="~/spt_cache_test")
+        assert get_config().cache_dir == "~/spt_cache_test"
 
     def test_reset_restores_default_cache_dir(self, tmp_path, monkeypatch):
         monkeypatch.delenv("SPT_CACHE_DIR", raising=False)
@@ -255,25 +279,6 @@ class TestResolveRunDir:
         assert meta["run_dir"] == str(run_dir)
         assert "run_id" in meta
 
-    def test_restores_from_sidecar(self, cache_dir):
-        """If ckpt_path has a run_meta.json sibling, restore that run_dir."""
-        prev_run_dir = cache_dir / "runs" / "20260101" / "120000" / "previd123456"
-        prev_run_dir.mkdir(parents=True)
-        (prev_run_dir / _RUN_META_FILENAME).write_text(
-            json.dumps({"run_dir": str(prev_run_dir), "run_id": "previd123456"})
-        )
-        ckpt_dir = prev_run_dir / "checkpoints"
-        ckpt_dir.mkdir()
-        ckpt_path = ckpt_dir / "last.ckpt"
-        ckpt_path.touch()
-        (ckpt_dir / _RUN_META_FILENAME).write_text(
-            json.dumps({"run_dir": str(prev_run_dir), "run_id": "previd123456"})
-        )
-
-        manager = self._make_manager(ckpt_path=ckpt_path)
-        run_dir = manager._resolve_run_dir()
-        assert run_dir == prev_run_dir
-
     def test_restores_via_slurm_index_on_requeue(self, cache_dir, monkeypatch):
         """SLURM requeue reuses the indexed run_dir.
 
@@ -342,6 +347,37 @@ class TestResolveRunDir:
         assert idx.is_file()
         assert idx.read_text().strip() == str(run_dir)
 
+    def test_nonzero_rank_does_not_write_slurm_index_on_handoff_miss(
+        self, cache_dir, monkeypatch
+    ):
+        """Only rank-0 writes ``.slurm_index`` — even if the handoff times out.
+
+        Regression: under FSDP2/DDP, if the rank-0 handoff times out every
+        non-zero rank falls through to the fresh branch with its OWN uuid'd
+        run_dir. If they all wrote the shared index (last-writer-wins), it
+        could end up pointing at a non-rank-0 dir — but Lightning broadcasts
+        rank-0's checkpoint path, so the distributed ``last.ckpt`` lives in
+        rank-0's dir. A mismatched index then breaks requeue with
+        "no last.ckpt". Non-zero ranks must NOT touch the index.
+        """
+        monkeypatch.setenv("SLURM_JOB_ID", "77777")
+        monkeypatch.delenv("SLURM_RESTART_COUNT", raising=False)
+        # Simulate a DDP launch where this process is rank 1 and the rank-0
+        # handoff never arrives (times out → None).
+        monkeypatch.setattr(
+            "stable_pretraining.manager._ddp_launch_key", lambda: "launchkey-77777"
+        )
+        monkeypatch.setattr("stable_pretraining.manager.get_rank", lambda: 1)
+        monkeypatch.setattr(
+            Manager, "_wait_for_rank_zero_handoff", lambda self, *a, **k: None
+        )
+        manager = self._make_manager()
+        run_dir = manager._resolve_run_dir()
+        # It still gets a (local, orphan) run_dir to keep training alive...
+        assert run_dir is not None and run_dir.is_dir()
+        # ...but it must NOT have written the shared index (rank-0 owns it).
+        assert not (cache_dir / ".slurm_index" / "77777").exists()
+
     def test_array_task_index_key_includes_task_id(self, cache_dir, monkeypatch):
         """SLURM_ARRAY_TASK_ID disambiguates tasks within the same array job."""
         monkeypatch.setenv("SLURM_JOB_ID", "100")
@@ -367,17 +403,25 @@ class TestResolveRunDir:
         d2 = m2._resolve_run_dir()
         assert d1 != d2, "interactive re-runs must not share a run_dir"
 
-    def test_requeue_without_index_raises(self, cache_dir, monkeypatch):
-        """Missing index entry on a SLURM requeue must error loudly.
+    def test_requeue_without_index_falls_through_to_fresh(self, cache_dir, monkeypatch):
+        """Requeue + no index + no orphan run_dir = early-preempt fallback.
 
-        Silently starting fresh would lose training history; raise instead.
+        Cluster-wide eviction during submitit pickle load can produce
+        ``RESTART_COUNT≥1`` with no artefact on disk — the prior task
+        died before reaching ``Manager.__init__``. There's nothing to
+        recover; treat as a fresh run. The strict raise is reserved for
+        the orphan scenario (see ``TestEarlyPreemptFallback`` in
+        ``test_slurm_index.py``).
         """
         monkeypatch.setenv("SLURM_JOB_ID", "77777")
         monkeypatch.setenv("SLURM_RESTART_COUNT", "1")
-        # Note: no .slurm_index/77777 file exists.
+        # No .slurm_index/77777 and no run_dir stamped with this JOB_ID.
         manager = self._make_manager()
-        with pytest.raises(RuntimeError, match="no index file exists"):
-            manager._resolve_run_dir()
+        run_dir = manager._resolve_run_dir()
+        assert run_dir is not None and run_dir.is_dir()
+        assert manager._early_preempt_fallback is True
+        # Index now written so a future requeue will find this attempt.
+        assert (cache_dir / ".slurm_index" / "77777").is_file()
 
     def test_requeue_with_stale_index_raises(self, cache_dir, monkeypatch):
         """If the index points at a directory that's been deleted, error."""
@@ -456,17 +500,14 @@ class TestDDPRankHandoff:
 
     @staticmethod
     def _set_rank(monkeypatch, rank: int) -> None:
-        """Override Lightning's cached rank for the duration of one test.
+        """Override the rank seen by ``Manager._resolve_run_dir`` for one test.
 
-        ``rank_zero_only.rank`` is set at module-import time from env vars and
-        cached, so monkeypatching env vars after import has no effect on it.
-        We patch the attribute directly — this is exactly what Lightning's own
-        Strategy does at setup time when it learns the real rank from the
-        process group.
+        ``_resolve_run_dir`` resolves rank via ``manager.get_rank()`` (which
+        normally reads the process group / launcher env vars). We patch that
+        function directly — this is exactly what a launcher would produce at
+        setup time when it learns the real rank.
         """
-        from lightning.pytorch.utilities.rank_zero import rank_zero_only
-
-        monkeypatch.setattr(rank_zero_only, "rank", rank, raising=False)
+        monkeypatch.setattr("stable_pretraining.manager.get_rank", lambda: rank)
 
     # -- launch-key uniqueness ------------------------------------------------
 
@@ -532,7 +573,11 @@ class TestDDPRankHandoff:
 
         handoff = cache_dir / ".rank_handoff" / "slurm-777"
         assert handoff.is_file(), "rank-0 must publish handoff"
-        assert handoff.read_text().strip() == str(run_dir)
+        assert json.loads(handoff.read_text()) == {
+            "run_dir": str(run_dir),
+            "restart_count": "0",
+            "early_preempt_fallback": False,
+        }
 
     def test_rank_n_adopts_handoff(self, cache_dir, monkeypatch):
         """Rank 1 reads rank-0's published path instead of computing its own."""
@@ -541,16 +586,98 @@ class TestDDPRankHandoff:
         published.mkdir(parents=True)
         ho_dir = cache_dir / ".rank_handoff"
         ho_dir.mkdir(parents=True)
-        (ho_dir / "slurm-777").write_text(str(published))
+        (ho_dir / "slurm-777").write_text(
+            json.dumps({"run_dir": str(published), "restart_count": "0"})
+        )
 
         # Pretend we're rank 1 of the same launch.
         monkeypatch.setenv("SLURM_JOB_ID", "777")
         monkeypatch.delenv("SLURM_ARRAY_TASK_ID", raising=False)
+        monkeypatch.delenv("SLURM_RESTART_COUNT", raising=False)
         self._set_rank(monkeypatch, 1)
 
         manager = self._make_manager()
         run_dir = manager._resolve_run_dir()
         assert run_dir == published
+
+    def test_rank_n_follows_rank_zero_early_preempt_fallback(
+        self, cache_dir, monkeypatch
+    ):
+        """Requeue preempted before Manager ran: every rank starts fresh, none raises.
+
+        Regression: rank-0 found no index, fell back to a fresh run and
+        published its new dir; rank-N adopted the dir but not the decision,
+        saw ``SLURM_RESTART_COUNT >= 1`` and raised "REQUEUE but no last.ckpt".
+        """
+        monkeypatch.setenv("SLURM_JOB_ID", "777")
+        monkeypatch.setenv("SLURM_RESTART_COUNT", "1")
+        monkeypatch.delenv("SLURM_ARRAY_TASK_ID", raising=False)
+        self._set_rank(monkeypatch, 0)
+        rank0 = self._make_manager()
+        run_dir = rank0._resolve_run_dir()
+        assert rank0._early_preempt_fallback is True
+
+        self._set_rank(monkeypatch, 1)
+        rank1 = self._make_manager()
+        assert rank1._resolve_run_dir() == run_dir
+        assert rank1._early_preempt_fallback is True
+        assert rank1._resolve_load_path(run_dir) == rank0._resolve_load_path(run_dir)
+        assert rank1._resolve_load_path(run_dir) == (None, None)
+
+    def test_rank_n_follows_rank_zero_requeue(self, cache_dir, monkeypatch):
+        """Requeue with an index: every rank resumes rank-0's ``last.ckpt``."""
+        from stable_pretraining.manager import Manager
+
+        prior = cache_dir / "runs" / "20260101" / "120000" / "prior"
+        (prior / "checkpoints").mkdir(parents=True)
+        (prior / "checkpoints" / "last.ckpt").write_bytes(b"state")
+        monkeypatch.setenv("SLURM_JOB_ID", "777")
+        monkeypatch.setenv("SLURM_RESTART_COUNT", "2")
+        monkeypatch.delenv("SLURM_ARRAY_TASK_ID", raising=False)
+        Manager._write_slurm_index(cache_dir, prior)
+        self._set_rank(monkeypatch, 0)
+        assert self._make_manager()._resolve_run_dir() == prior
+
+        self._set_rank(monkeypatch, 1)
+        rank1 = self._make_manager()
+        assert rank1._resolve_run_dir() == prior
+        assert rank1._early_preempt_fallback is False
+        assert rank1._resolve_load_path(prior) == (
+            str(prior / "checkpoints" / "last.ckpt"),
+            False,
+        )
+
+    def test_rank_n_ignores_handoff_from_earlier_attempt(self, cache_dir, monkeypatch):
+        """A record left by an earlier attempt of the same job is never adopted.
+
+        Requeues keep ``SLURM_JOB_ID``, hence the launch key, so the previous
+        attempt's record is still on disk until rank-0 rewrites it; adopting it
+        would copy a decision rank-0 has not made for this attempt.
+        """
+        import stable_pretraining.manager as mgr_mod
+
+        monkeypatch.setattr(mgr_mod, "_RANK_HANDOFF_TIMEOUT_S", 0.3)
+        earlier = cache_dir / "runs" / "20260101" / "120000" / "earlier"
+        earlier.mkdir(parents=True)
+        ho_dir = cache_dir / ".rank_handoff"
+        ho_dir.mkdir(parents=True)
+        (ho_dir / "slurm-777").write_text(
+            json.dumps(
+                {
+                    "run_dir": str(earlier),
+                    "restart_count": "0",
+                    "early_preempt_fallback": True,
+                }
+            )
+        )
+        (ho_dir / "slurm-778").write_text(str(earlier))  # format before the record
+
+        monkeypatch.setenv("SLURM_RESTART_COUNT", "1")
+        self._set_rank(monkeypatch, 1)
+        manager = self._make_manager()
+        assert manager._wait_for_rank_zero_handoff(cache_dir, "slurm-777") is None
+        assert manager._wait_for_rank_zero_handoff(cache_dir, "slurm-778") is None
+        assert manager._early_preempt_fallback is False
 
     def test_rank_n_falls_back_on_timeout(self, cache_dir, monkeypatch):
         """Rank-N falls back to local resolution if rank-0 never publishes.
@@ -584,7 +711,9 @@ class TestDDPRankHandoff:
         # Stale pointer to a directory that doesn't exist.
         ho_dir = cache_dir / ".rank_handoff"
         ho_dir.mkdir(parents=True)
-        (ho_dir / "slurm-777").write_text(str(cache_dir / "vanished"))
+        (ho_dir / "slurm-777").write_text(
+            json.dumps({"run_dir": str(cache_dir / "vanished"), "restart_count": "0"})
+        )
 
         monkeypatch.setenv("SLURM_JOB_ID", "777")
         monkeypatch.delenv("SLURM_ARRAY_TASK_ID", raising=False)
@@ -642,7 +771,7 @@ class TestDDPRankHandoff:
         assert handoff.is_file()
         # No leftover .tmp file from the rename trick.
         assert not handoff.with_name(handoff.name + ".tmp").exists()
-        assert handoff.read_text() == str(target)
+        assert json.loads(handoff.read_text())["run_dir"] == str(target)
 
     def test_single_process_skips_handoff(self, cache_dir, monkeypatch):
         """No DDP env vars → ``_ddp_launch_key`` is None → no handoff file."""
@@ -727,101 +856,12 @@ class TestInjectRunDir:
 # ============================================================================
 
 
-class TestResolveLoadPath:
-    """Tests for resolving checkpoint load paths."""
-
-    def test_returns_user_ckpt_path_when_exists(self, tmp_path):
-        """User's explicit ckpt_path is used for loading."""
-        user_ckpt = tmp_path / "pretrained.ckpt"
-        user_ckpt.touch()
-        manager = Manager(
-            trainer=BoringTrainer(enable_checkpointing=False, logger=False),
-            module=BoringModule(),
-            data=BoringDataModule(),
-            ckpt_path=str(user_ckpt),
-        )
-        run_dir = tmp_path / "run"
-        run_dir.mkdir()
-        result = manager._resolve_load_path(run_dir)
-        assert result == str(user_ckpt.resolve())
-
-    def test_returns_none_when_user_ckpt_path_missing_and_no_last_ckpt(self, tmp_path):
-        """User's ckpt_path doesn't exist and no last.ckpt → None."""
-        manager = Manager(
-            trainer=BoringTrainer(enable_checkpointing=False, logger=False),
-            module=BoringModule(),
-            data=BoringDataModule(),
-            ckpt_path=str(tmp_path / "nonexistent.ckpt"),
-        )
-        run_dir = tmp_path / "run"
-        run_dir.mkdir()
-        result = manager._resolve_load_path(run_dir)
-        assert result is None
-
-    def test_falls_back_to_last_ckpt_when_user_ckpt_path_missing(self, tmp_path):
-        """User's ckpt_path doesn't exist but last.ckpt does → load last.ckpt.
-
-        This is the requeue scenario: a stale ckpt_path from a previous job
-        no longer exists, but last.ckpt was saved in the run_dir.
-        """
-        manager = Manager(
-            trainer=BoringTrainer(enable_checkpointing=False, logger=False),
-            module=BoringModule(),
-            data=BoringDataModule(),
-            ckpt_path=str(tmp_path / "nonexistent.ckpt"),
-        )
-        run_dir = tmp_path / "run"
-        ckpt_dir = run_dir / "checkpoints"
-        ckpt_dir.mkdir(parents=True)
-        (ckpt_dir / "last.ckpt").touch()
-
-        result = manager._resolve_load_path(run_dir)
-        assert result == str(ckpt_dir / "last.ckpt")
-
-    def test_auto_detects_requeue_checkpoint(self, tmp_path):
-        """When no ckpt_path but run_dir/checkpoints/last.ckpt exists, load it."""
-        manager = Manager(
-            trainer=BoringTrainer(enable_checkpointing=False, logger=False),
-            module=BoringModule(),
-            data=BoringDataModule(),
-        )
-        run_dir = tmp_path / "run"
-        ckpt_dir = run_dir / "checkpoints"
-        ckpt_dir.mkdir(parents=True)
-        (ckpt_dir / "last.ckpt").touch()
-
-        result = manager._resolve_load_path(run_dir)
-        assert result == str(ckpt_dir / "last.ckpt")
-
-    def test_returns_none_for_fresh_run(self, tmp_path):
-        """No ckpt_path and no existing checkpoint → None (fresh run)."""
-        manager = Manager(
-            trainer=BoringTrainer(enable_checkpointing=False, logger=False),
-            module=BoringModule(),
-            data=BoringDataModule(),
-        )
-        run_dir = tmp_path / "run"
-        run_dir.mkdir()
-        result = manager._resolve_load_path(run_dir)
-        assert result is None
-
-    def test_user_ckpt_path_takes_priority_over_requeue(self, tmp_path):
-        """If user passes ckpt_path AND requeue checkpoint exists, user wins."""
-        user_ckpt = tmp_path / "pretrained.ckpt"
-        user_ckpt.touch()
-        manager = Manager(
-            trainer=BoringTrainer(enable_checkpointing=False, logger=False),
-            module=BoringModule(),
-            data=BoringDataModule(),
-            ckpt_path=str(user_ckpt),
-        )
-        run_dir = tmp_path / "run"
-        ckpt_dir = run_dir / "checkpoints"
-        ckpt_dir.mkdir(parents=True)
-        (ckpt_dir / "last.ckpt").touch()
-
-        result = manager._resolve_load_path(run_dir)
-        assert result == str(user_ckpt.resolve())
+# ``Manager._resolve_load_path`` is now covered in test_slurm_index.py
+# (see ``TestResolveLoadPath`` there) — the new behavior matrix is:
+# fresh run + user ckpt_path → load user path with user weights_only;
+# SLURM requeue → forced load of <run_dir>/checkpoints/last.ckpt with
+# weights_only=False; user ckpt_path under requeue is ignored with a
+# warning.
 
 
 # ============================================================================
@@ -1113,7 +1153,7 @@ class TestManagerCallWithCacheDir:
             "stable_pretraining.manager.print_logger_info", lambda _: None
         )
         monkeypatch.setattr(
-            "stable_pretraining.manager.print_signal_info", lambda: None
+            "stable_pretraining.manager.print_signal_info", lambda *a, **kw: None
         )
 
         def mock_fit(self_trainer, module, **kwargs):
@@ -1166,7 +1206,7 @@ class TestManagerCallWithCacheDir:
             "stable_pretraining.manager.print_logger_info", lambda _: None
         )
         monkeypatch.setattr(
-            "stable_pretraining.manager.print_signal_info", lambda: None
+            "stable_pretraining.manager.print_signal_info", lambda *a, **kw: None
         )
 
         def mock_fit(self_trainer, module, **kwargs):
@@ -1184,6 +1224,9 @@ class TestManagerCallWithCacheDir:
         monkeypatch.delenv("TORCHELASTIC_RUN_ID", raising=False)
 
         user_ckpt = cache_dir / "custom" / "my_model.ckpt"
+        # ckpt_path validation requires the file to exist at __init__.
+        user_ckpt.parent.mkdir(parents=True, exist_ok=True)
+        user_ckpt.touch()
 
         trainer_cfg = OmegaConf.create(
             {
@@ -1208,7 +1251,7 @@ class TestManagerCallWithCacheDir:
             "stable_pretraining.manager.print_logger_info", lambda _: None
         )
         monkeypatch.setattr(
-            "stable_pretraining.manager.print_signal_info", lambda: None
+            "stable_pretraining.manager.print_signal_info", lambda *a, **kw: None
         )
 
         def mock_fit(self_trainer, module, **kwargs):
@@ -1253,7 +1296,7 @@ class TestManagerCallWithCacheDir:
             "stable_pretraining.manager.print_logger_info", lambda _: None
         )
         monkeypatch.setattr(
-            "stable_pretraining.manager.print_signal_info", lambda: None
+            "stable_pretraining.manager.print_signal_info", lambda *a, **kw: None
         )
 
         def mock_fit(self_trainer, module, **kwargs):
@@ -1267,23 +1310,21 @@ class TestManagerCallWithCacheDir:
         meta = json.loads(meta_path.read_text())
         assert Path(meta["run_dir"]) == manager._run_dir
 
-    def test_requeue_loads_from_run_dir_not_ckpt_path(self, cache_dir, monkeypatch):
-        """Simulate requeue: run_dir has last.ckpt, no user ckpt_path.
+    def test_user_ckpt_path_forwarded_with_fresh_run_dir(self, cache_dir, monkeypatch):
+        """User ckpt_path is forwarded to ``fit`` AND a FRESH run_dir is used.
 
-        The fit call should receive the auto-detected checkpoint.
+        Strategy-1-style sidecar restoration is gone: outside of a SLURM
+        requeue (RESTART_COUNT≥1) every invocation creates a new uuid'd
+        run_dir, regardless of where the user's ckpt_path lives.
         """
         monkeypatch.delenv("SLURM_JOB_ID", raising=False)
+        monkeypatch.delenv("SLURM_RESTART_COUNT", raising=False)
         monkeypatch.delenv("TORCHELASTIC_RUN_ID", raising=False)
 
-        # Pre-create a "previous run" directory with a checkpoint
         prev_run_dir = cache_dir / "runs" / "20260101" / "120000" / "prev12345678"
         ckpt_dir = prev_run_dir / "checkpoints"
         ckpt_dir.mkdir(parents=True)
         (ckpt_dir / "last.ckpt").touch()
-        (ckpt_dir / _RUN_META_FILENAME).write_text(
-            json.dumps({"run_dir": str(prev_run_dir), "run_id": "prev12345678"})
-        )
-        # Manager has ckpt_path pointing to the prev checkpoint (for sidecar discovery)
         trainer_cfg = OmegaConf.create(
             {
                 "_target_": "lightning.pytorch.Trainer",
@@ -1307,7 +1348,7 @@ class TestManagerCallWithCacheDir:
             "stable_pretraining.manager.print_logger_info", lambda _: None
         )
         monkeypatch.setattr(
-            "stable_pretraining.manager.print_signal_info", lambda: None
+            "stable_pretraining.manager.print_signal_info", lambda *a, **kw: None
         )
 
         captured_kwargs = {}
@@ -1318,10 +1359,11 @@ class TestManagerCallWithCacheDir:
         monkeypatch.setattr(pl.Trainer, "fit", mock_fit)
         manager()
 
-        # Should have loaded from the user's ckpt_path
+        # User ckpt_path forwarded to fit verbatim.
         assert captured_kwargs["ckpt_path"] == str((ckpt_dir / "last.ckpt").resolve())
-        # And the run_dir should be the restored prev_run_dir (same directory)
-        assert manager._run_dir == prev_run_dir
+        # But the run_dir is FRESH — never the prev_run_dir.
+        assert manager._run_dir != prev_run_dir
+        assert manager._run_dir.is_dir()
 
     def test_slurm_requeue_no_ckpt_path_auto_loads(self, cache_dir, monkeypatch):
         """SLURM requeue auto-loads ``last.ckpt`` from the indexed dir.
@@ -1369,7 +1411,7 @@ class TestManagerCallWithCacheDir:
             "stable_pretraining.manager.print_logger_info", lambda _: None
         )
         monkeypatch.setattr(
-            "stable_pretraining.manager.print_signal_info", lambda: None
+            "stable_pretraining.manager.print_signal_info", lambda *a, **kw: None
         )
 
         captured_kwargs = {}
@@ -1415,7 +1457,7 @@ class TestManagerCallWithCacheDir:
             "stable_pretraining.manager.print_logger_info", lambda _: None
         )
         monkeypatch.setattr(
-            "stable_pretraining.manager.print_signal_info", lambda: None
+            "stable_pretraining.manager.print_signal_info", lambda *a, **kw: None
         )
 
         def mock_fit(self_trainer, module, **kwargs):
