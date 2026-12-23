@@ -21,7 +21,10 @@ def _worker(rank: int, rendezvous: str) -> None:
         world_size=2,
         timeout=timedelta(seconds=45),
     )
-    try:
+
+    # Run the body in its own function so its DDP model is freed before the
+    # process group is destroyed (its destructor can hang the worker at exit).
+    def _run() -> None:
         torch.manual_seed(23)
         images = torch.randn(6, 3, 5, dtype=torch.float64)
         for lmbda in (0.0, 0.2):
@@ -37,6 +40,9 @@ def _worker(rank: int, rendezvous: str) -> None:
             torch.testing.assert_close(
                 encoder.weight.grad, reference.weight.grad, rtol=1e-8, atol=1e-8
             )
+
+    try:
+        _run()
     finally:
         dist.destroy_process_group()
 

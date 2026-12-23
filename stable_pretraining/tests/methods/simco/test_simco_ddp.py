@@ -60,7 +60,10 @@ def _compare_ddp_to_global_batch(
         world_size=2,
         timeout=timedelta(seconds=45),
     )
-    try:
+
+    # Run the body in its own function so its DDP model is freed before the
+    # process group is destroyed (its destructor can hang the worker at exit).
+    def _run() -> None:
         torch.manual_seed(811)
         encoder_projector = nn.Sequential(
             nn.Linear(5, 7), nn.Tanh(), nn.Linear(7, 4)
@@ -145,6 +148,9 @@ def _compare_ddp_to_global_batch(
             not torch.equal(before, after)
             for before, after in zip(initial, distributed.module.parameters())
         )
+
+    try:
+        _run()
     finally:
         dist.destroy_process_group()
 

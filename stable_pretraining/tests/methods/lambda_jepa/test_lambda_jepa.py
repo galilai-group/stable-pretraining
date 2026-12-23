@@ -596,7 +596,10 @@ def _two_rank_lambdajepa(rank, rendezvous):
         world_size=2,
         timeout=timedelta(seconds=45),
     )
-    try:
+
+    # Run the body in its own function so its DDP model is freed before the
+    # process group is destroyed (its destructor can hang the worker at exit).
+    def _run() -> None:
         ddp = DistributedDataParallel(model)
         local = [v[rank * 2 : (rank + 1) * 2] for v in views]
         loss = ddp(_batch(local), stage="fit")["loss"]
@@ -610,6 +613,9 @@ def _two_rank_lambdajepa(rank, rendezvous):
             torch.testing.assert_close(
                 actual.grad, target.grad, atol=1e-2, rtol=1e-3, msg=name
             )
+
+    try:
+        _run()
     finally:
         dist.destroy_process_group()
 
