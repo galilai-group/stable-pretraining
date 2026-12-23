@@ -449,6 +449,11 @@ Unreleased
   top-1 over 3 seeds after 1000 epochs; solo-learn reference 91.18%), which
   also runs the VICReg baseline and the IterNorm ablation.
 
+**Online evaluation**
+
+- ``OnlineKNN(multi_label=True, num_classes=C)`` supports multi-hot targets of
+  shape ``[B, C]`` and works with torchmetrics' multilabel metrics.
+
 **Performance**
 
 - ``LeJEPA(fused_sigreg=True)`` optionally computes SIGReg moments with Triton
