@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Releases &#8212; stable-pretraining 0.1.dev1+gc3fae2b18 documentation</title>
+    <title>Releases &#8212; stable-pretraining 0.1.dev1+g27375b723 documentation</title>
   
   
   
@@ -43,7 +43,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../_static/documentation_options.js?v=2198ff44"></script>
+    <script src="../_static/documentation_options.js?v=37f37db2"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -181,7 +181,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+gc3fae2b18 documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+g27375b723 documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -1196,6 +1196,8 @@ PIL images, whose pixels range over 0-255, so it inverted almost every pixel
 instead of those above half brightness. The call sites that run before
 <code class="docutils literal notranslate"><span class="pre">ToImage</span></code> now use <code class="docutils literal notranslate"><span class="pre">threshold=128</span></code>; earlier benchmark numbers used the
 stronger augmentation (#491).</p></li>
+<li><p>Importing <code class="docutils literal notranslate"><span class="pre">stable_pretraining</span></code> no longer fails when the application has
+already registered an OmegaConf <code class="docutils literal notranslate"><span class="pre">eval</span></code> resolver; that resolver is kept.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">Manager</span></code> and <code class="docutils literal notranslate"><span class="pre">EnvironmentDumpCallback</span></code> Windows and <code class="docutils literal notranslate"><span class="pre">uv</span></code> compatibility
 (#503, #506): guard POSIX-only <code class="docutils literal notranslate"><span class="pre">SIGUSR1</span></code>, <code class="docutils literal notranslate"><span class="pre">SIGUSR2</span></code>, <code class="docutils literal notranslate"><span class="pre">SIGCONT</span></code>,
 unsupported integer SLURM preemption signals, and missing <code class="docutils literal notranslate"><span class="pre">os.getpgid</span></code> on
