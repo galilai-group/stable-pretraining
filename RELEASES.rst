@@ -594,6 +594,12 @@ Unreleased
 
 **Bug fixes**
 
+- ``Manager`` and ``EnvironmentDumpCallback`` Windows and ``uv`` compatibility
+  (#503, #506): guard POSIX-only ``SIGUSR1``, ``SIGUSR2``, ``SIGCONT``,
+  unsupported integer SLURM preemption signals, and missing ``os.getpgid`` on
+  Windows; fall back to ``importlib.metadata`` (preserving PEP 610
+  ``direct_url.json`` editable ``#subdirectory`` and VCS provenance) when
+  ``python -m pip`` is absent in ``uv venv`` environments.
 - ``stable_pretraining.registry`` scanner: always record the discovered
   ``run_dir`` instead of ``setdefault`` (which preserved the pre-move path in
   ``sidecar.json``), rebase ``checkpoint_path`` when it lives under the

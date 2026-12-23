@@ -11,7 +11,7 @@ import time
 from datetime import datetime
 from importlib import metadata
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, Optional
 from urllib.parse import urlparse
 from urllib.request import url2pathname
 
@@ -359,13 +359,13 @@ class EnvironmentDumpCallback(Callback):
                     key_packages[pkg.strip()] = ver.strip()
 
         if not key_packages:
-            fallback, lines = self._get_packages_from_metadata()
-            if fallback:
+            fallback = self._get_packages_from_metadata()
+            if fallback["total_packages"]:
                 logger.info(
-                    f"  falling back to importlib.metadata ({len(fallback)} packages)"
+                    "  falling back to importlib.metadata "
+                    f"({fallback['total_packages']} packages)"
                 )
-                key_packages = fallback
-                pip_freeze = "".join(f"{line}\n" for line in lines)
+                return fallback
 
         return {
             "pip_freeze": pip_freeze,
@@ -373,7 +373,7 @@ class EnvironmentDumpCallback(Callback):
             "total_packages": len(key_packages),
         }
 
-    def _get_packages_from_metadata(self) -> Tuple[Dict[str, str], List[str]]:
+    def _get_packages_from_metadata(self) -> Dict[str, Any]:
         """List installed distributions with importlib.metadata.
 
         Names are deduplicated after normalisation (lowercase, runs of
@@ -383,16 +383,19 @@ class EnvironmentDumpCallback(Callback):
         version, is skipped.
 
         Returns:
-            Tuple ``(packages, lines)``: ``packages`` maps name -> version,
-            sorted case-insensitively by name; ``lines`` holds one
-            requirements line per package, in the same order. Both are
-            empty if the distributions cannot be listed.
+            Same keys as :meth:`_get_packages_info`, with packages sorted
+            case-insensitively by name. If the distributions cannot be
+            listed, ``pip_freeze`` holds the error and there are 0 packages.
         """
         try:
             dists = list(metadata.distributions())
         except Exception as e:
             logger.warning(f"! importlib.metadata failed: {e}")
-            return {}, []
+            return {
+                "pip_freeze": f"Error getting package metadata: {e}",
+                "key_packages": {},
+                "total_packages": 0,
+            }
         entries = {}
         for dist in dists:
             try:
@@ -407,8 +410,11 @@ class EnvironmentDumpCallback(Callback):
             except Exception as e:
                 logger.debug(f"  skipping unreadable distribution: {e}")
         ordered = sorted(entries.values(), key=lambda entry: entry[0].lower())
-        packages = {name: version for name, version, _ in ordered}
-        return packages, [line for _, _, line in ordered]
+        return {
+            "pip_freeze": "".join(f"{line}\n" for _, _, line in ordered),
+            "key_packages": {name: version for name, version, _ in ordered},
+            "total_packages": len(ordered),
+        }
 
     @staticmethod
     def _format_requirement(name: str, version: str, dist: Any) -> str:
@@ -416,8 +422,10 @@ class EnvironmentDumpCallback(Callback):
 
         Uses the PEP 610 ``direct_url.json`` file when present: a VCS install
         gives ``name @ vcs+url@commit``, an editable local directory gives
-        ``-e /path`` and any other direct URL gives ``name @ url``. Anything
-        else, or an unreadable file, gives ``name==version``.
+        ``-e /path`` and any other direct URL gives ``name @ url``. A
+        ``subdirectory`` is kept as ``#subdirectory=...`` (on the ``file://``
+        URL for an editable install). Anything else, or an unreadable file,
+        gives ``name==version``.
 
         Args:
             name: Distribution name.
@@ -437,13 +445,16 @@ class EnvironmentDumpCallback(Callback):
         url = direct_url.get("url")
         if not isinstance(url, str) or not url:
             return plain
+        subdirectory = direct_url.get("subdirectory")
+        fragment = f"#subdirectory={subdirectory}" if subdirectory else ""
         vcs_info = direct_url.get("vcs_info")
         if isinstance(vcs_info, dict):
             vcs = vcs_info.get("vcs")
-            commit = vcs_info.get("commit_id")
-            if isinstance(vcs, str) and isinstance(commit, str):
-                return f"{name} @ {vcs}+{url}@{commit}"
-            return plain
+            if not isinstance(vcs, str) or not vcs:
+                return plain
+            revision = vcs_info.get("commit_id") or vcs_info.get("requested_revision")
+            at_revision = f"@{revision}" if revision else ""
+            return f"{name} @ {vcs}+{url}{at_revision}{fragment}"
         dir_info = direct_url.get("dir_info")
         parsed = urlparse(url)
         if (
@@ -451,8 +462,10 @@ class EnvironmentDumpCallback(Callback):
             and dir_info.get("editable") is True
             and parsed.scheme == "file"
         ):
+            if fragment:
+                return f"-e {url}{fragment}"
             return f"-e {url2pathname(parsed.path)}"
-        return f"{name} @ {url}"
+        return f"{name} @ {url}{fragment}"
 
     def _get_cuda_info(self) -> Optional[Dict[str, Any]]:
         """Get CUDA information from nvidia-smi if available."""
