@@ -11,14 +11,15 @@ References:
 
 Example::
 
-    from stable_pretraining.methods import LeJEPA
+    import torch
+    import stable_pretraining as spt
 
-    model = LeJEPA("vit_small_patch16_224")
+    model = spt.LeJEPA("vit_small_patch16_224")
 
-    global_images = [torch.randn(4, 3, 224, 224)] * 2
-    all_images = [torch.randn(4, 3, 224, 224)] * 6
+    global_views = [torch.randn(4, 3, 224, 224) for _ in range(2)]
+    local_views = [torch.randn(4, 3, 96, 96) for _ in range(6)]
     model.train()
-    output = model(global_images, all_images)
+    output = model(global_views=global_views, local_views=local_views)
     output.loss.backward()
 
     model.eval()
@@ -75,36 +76,35 @@ class LeJEPA(Method):
 
     Example::
 
-        model = LeJEPA("vit_base_patch16_224")
-        images = torch.randn(4, 3, 224, 224)
+        import torch
+        import stable_pretraining as spt
 
+        model = spt.LeJEPA("vit_base_patch16_224")
         model.train()
         output = model(
-            global_views=[images, images],
-            all_views=[images, images, images, images],
+            global_views=[torch.randn(4, 3, 224, 224) for _ in range(2)],
+            local_views=[torch.randn(4, 3, 96, 96) for _ in range(2)],
         )
         output.loss.backward()
 
         model.eval()
-        output = model(images=images)
+        output = model(images=torch.randn(4, 3, 224, 224))
         features = output.embedding  # [4, 768]
 
-    Example with Lightning::
+    Example with Lightning and named views from ``MultiViewTransform``::
 
         import lightning as pl
-        from stable_pretraining.methods import LeJEPA
+        import torch
+        import stable_pretraining as spt
 
 
         class LeJEPALightning(pl.LightningModule):
             def __init__(self):
                 super().__init__()
-                self.model = LeJEPA("vit_base_patch16_224")
+                self.model = spt.LeJEPA("vit_base_patch16_224")
 
             def training_step(self, batch, batch_idx):
-                views = [v["image"] for v in batch["views"]]
-                output = self.model(global_views=views, all_views=views)
-                self.log("loss", output.loss)
-                return output.loss
+                return self.model(batch, stage="fit")["loss"]
 
             def configure_optimizers(self):
                 return torch.optim.AdamW(self.parameters(), lr=1e-3)
