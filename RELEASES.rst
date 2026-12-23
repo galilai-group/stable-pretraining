@@ -604,6 +604,8 @@ Unreleased
   instead of those above half brightness. The call sites that run before
   ``ToImage`` now use ``threshold=128``; earlier benchmark numbers used the
   stronger augmentation (#491).
+- Importing ``stable_pretraining`` no longer fails when the application has
+  already registered an OmegaConf ``eval`` resolver; that resolver is kept.
 - ``Manager`` and ``EnvironmentDumpCallback`` Windows and ``uv`` compatibility
   (#503, #506): guard POSIX-only ``SIGUSR1``, ``SIGUSR2``, ``SIGCONT``,
   unsupported integer SLURM preemption signals, and missing ``os.getpgid`` on
