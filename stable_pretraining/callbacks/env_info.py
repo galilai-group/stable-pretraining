@@ -1,6 +1,8 @@
+import importlib.metadata
 import json
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -317,6 +319,82 @@ class EnvironmentDumpCallback(Callback):
             "hostname": platform.node(),
         }
 
+    def _get_packages_from_metadata(self) -> Dict[str, Any]:
+        """Collect installed packages via ``importlib.metadata`` when ``pip`` is absent (e.g. ``uv venv``).
+
+        Preserves PEP 610 ``direct_url.json`` provenance (editable ``-e`` installs, VCS commits,
+        and direct archive URLs) in ``pip_freeze`` while recording exact distribution versions
+        in ``key_packages``.
+        """
+        try:
+            entries = []
+            seen_norm = set()
+            for dist in importlib.metadata.distributions():
+                meta = dist.metadata
+                name = meta.get("Name") if meta is not None else None
+                if not name:
+                    continue
+                norm_name = re.sub(r"[-_.]+", "-", name).lower()
+                if norm_name in seen_norm:
+                    continue
+                seen_norm.add(norm_name)
+
+                version = (
+                    (meta.get("Version") if meta is not None else None)
+                    or dist.version
+                    or ""
+                )
+                line = f"{name}=={version}" if version else name
+
+                try:
+                    direct_raw = dist.read_text("direct_url.json")
+                except Exception:
+                    direct_raw = None
+
+                if direct_raw:
+                    try:
+                        direct_data = json.loads(direct_raw)
+                    except Exception:
+                        direct_data = None
+                    if isinstance(direct_data, dict) and direct_data.get("url"):
+                        url = direct_data["url"]
+                        vcs_info = direct_data.get("vcs_info")
+                        dir_info = direct_data.get("dir_info")
+                        subdir = direct_data.get("subdirectory")
+                        sub_frag = f"#subdirectory={subdir}" if subdir else ""
+                        if isinstance(vcs_info, dict) and vcs_info.get("vcs"):
+                            vcs = vcs_info["vcs"]
+                            rev = vcs_info.get("commit_id") or vcs_info.get(
+                                "requested_revision"
+                            )
+                            if rev:
+                                line = f"{name} @ {vcs}+{url}@{rev}{sub_frag}"
+                            else:
+                                line = f"{name} @ {vcs}+{url}{sub_frag}"
+                        elif isinstance(dir_info, dict) and dir_info.get("editable"):
+                            line = f"-e {url}{sub_frag}"
+                        else:
+                            line = f"{name} @ {url}{sub_frag}"
+
+                entries.append((name, version, line))
+
+            entries.sort(key=lambda item: item[0].lower())
+            freeze_lines = [item[2] for item in entries]
+            pip_freeze = "\n".join(freeze_lines) + ("\n" if freeze_lines else "")
+            key_packages = {item[0]: item[1] for item in entries if item[1]}
+            return {
+                "pip_freeze": pip_freeze,
+                "key_packages": key_packages,
+                "total_packages": len(key_packages),
+            }
+        except Exception as exc:
+            logger.warning(f"! importlib.metadata package snapshot failed: {exc}")
+            return {
+                "pip_freeze": f"Error getting package metadata: {exc}",
+                "key_packages": {},
+                "total_packages": 0,
+            }
+
     def _get_packages_info(self) -> Dict[str, Any]:
         """Get installed packages information."""
         try:
@@ -332,6 +410,21 @@ class EnvironmentDumpCallback(Callback):
             logger.warning("! pip freeze timed out after 30 seconds")
             pip_freeze = "Error: pip freeze timed out"
         except subprocess.CalledProcessError as e:
+            raw_out = e.output if e.output is not None else getattr(e, "stderr", "")
+            if isinstance(raw_out, bytes):
+                err_output = raw_out.decode("utf-8", errors="replace")
+            elif isinstance(raw_out, str):
+                err_output = raw_out
+            else:
+                err_output = ""
+            if (
+                "No module named pip" in err_output
+                or "No module named 'pip'" in err_output
+            ):
+                logger.debug(
+                    "  pip module not installed; falling back to importlib.metadata snapshot..."
+                )
+                return self._get_packages_from_metadata()
             logger.warning(f"! pip freeze failed: {e}")
             pip_freeze = f"Error getting pip freeze: {str(e)}"
 
