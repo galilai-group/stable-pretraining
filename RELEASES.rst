@@ -449,12 +449,22 @@ Unreleased
   top-1 over 3 seeds after 1000 epochs; solo-learn reference 91.18%), which
   also runs the VICReg baseline and the IterNorm ablation.
 
+**Online evaluation**
+
+- ``OnlineKNN(multi_label=True, num_classes=C)`` supports multi-hot targets of
+  shape ``[B, C]`` and works with torchmetrics' multilabel metrics.
+
 **Performance**
 
 - ``LeJEPA(fused_sigreg=True)`` optionally computes SIGReg moments with Triton
   to reduce peak memory on CUDA, including DDP. The default remains PyTorch.
 - LeJEPA now computes SIGReg over the global batch under DDP, including when
   the model is constructed before the process group is initialized.
+
+**Logging**
+
+- ``OnlineProbe(log_on="step" | "epoch" | "both")`` chooses when the probe loss
+  and metrics are logged. The default, ``"both"``, is unchanged.
 
 **Discoverability improvements**
 
@@ -599,6 +609,8 @@ Unreleased
   instead of those above half brightness. The call sites that run before
   ``ToImage`` now use ``threshold=128``; earlier benchmark numbers used the
   stronger augmentation (#491).
+- Importing ``stable_pretraining`` no longer fails when the application has
+  already registered an OmegaConf ``eval`` resolver; that resolver is kept.
 - ``Manager`` and ``EnvironmentDumpCallback`` Windows and ``uv`` compatibility
   (#503, #506): guard POSIX-only ``SIGUSR1``, ``SIGUSR2``, ``SIGCONT``,
   unsupported integer SLURM preemption signals, and missing ``os.getpgid`` on
@@ -618,6 +630,9 @@ Unreleased
   (``simclr``, ``byol``, ``directpred``, ``vicreg``, ``vibcreg``,
   ``barlow_twins``, ``swav``, ``nnclr``) failed on named-view batches under ``Manager``. Only dict entries
   are now treated as views.
+- ``spt run <config> -m`` (SLURM multirun) failed with ``No such option: -m``.
+  The docs now use ``spt run`` and the current ``OnlineProbe`` / ``OnlineKNN``
+  arguments.
 - ``EnvironmentDumpCallback``: when ``python -m pip freeze`` is unavailable
   (e.g. ``uv venv`` without pip), fall back to ``importlib.metadata`` instead
   of recording 0 packages.
