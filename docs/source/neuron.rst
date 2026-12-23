@@ -110,7 +110,7 @@ Found on Trn2 with ``torch-neuronx`` 2.14.3 and handled or flagged here:
 - **Narrow depthwise convolutions can return a wrong weight gradient**, eager
   or compiled, with no error: ``Conv2d(8, 8, 5, padding=2, groups=8)`` on a
   24×24 map is 42% off at batch 16. We saw it with 3 to 24 channels on maps of
-  14 to 31 pixels, and a few neighbouring shapes stop with a compiler error in
+  8 to 31 pixels, and a few neighbouring shapes stop with a compiler error in
   the backward pass instead (``NCC_IBCG901``, ``F139``). Ordinary convolutions
   and depthwise convolutions with 32 channels or more were correct, as were
   timm's ``mobilenetv3_small_100``, ``efficientnet_b0`` and ``convnext_atto``
