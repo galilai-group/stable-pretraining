@@ -622,6 +622,8 @@ Unreleased
   ``sidecar.json``), rebase ``checkpoint_path`` when it lives under the
   original ``run_dir``, and re-upsert on incremental scans when a run directory
   has moved, so relocated caches are no longer marked ``orphaned``.
+- ``spt web``: a nearly constant metric no longer stops the page from drawing its
+  charts, and an error in one chart no longer prevents the others from updating.
 - ``forward._get_views_list`` counted the ``batch_idx`` that
   ``Module.training_step`` injects into every batch as an extra view when
   views were passed as named keys, so the two-view forward functions
