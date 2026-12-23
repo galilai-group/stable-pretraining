@@ -171,6 +171,7 @@ scripts/
 *.out
 .vscode/launch.json
 *.lock
+!uv.lock
 
 *.sbatch
 *.sh
@@ -179,3 +180,8 @@ scripts/
 
 # setuptools-scm writes this on install; never track.
 stable_pretraining/_version.py
+
+# Generated at docs build time from stable_pretraining/methods/<name>/
+docs/source/api/methods.rst
+docs/source/api/methods/
+docs/source/_generated/

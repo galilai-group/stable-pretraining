@@ -213,6 +213,24 @@ class TestGPUCompose:
         out = chain(batch)
         assert out["image"].shape == batch["image"].shape
 
+    @pytest.mark.skipif(torch.cuda.is_available(), reason="CUDA takes precedence")
+    def test_tpu_is_used_when_available(self, monkeypatch):
+        monkeypatch.setattr(gt, "is_tpu_available", lambda: True)
+        monkeypatch.setattr(gt, "TPU_DEVICE_TYPE", "xla")
+        assert gt.ToDevice().device == torch.device("xla", 0)
+        compiled = []
+        monkeypatch.setattr(
+            torch, "compile", lambda fn, **kw: compiled.append(kw) or fn
+        )
+        chain = gt.GPUCompose(
+            [gt.GPUNormalize(mean=[0.5, 0.5, 0.5], std=[0.5, 0.5, 0.5])],
+            compile=True,
+        )
+        assert compiled == [] and chain.compile is False
+        chain(_rand_batch(size=16))
+        chain(_rand_batch(size=16))
+        assert compiled == [{"dynamic": False}] and chain.compile is True
+
     def test_mixed_todevice_and_normalize(self):
         chain = gt.GPUCompose(
             [

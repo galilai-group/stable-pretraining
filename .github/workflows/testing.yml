@@ -14,11 +14,16 @@ on:
       - "**"
 
 jobs:
-  # Keep each unit test in one of four shards. Recording .test_durations
-  # with pytest --store-durations lets pytest-split balance historical runtimes.
+  # Keep each unit test in one of four shards. pytest-split balances them with
+  # the committed .test_durations; refresh it when shards drift apart with
+  #   pytest stable_pretraining/ -m unit --store-durations
+  # (tests missing from the file count as the average duration).
   Test:
     name: Unit (shard ${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
+    # Normally a few minutes; fail fast if a runner is lost instead of
+    # holding a slot for GitHub's 6-hour default.
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -29,21 +34,16 @@ jobs:
     steps:
       - name: Checking Out Repository
         uses: actions/checkout@v2
-      - uses: actions/setup-python@v4
+      - uses: astral-sh/setup-uv@v6
         with:
-          python-version: "3.11"
-      - run: which python
-      - name: Install dependencies
-        run: |
-          python -m pip install --user --upgrade --progress-bar off pip
+          enable-cache: true
       - name: Install 'stable_pretraining' package
-        run: |
-          python -m pip install --user -e .[dev,trackio,swanlab]
+        run: uv sync --locked --extra trackio --extra swanlab
       - name: Run Unit Tests (shard ${{ matrix.shard }}/4)
         env:
           COVERAGE_FILE: .coverage.${{ matrix.shard }}
         run: |
-          pytest stable_pretraining/ -m unit --verbose \
+          uv run --no-sync pytest stable_pretraining/ -m unit --verbose \
             --splits 4 --group ${{ matrix.shard }} \
             --cov=stable_pretraining --cov-report=term --cov-report=xml
       - name: Upload shard coverage data
@@ -57,13 +57,14 @@ jobs:
   Test-jax:
     name: JAX unit tests (CPU)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v4
+      - uses: astral-sh/setup-uv@v6
         with:
-          python-version: "3.11"
+          enable-cache: true
       - name: Install JAX test dependencies
-        run: python -m pip install -e ".[dev,jax]"
+        run: uv sync --locked --extra jax
       - name: Run JAX unit tests
         env:
           JAX_PLATFORMS: cpu
@@ -71,7 +72,7 @@ jobs:
           OMP_NUM_THREADS: "2"
           COVERAGE_FILE: .coverage.jax
         run: |
-          python -m pytest stable_pretraining/tests/jax_backend -m unit -q \
+          uv run --no-sync pytest stable_pretraining/tests/jax_backend -m unit -q \
             --cov=stable_pretraining --cov-report=term
       - name: Upload JAX coverage data
         uses: actions/upload-artifact@v4
@@ -85,12 +86,10 @@ jobs:
     name: Combined unit coverage (minimum 95%)
     needs: [Test, Test-jax]
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v4
-        with:
-          python-version: "3.11"
-      - run: python -m pip install coverage
+      - uses: astral-sh/setup-uv@v6
       - uses: actions/download-artifact@v4
         with:
           pattern: unit-coverage-*
@@ -98,7 +97,7 @@ jobs:
           merge-multiple: true
       - name: Require all four PyTorch shards and JAX coverage
         run: |
-          python - <<'PY'
+          uv run --no-project python - <<'PY'
           from pathlib import Path
           expected = {f".coverage.{i}" for i in range(1, 5)} | {".coverage.jax"}
           actual = {p.name for p in Path("coverage-data").glob(".coverage.*")}
@@ -107,9 +106,9 @@ jobs:
           PY
       - name: Combine coverage and enforce floor
         run: |
-          python -m coverage combine coverage-data
-          python -m coverage report --precision=2 --fail-under=95
-          python -m coverage xml
+          uvx coverage combine coverage-data
+          uvx coverage report --precision=2 --fail-under=95
+          uvx coverage xml
       - name: Upload combined coverage to Codecov
         uses: codecov/codecov-action@v5
         with:
@@ -121,6 +120,7 @@ jobs:
 
   Test-integration:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       fail-fast: false
     defaults:
@@ -129,23 +129,17 @@ jobs:
     steps:
       - name: Checking Out Repository
         uses: actions/checkout@v2
-      - uses: actions/setup-python@v4
+      - uses: astral-sh/setup-uv@v6
         with:
-          python-version: "3.11"
-      - name: Install dependencies
-        run: |
-          python -m pip install --user --upgrade --progress-bar off pip
-      - name: Pin CI dependencies
-        run: |
-          python -m pip install --user -r requirements-ci.txt
+          enable-cache: true
       - name: Install 'stable_pretraining' package
-        run: |
-          python -m pip install --user -e .[dev,trackio,swanlab]
+        run: uv sync --locked --extra trackio --extra swanlab
       - name: Run Integration Tests
-        run: pytest stable_pretraining/ -m integration --verbose
+        run: uv run --no-sync pytest stable_pretraining/ -m integration --verbose
 
   Test-regression:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       fail-fast: false
     defaults:
@@ -154,14 +148,10 @@ jobs:
     steps:
       - name: Checking Out Repository
         uses: actions/checkout@v2
-      - uses: actions/setup-python@v4
+      - uses: astral-sh/setup-uv@v6
         with:
-          python-version: "3.11"
-      - name: Install dependencies
-        run: |
-          python -m pip install --user --upgrade --progress-bar off pip
+          enable-cache: true
       - name: Install 'stable_pretraining' package
-        run: |
-          python -m pip install --user -e .[dev,trackio,swanlab]
+        run: uv sync --locked --extra trackio --extra swanlab
       - name: Run Regression Tests
-        run: pytest stable_pretraining/tests/ -m regression --verbose
+        run: uv run --no-sync pytest stable_pretraining/tests/ -m regression --verbose

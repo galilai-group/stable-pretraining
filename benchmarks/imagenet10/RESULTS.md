@@ -26,27 +26,33 @@ methods are flagged with the reason they collapse.
 |  8 | **NNCLR**          | contrastive + queue            | 75.6% | 80.2% | ✓ |
 |  9 | **VICReg**         | variance / invariance / cov.   | 75.0% | 79.4% | ✓ |
 | 10 | **SimCLR**         | NT-Xent contrastive            | 73.3% | 74.9% | ✓ |
-| 11 | **VICRegL**        | VICReg + local matching        | 67.2% | 72.7% | ✓ |
-| 12 | **CMAE**           | MAE + contrastive              | 61.9% | 72.2% | ✓ |
-| 13 | **MoCo v2**        | momentum + queue               | 70.0% | 70.8% | ✓ |
-| 14 | **BYOL**           | EMA target + predictor         | 56.0% | 63.9% | ✓ |
-| 15 | **SimSiam**        | siamese + stop-grad            | 54.9% | 62.8% | ✓ |
-| 16 | **iBOT**           | DINO + masked-patch loss       | 43.3% | 57.9% | ✓ |
-| 17 | **MSN**            | masked-siamese                 | 50.6% | 57.6% | ✓ |
-| 18 | **DINOv3**         | DINOv2 + registers + KoLeo     | 35.9% | 41.4% | running (mc restart, ep 37) |
-| 19 | **DINOv2**         | DINO + iBOT + Sinkhorn         | 29.6% | 37.2% | running (mc restart, ep 37) |
-| 20 | **TiCO**           | EMA-cov contrast (LARS)        | 23.7% | 33.7% | ✓ |
-| 21 | **IJEPA**          | predictive (joint embedding)   | 33.2% | 34.0% | ✓ |
-| 22 | **Data2Vec**       | EMA contextual features        | 31.0% | 26.3% | ✓ |
-| 23 | **MaskFeat**       | masked HOG features            | 27.8% | 25.6% | ✓ |
-| 24 | **SimMIM**         | masked pixel modeling          | 30.9% | 22.5% | ✓ |
-| 25 | **W-MSE**          | whitening + MSE                | 16.9% | 15.9% | ✓ |
-| 26 | **PIRL**           | jigsaw + memory bank           | 17.4% | 15.6% | ✓ |
-| 27 | **BEiT**           | discrete-token masking         | 22.0% | 15.3% | ✓ (placeholder tokenizer) |
-| 28 | **iGPT**           | autoregressive (AIM-style)     | 18.8% | 12.8% | ✓ |
+| 11 | **SimDINOv2**      | self-distill (comp + expa)     | 73.6% | 74.8% | ✓ |
+| 12 | **TWIST**          | twin class distributions       | 72.1% | 74.2% | ✓ (RTX 3090†) |
+| 13 | **VICRegL**        | VICReg + local matching        | 67.2% | 72.7% | ✓ |
+| 14 | **CMAE**           | MAE + contrastive              | 61.9% | 72.2% | ✓ |
+| 15 | **MoCo v2**        | momentum + queue               | 70.0% | 70.8% | ✓ |
+| 16 | **BYOL**           | EMA target + predictor         | 56.0% | 63.9% | ✓ |
+| 17 | **SimSiam**        | siamese + stop-grad            | 54.9% | 62.8% | ✓ |
+| 18 | **IWM**            | predictive + action-conditioned | 48.1% | 60.3% | ✓ (batch 64; an I-JEPA re-run in the same setup reaches 50.8% / 69.9%, above IWM) |
+| 19 | **iBOT**           | DINO + masked-patch loss       | 43.3% | 57.9% | ✓ |
+| 20 | **MSN**            | masked-siamese                 | 50.6% | 57.6% | ✓ |
+| 21 | **DINOv3**         | DINOv2 + registers + KoLeo     | 35.9% | 41.4% | running (mc restart, ep 37) |
+| 22 | **DINOv2**         | DINO + iBOT + Sinkhorn         | 29.6% | 37.2% | running (mc restart, ep 37) |
+| 23 | **TiCO**           | EMA-cov contrast (LARS)        | 23.7% | 33.7% | ✓ |
+| 24 | **IJEPA**          | predictive (joint embedding)   | 33.2% | 34.0% | ✓ |
+| 25 | **Data2Vec**       | EMA contextual features        | 31.0% | 26.3% | ✓ |
+| 26 | **MaskFeat**       | masked HOG features            | 27.8% | 25.6% | ✓ |
+| 27 | **SimMIM**         | masked pixel modeling          | 30.9% | 22.5% | ✓ |
+| 28 | **W-MSE**          | whitening + MSE                | 16.9% | 15.9% | ✓ |
+| 29 | **PIRL**           | jigsaw + memory bank           | 17.4% | 15.6% | ✓ |
+| 30 | **BEiT**           | discrete-token masking         | 22.0% | 15.3% | ✓ (placeholder tokenizer) |
+| 31 | **iGPT**           | autoregressive (AIM-style)     | 18.8% | 12.8% | ✓ |
 
 ✓ = run completed at epoch 199/200. *running* = run still climbing at the
 listed epoch; the numbers shown are the best so far, will improve.
+† = contributed run, not part of the A100 sweep: one RTX 3090, two-view
+TWIST via `benchmarks/imagenet10/twist-vit-small.py` (torchvision full-size
+Imagenette).
 
 ## What hyperparameters were used
 
@@ -61,6 +67,7 @@ size used in this sweep. Key choices:
 | BYOL, Barlow Twins | AdamW for ViT-S (paper used LARS for ResNet50) | 5e-4 | LARS collapses on ViT |
 | SwAV | AdamW, multi-crop 2×224 + 4×96 | 5e-4 | paper uses 6×96; truncated |
 | DINO, DINOv2, DINOv3 | AdamW, multi-crop 2×224 + 6×96 | 5e-4 | DINOv2 / v3 use Sinkhorn |
+| SimDINOv2 | AdamW, multi-crop 2×224 + 6×96, batch 64 | 2.5e-4 | 5e-4 × 64/128 (linear scaling); official configs use 32-128 per GPU; grad checkpointing; no prototypes |
 | LeJEPA | AdamW, multi-view 8 crops, SIGReg | 4e-4 | paper exact |
 | VISReg | AdamW, multi-view 8 crops, VISReg | 1e-3 | paper exact |
 | MoCo v2 | AdamW (ViT-tuned vs. paper SGD) | 1.5e-4 | adapted for ViT |
@@ -70,12 +77,14 @@ size used in this sweep. Key choices:
 | iGPT (AIM-style) | AdamW, causal ViT | 1e-3 | classical pixel-cluster iGPT not impl. |
 | iBOT | AdamW + masked patch | 5e-4 | paper exact |
 | IJEPA | AdamW, predictor depth 12 | 1e-3 | paper exact |
+| IWM | AdamW, predictor depth 12, action-conditioned | 1e-3 | I-JEPA recipe (paper: betas 0.999, wd 0.04→0.4); batch 64 on 1 GPU, where an I-JEPA re-run reaches 50.8% kNN / 69.9% linear |
 | TiCO | LARS                         | 0.3 · bs/256 | paper exact |
 | W-MSE | AdamW, ZCA whitening | 2e-3 | paper exact |
 | PIRL | AdamW + jigsaw + memory bank | 5e-4 | paper SGD; jigsaw incompatible w/ ViT pos-embed |
 | MSN | AdamW, Sinkhorn + masked siamese | 5e-4 | paper exact |
 | VICRegL | AdamW, VICReg global + local | 5e-4 | paper exact |
 | SimSiam | SGD + momentum (ResNet50 recipe) | 0.05 · bs/256 | paper exact |
+| TWIST | AdamW, two-view, sharpness weight 1 | 3e-4 | paper's ViT weight 0.4 needs its momentum encoder; collapses to uniform without it |
 
 ## Why some methods stay at ~10–30%
 

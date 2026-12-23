@@ -25,8 +25,8 @@ dict; attach online probes and representation diagnostics; run through
 [Jet invertible encoder](https://galilai-group.github.io/stable-pretraining/guides/jet/) ·
 [Using AI agents](https://galilai-group.github.io/stable-pretraining/guides/agents/) · [Discord](https://discord.gg/adzpqWKM25)
 
-The method catalog includes SimCLR, DINO, MAE, BYOL, VICReg, LeJEPA, and more.
-The experimental [JAX backend](#jax-backend) is opt-in.
+The method catalog includes SimCLR, DINO, MAE, BYOL, VICReg, DIET, LeJEPA,
+and more. The experimental [JAX backend](#jax-backend) is opt-in.
 
 ## Table of Contents
 
@@ -510,6 +510,10 @@ Sharding trades a little throughput for memory; the per-GPU saving scales with m
 
 At batch 64 *both* DDP and FSDP2 OOM (activations, which neither shards, become the wall) — combine sharding with activation checkpointing for the largest models. The trade-off sharpens with scale: FSDP2 is the throughput-friendly default, while DeepSpeed ZeRO-3 buys the most memory headroom at a real speed cost.
 
+### Google TPUs (experimental)
+
+Train on a Google TPU through [`torch_tpu`](https://github.com/google-pytorch/torch_tpu) with the same trainer switch you use for a GPU: `accelerator: tpu`, `devices: 1`, `precision: bf16-mixed`. Install the `".[tpu]"` extra on the TPU machine. Use `devices: 4` (or 8) to train over every chip of a multi-chip host with DDP. See [`docs/source/tpu.rst`](docs/source/tpu.rst).
+
 <a id="global-configuration"></a>
 ## Global Configuration
 
@@ -767,21 +771,21 @@ spt.set(default_loggers={"registry": False})
 <a id="built-in-methods"></a>
 ## Built-in Methods
 
-`stable-pretraining` ships with ready-to-use forward functions and matching loss functions for popular self-supervised learning methods:
+<!-- BEGIN GENERATED: methods (python -m stable_pretraining._generate) -->
+`stable-pretraining` ships **83 methods**, each as a preset class (`spt.methods.<Class>`) and a forward function (`spt.forward.<fn>`) running the same code. Full table with losses, callbacks and papers: [`METHODS.md`](METHODS.md).
 
-| Method | Forward fn | Loss | Description |
-|--------|-----------|------|-------------|
-| Supervised | `forward.supervised` | any | Standard supervised training with labels |
-| SimCLR | `forward.simclr` | `NTXEntLoss` | Contrastive learning with 2 augmented views |
-| BYOL | `forward.byol` | `BYOLLoss` | Momentum-based self-distillation without negatives |
-| VICReg | `forward.vicreg` | `VICRegLoss` | Variance-invariance-covariance regularization |
-| Barlow Twins | `forward.barlow_twins` | `BarlowTwinsLoss` | Cross-correlation matrix alignment to identity |
-| SwAV | `forward.swav` | `SwAVLoss` | Online clustering with Sinkhorn-Knopp normalization |
-| NNCLR | `forward.nnclr` | `NTXEntLoss` | Nearest-neighbor contrastive learning |
-| DINO | `forward.dino` | `DINOv1Loss` | Self-distillation with multi-crop and centering |
-| DINOv2 | `forward.dinov2` | `DINOv2Loss`, `iBOTPatchLoss` | DINO + iBOT masked patch prediction |
+| Family | Methods |
+|---|---|
+| Contrastive | [ADNCE](https://arxiv.org/abs/2310.11048), [Alignment & Uniformity](https://arxiv.org/abs/2005.10242), [All4One](https://arxiv.org/abs/2303.09417), [BayesNCL](https://arxiv.org/abs/2605.28441), [BYOL](https://arxiv.org/abs/2006.07733), [CMC](https://arxiv.org/abs/1906.05849), [COSTAR](https://arxiv.org/abs/2311.00886), [DCL](https://arxiv.org/abs/2110.06848), [DenseCL](https://arxiv.org/abs/2011.09157), [DirectCLR](https://arxiv.org/abs/2110.09348), [DirectPred](https://arxiv.org/abs/2102.06810), [EquiMod](https://arxiv.org/abs/2211.01244), [FlatNCE](https://arxiv.org/abs/2107.01152), [HCL](https://arxiv.org/abs/2010.04592), [Local DIM (JSD)](https://arxiv.org/abs/1808.06670), [MEC](https://arxiv.org/abs/2210.11464), [MoCov2](https://arxiv.org/abs/2003.04297), [MoCov3](https://arxiv.org/abs/2104.02057), [MSF](https://arxiv.org/abs/2105.07269), [NNCLR](https://arxiv.org/abs/2104.14548), [PCL](https://arxiv.org/abs/2005.04966), [PIRL](https://arxiv.org/abs/1912.01991), [Poly-View](https://arxiv.org/abs/2403.05490), [ReSA](https://arxiv.org/abs/2501.18452), [RINCE](https://arxiv.org/abs/2201.04309), [SCE](https://arxiv.org/abs/2111.14585), [SimCLR](https://arxiv.org/abs/2002.05709), [SimSiam](https://arxiv.org/abs/2011.10566), [SpectralCL](https://arxiv.org/abs/2106.04156), [TiCO](https://arxiv.org/abs/2206.10698) |
+| Feature Redundancy Reduction | [Barlow Twins](https://arxiv.org/abs/2103.03230), [CorInfoMax](https://arxiv.org/abs/2209.07999), [FroSSL](https://arxiv.org/abs/2310.02903), [LFR](https://arxiv.org/abs/2310.07756), [MMCR](https://arxiv.org/abs/2303.03307), [Rectified LpJEPA](https://arxiv.org/abs/2602.01456), [SFRIK](https://arxiv.org/abs/2208.00789), [SimCo](https://arxiv.org/abs/2203.17248), [SSL-EY](https://arxiv.org/abs/2310.01012), [VIbCReg](https://arxiv.org/abs/2109.00783), [VICReg](https://arxiv.org/abs/2105.04906), [VICRegL](https://arxiv.org/abs/2210.01571), [WMSE](https://arxiv.org/abs/2007.06346) |
+| Self-Distillation and Clustering | [CPLearn](https://arxiv.org/abs/2410.04959), [Data2Vec](https://arxiv.org/abs/2202.03555), [DINO](https://arxiv.org/abs/2104.14294), [DINOv2](https://arxiv.org/abs/2304.07193), [DINOv3](https://arxiv.org/abs/2508.10104), [iBOT](https://arxiv.org/abs/2111.07832), [JEM](https://arxiv.org/abs/2610.10013), [MSN](https://arxiv.org/abs/2204.07141), [PMSN](https://arxiv.org/abs/2210.07277), [ReSSL](https://arxiv.org/abs/2107.09282), [SimDINOv2](https://arxiv.org/abs/2502.10385), [SwAV](https://arxiv.org/abs/2006.09882), [TWIST](https://arxiv.org/abs/2110.07402) |
+| Masked Image Modeling | [BEiT](https://arxiv.org/abs/2106.08254), [CAPI](https://arxiv.org/abs/2502.08769), [CMAE](https://arxiv.org/abs/2207.13532), [CrossMAE](https://arxiv.org/abs/2401.14391), [I-JEPA](https://arxiv.org/abs/2301.08243), [iGPT](https://arxiv.org/abs/2401.08541), [IWM](https://arxiv.org/abs/2403.00504), [LeJEPA](https://arxiv.org/abs/2511.08544), [MAE](https://arxiv.org/abs/2111.06377), [MaskFeat](https://arxiv.org/abs/2112.09133), [MIMRefiner](https://arxiv.org/abs/2402.10093), [SALT](https://arxiv.org/abs/2509.24317), [SimMIM](https://arxiv.org/abs/2111.09886), [VISReg](https://arxiv.org/abs/2606.02572), [λ-JEPA](https://arxiv.org/abs/2609.35288) |
+| Language-Image Pretraining | [FLIP](https://arxiv.org/abs/2212.00794), [LeVLJEPA](https://arxiv.org/abs/2607.00784), [SigLIP](https://arxiv.org/abs/2303.15343) |
+| World Models | [LeHami](https://arxiv.org/abs/2610.15267), [LeWM](https://arxiv.org/abs/2603.19312), [RC-aux](https://arxiv.org/abs/2605.07278), [Sub-JEPA](https://arxiv.org/abs/2605.09241) |
+| Other | [DIET](https://arxiv.org/abs/2302.10260), [NEPA](https://arxiv.org/abs/2512.16922), [Point-JEPA](https://arxiv.org/abs/2404.16432), [RotNet](https://arxiv.org/abs/1803.07728), [TS2Vec](https://arxiv.org/abs/2106.10466) |
+<!-- END GENERATED: methods -->
 
-The table above covers forward functions for use with `spt.Module`. For 30 full `LightningModule` implementations (BEiT, CMAE, Data2Vec, iBOT, iGPT, IJEPA, LeJEPA, MAE, MaskFeat, MIMRefiner, MoCov2, MoCov3, MSN, PIRL, SimMIM, SimSiam, TiCO, VICRegL, VISReg, WMSE, and more), see [`METHODS.md`](METHODS.md) and `stable_pretraining/methods/`.
+For plain supervised training with labels, use the `spt.forward.supervised` forward function.
 
 <a id="backbones"></a>
 ## Backbones
@@ -1021,7 +1025,15 @@ or GPU. The onboarding CI runs on Python 3.11.
 python -m pip install stable-pretraining
 ```
 
-For development, from a checkout:
+For development, from a checkout, [uv](https://docs.astral.sh/uv/) installs the
+locked environment that CI uses:
+
+```bash
+uv sync                # add --extra jax / trackio / swanlab / deepspeed as needed
+uv run spt --help
+```
+
+or, with pip:
 
 ```bash
 python -m pip install -e ".[dev]"
@@ -1034,6 +1046,7 @@ python -m pip install "stable-pretraining[trackio]"
 python -m pip install "stable-pretraining[swanlab]"
 python -m pip install "stable-pretraining[jax]"
 python -m pip install "stable-pretraining[deepspeed]"
+python -m pip install "stable-pretraining[tpu]"
 ```
 
 The default install already includes the vision, dataset, and Lightning
@@ -1142,18 +1155,17 @@ Core contributors (in order of joining the project):
 > tuning was performed.** Several methods (e.g. MIM-family at short
 > schedules, whitening methods at small batch) are known to need
 > longer training or larger batches to reach their headline accuracy.
-> Treat the table as a sanity-check sweep over the 27 method classes,
+> Treat the table as a sanity-check sweep over the 29 method classes,
 > not a SOTA comparison.
 
-Online linear probe and 20-NN probe top-1 accuracy on Imagenette,
-single A100, no W&B. Full details, hyperparameters per method, and
-reproduction commands:
+Best online linear-probe and 20-NN top-1 accuracy on Imagenette, no W&B.
+Full details, per-method hyperparameters, and reproduction commands:
 [`benchmarks/imagenet10/RESULTS.md`](benchmarks/imagenet10/RESULTS.md).
 
 | Method | Family | KNN top-1 | Linear top-1 |
 |---|---|---:|---:|
-| VISReg        | multi-view + sliced wasserstein| 86.5% | **90.2%** |
-| SwAV          | multi-crop clustering          | 86.4% | **89.7%** |
+| VISReg        | multi-view + sliced wasserstein| **86.5%** | **90.2%** |
+| SwAV          | multi-crop clustering          | 86.4% | 89.7% |
 | LeJEPA        | multi-view + sliced Epps-Pulley | 85.4% | 87.1% |
 | DINO          | self-distill + multi-crop      | 83.8% | 86.1% |
 | MoCo v3       | contrastive + EMA              | 82.6% | 84.7% |
@@ -1162,11 +1174,13 @@ reproduction commands:
 | NNCLR         | contrastive + queue            | 75.6% | 80.2% |
 | VICReg        | variance / invariance / cov.   | 75.0% | 79.4% |
 | SimCLR        | NT-Xent contrastive            | 73.3% | 74.9% |
+| SimDINOv2     | self-distill (comp + expa)     | 73.6% | 74.8% |
 | VICRegL       | VICReg + local matching        | 67.2% | 72.7% |
 | CMAE          | MAE + contrastive              | 61.9% | 72.2% |
 | MoCo v2       | momentum + queue               | 70.0% | 70.8% |
 | BYOL          | EMA target + predictor         | 56.0% | 63.9% |
 | SimSiam       | siamese + stop-grad            | 54.9% | 62.8% |
+| IWM †         | predictive + action-conditioned | 48.1% | 60.3% |
 | iBOT          | DINO + masked-patch loss       | 43.3% | 57.9% |
 | MSN           | masked-siamese                 | 50.6% | 57.6% |
 | DINOv3 *      | DINOv2 + registers + KoLeo     | 39.2% | 48.9% |
@@ -1182,3 +1196,5 @@ reproduction commands:
 | iGPT (AIM-style) | autoregressive              | 18.8% | 12.8% |
 
 \* = run still climbing at time of writing.
+† = batch 64 on 1 GPU; an I-JEPA re-run in that same setup reaches 50.8% /
+69.9%, above IWM (the IJEPA row is the original sweep run).

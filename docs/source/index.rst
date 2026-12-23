@@ -26,6 +26,10 @@
     guides/agents
     cache_dir
     cli
+    tpu
+
+Method-specific guides (for example ADNCE, All4One, CPLearn, DirectCLR, FLIP,
+LeVLJEPA, MMCR, SFRIK and SimCo) are on each method's page; see :doc:`api/methods`.
 
 .. note::
 
