@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Releases &#8212; stable-pretraining 0.1.dev1+g27375b723 documentation</title>
+    <title>Releases &#8212; stable-pretraining 0.1.dev1+gc758c5161 documentation</title>
   
   
   
@@ -43,7 +43,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../_static/documentation_options.js?v=37f37db2"></script>
+    <script src="../_static/documentation_options.js?v=0ff57f22"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -181,7 +181,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g27375b723 documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+gc758c5161 documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -1066,6 +1066,11 @@ also runs the VICReg baseline and the IterNorm ablation.</p></li>
 to reduce peak memory on CUDA, including DDP. The default remains PyTorch.</p></li>
 <li><p>LeJEPA now computes SIGReg over the global batch under DDP, including when
 the model is constructed before the process group is initialized.</p></li>
+</ul>
+<p><strong>Logging</strong></p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">OnlineProbe(log_on=&quot;step&quot;</span> <span class="pre">|</span> <span class="pre">&quot;epoch&quot;</span> <span class="pre">|</span> <span class="pre">&quot;both&quot;)</span></code> chooses when the probe loss
+and metrics are logged. The default, <code class="docutils literal notranslate"><span class="pre">&quot;both&quot;</span></code>, is unchanged.</p></li>
 </ul>
 <p><strong>Discoverability improvements</strong></p>
 <ul class="simple">
