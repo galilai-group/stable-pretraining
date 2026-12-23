@@ -7,7 +7,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>stable_pretraining.manager &#8212; stable-pretraining 0.1.dev1+g089716be5 documentation</title>
+    <title>stable_pretraining.manager &#8212; stable-pretraining 0.1.dev1+gcc0761e44 documentation</title>
   
   
   
@@ -42,7 +42,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../../../_static/documentation_options.js?v=44eefce7"></script>
+    <script src="../../../_static/documentation_options.js?v=0a210395"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -176,7 +176,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g089716be5 documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+gcc0761e44 documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -674,10 +674,16 @@
 <span class="w">    </span><span class="sd">"""Dump the currently-bound signal handlers for the four signals we care about.</span>
 
 <span class="sd">    ``label`` is folded into the section header so successive dumps are easy to</span>
-<span class="sd">    distinguish in the log (e.g. ``"pre-fit"``, ``"post-fit"``).</span>
+<span class="sd">    distinguish in the log (e.g. ``"pre-fit"``, ``"post-fit"``). Signals that do</span>
+<span class="sd">    not exist on the current platform (e.g. ``SIGUSR1``/``SIGUSR2``/``SIGCONT`` on</span>
+<span class="sd">    Windows) are logged as unavailable rather than raising ``AttributeError``.</span>
 <span class="sd">    """</span>
     <span class="n">log_header</span><span class="p">(</span><span class="sa">f</span><span class="s2">"SignalHandlers (</span><span class="si">{</span><span class="n">label</span><span class="si">}</span><span class="s2">)"</span><span class="p">)</span>
-    <span class="k">for</span> <span class="n">sig</span> <span class="ow">in</span> <span class="p">(</span><span class="n">signal</span><span class="o">.</span><span class="n">SIGUSR1</span><span class="p">,</span> <span class="n">signal</span><span class="o">.</span><span class="n">SIGUSR2</span><span class="p">,</span> <span class="n">signal</span><span class="o">.</span><span class="n">SIGCONT</span><span class="p">,</span> <span class="n">signal</span><span class="o">.</span><span class="n">SIGTERM</span><span class="p">):</span>
+    <span class="k">for</span> <span class="n">sig_name</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"SIGUSR1"</span><span class="p">,</span> <span class="s2">"SIGUSR2"</span><span class="p">,</span> <span class="s2">"SIGCONT"</span><span class="p">,</span> <span class="s2">"SIGTERM"</span><span class="p">):</span>
+        <span class="n">sig</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">signal</span><span class="p">,</span> <span class="n">sig_name</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">sig</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">logging</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="sa">f</span><span class="s2">"  </span><span class="si">{</span><span class="n">sig_name</span><span class="si">:</span><span class="s2">&lt;8</span><span class="si">}</span><span class="s2"> → &lt;unavailable on </span><span class="si">{</span><span class="n">os</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">&gt;"</span><span class="p">)</span>
+            <span class="k">continue</span>
         <span class="n">logging</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="sa">f</span><span class="s2">"  </span><span class="si">{</span><span class="n">sig</span><span class="o">.</span><span class="n">name</span><span class="si">:</span><span class="s2">&lt;8</span><span class="si">}</span><span class="s2"> → </span><span class="si">{</span><span class="n">_describe_handler</span><span class="p">(</span><span class="n">signal</span><span class="o">.</span><span class="n">getsignal</span><span class="p">(</span><span class="n">sig</span><span class="p">))</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 
 
@@ -741,23 +747,37 @@
             <span class="k">else</span> <span class="s2">"submitit default (USR2)"</span>
         <span class="p">)</span>
     <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
-        <span class="n">usr_sig</span> <span class="o">=</span> <span class="n">signal</span><span class="o">.</span><span class="n">SIGUSR2</span>
+        <span class="n">usr_sig</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">signal</span><span class="p">,</span> <span class="s2">"SIGUSR2"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">usr_sig</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">logging</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"  ! submitit query failed (</span><span class="si">{</span><span class="n">e</span><span class="si">!r}</span><span class="s2">) and SIGUSR2 is unavailable on </span><span class="si">{</span><span class="n">os</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">; "</span>
+                <span class="s2">"leaving SIGTERM handler unchanged."</span>
+            <span class="p">)</span>
+            <span class="k">return</span>
         <span class="n">usr_src</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"fallback to SIGUSR2 (submitit query failed: </span><span class="si">{</span><span class="n">e</span><span class="si">!r}</span><span class="s2">)"</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">usr_sig_enum</span> <span class="o">=</span> <span class="n">signal</span><span class="o">.</span><span class="n">Signals</span><span class="p">(</span><span class="n">usr_sig</span><span class="p">)</span>
+        <span class="n">prior_usr</span> <span class="o">=</span> <span class="n">signal</span><span class="o">.</span><span class="n">getsignal</span><span class="p">(</span><span class="n">usr_sig</span><span class="p">)</span>
+    <span class="k">except</span> <span class="p">(</span><span class="ne">ValueError</span><span class="p">,</span> <span class="ne">OSError</span><span class="p">,</span> <span class="ne">TypeError</span><span class="p">)</span> <span class="k">as</span> <span class="n">sig_err</span><span class="p">:</span>
+        <span class="n">logging</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"  ! submitit preempt signal </span><span class="si">{</span><span class="n">usr_sig</span><span class="si">!r}</span><span class="s2"> is unsupported on </span><span class="si">{</span><span class="n">os</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2"> (</span><span class="si">{</span><span class="n">sig_err</span><span class="si">!r}</span><span class="s2">); "</span>
+            <span class="s2">"leaving SIGTERM handler unchanged."</span>
+        <span class="p">)</span>
+        <span class="k">return</span>
+
     <span class="n">logging</span><span class="o">.</span><span class="n">info</span><span class="p">(</span>
-        <span class="sa">f</span><span class="s2">"  submitit preempt signal = </span><span class="si">{</span><span class="n">signal</span><span class="o">.</span><span class="n">Signals</span><span class="p">(</span><span class="n">usr_sig</span><span class="p">)</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2"> "</span>
+        <span class="sa">f</span><span class="s2">"  submitit preempt signal = </span><span class="si">{</span><span class="n">usr_sig_enum</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2"> "</span>
         <span class="sa">f</span><span class="s2">"(signum=</span><span class="si">{</span><span class="nb">int</span><span class="p">(</span><span class="n">usr_sig</span><span class="p">)</span><span class="si">}</span><span class="s2">; source: </span><span class="si">{</span><span class="n">usr_src</span><span class="si">}</span><span class="s2">)"</span>
     <span class="p">)</span>
 
     <span class="n">prior_term</span> <span class="o">=</span> <span class="n">signal</span><span class="o">.</span><span class="n">getsignal</span><span class="p">(</span><span class="n">signal</span><span class="o">.</span><span class="n">SIGTERM</span><span class="p">)</span>
-    <span class="n">prior_usr</span> <span class="o">=</span> <span class="n">signal</span><span class="o">.</span><span class="n">getsignal</span><span class="p">(</span><span class="n">usr_sig</span><span class="p">)</span>
     <span class="n">logging</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="sa">f</span><span class="s2">"  prior SIGTERM handler   = </span><span class="si">{</span><span class="n">_describe_handler</span><span class="p">(</span><span class="n">prior_term</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
     <span class="n">logging</span><span class="o">.</span><span class="n">info</span><span class="p">(</span>
-        <span class="sa">f</span><span class="s2">"  prior </span><span class="si">{</span><span class="n">signal</span><span class="o">.</span><span class="n">Signals</span><span class="p">(</span><span class="n">usr_sig</span><span class="p">)</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2"> handler   = "</span>
-        <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">_describe_handler</span><span class="p">(</span><span class="n">prior_usr</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span>
+        <span class="sa">f</span><span class="s2">"  prior </span><span class="si">{</span><span class="n">usr_sig_enum</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2"> handler   = </span><span class="si">{</span><span class="n">_describe_handler</span><span class="p">(</span><span class="n">prior_usr</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span>
     <span class="p">)</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="nb">callable</span><span class="p">(</span><span class="n">prior_usr</span><span class="p">):</span>
         <span class="n">logging</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span>
-            <span class="sa">f</span><span class="s2">"  ! </span><span class="si">{</span><span class="n">signal</span><span class="o">.</span><span class="n">Signals</span><span class="p">(</span><span class="n">usr_sig</span><span class="p">)</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2"> has no callable handler — "</span>
+            <span class="sa">f</span><span class="s2">"  ! </span><span class="si">{</span><span class="n">usr_sig_enum</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2"> has no callable handler — "</span>
             <span class="s2">"submitit may not have installed its SignalHandler yet. Forwarding "</span>
             <span class="s2">"SIGTERM to it will hit the OS default action instead of "</span>
             <span class="s2">"checkpoint_and_try_requeue. Requeue will likely NOT happen."</span>
@@ -908,7 +928,7 @@
     <span class="k">if</span> <span class="n">addr</span> <span class="ow">and</span> <span class="n">port</span><span class="p">:</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="n">pgid</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">getpgid</span><span class="p">(</span><span class="mi">0</span><span class="p">))</span>
-        <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>
+        <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">AttributeError</span><span class="p">):</span>
             <span class="n">pgid</span> <span class="o">=</span> <span class="s2">"nopgid"</span>
         <span class="k">return</span> <span class="sa">f</span><span class="s2">"local-</span><span class="si">{</span><span class="n">addr</span><span class="si">}</span><span class="s2">-</span><span class="si">{</span><span class="n">port</span><span class="si">}</span><span class="s2">-</span><span class="si">{</span><span class="n">pgid</span><span class="si">}</span><span class="s2">"</span>
     <span class="k">return</span> <span class="kc">None</span>

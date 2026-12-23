@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Releases &#8212; stable-pretraining 0.1.dev1+g089716be5 documentation</title>
+    <title>Releases &#8212; stable-pretraining 0.1.dev1+gcc0761e44 documentation</title>
   
   
   
@@ -43,7 +43,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../_static/documentation_options.js?v=44eefce7"></script>
+    <script src="../_static/documentation_options.js?v=0a210395"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -181,7 +181,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g089716be5 documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+gcc0761e44 documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -1191,6 +1191,12 @@ revert on failure.</p></li>
 </ul>
 <p><strong>Bug fixes</strong></p>
 <ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">Manager</span></code> and <code class="docutils literal notranslate"><span class="pre">EnvironmentDumpCallback</span></code> Windows and <code class="docutils literal notranslate"><span class="pre">uv</span></code> compatibility
+(#503, #506): guard POSIX-only <code class="docutils literal notranslate"><span class="pre">SIGUSR1</span></code>, <code class="docutils literal notranslate"><span class="pre">SIGUSR2</span></code>, <code class="docutils literal notranslate"><span class="pre">SIGCONT</span></code>,
+unsupported integer SLURM preemption signals, and missing <code class="docutils literal notranslate"><span class="pre">os.getpgid</span></code> on
+Windows; fall back to <code class="docutils literal notranslate"><span class="pre">importlib.metadata</span></code> (preserving PEP 610
+<code class="docutils literal notranslate"><span class="pre">direct_url.json</span></code> editable <code class="docutils literal notranslate"><span class="pre">#subdirectory</span></code> and VCS provenance) when
+<code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">pip</span></code> is absent in <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">venv</span></code> environments.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">stable_pretraining.registry</span></code> scanner: always record the discovered
 <code class="docutils literal notranslate"><span class="pre">run_dir</span></code> instead of <code class="docutils literal notranslate"><span class="pre">setdefault</span></code> (which preserved the pre-move path in
 <code class="docutils literal notranslate"><span class="pre">sidecar.json</span></code>), rebase <code class="docutils literal notranslate"><span class="pre">checkpoint_path</span></code> when it lives under the
