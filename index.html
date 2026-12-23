@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>stable-pretraining &#8212; stable-pretraining 0.1.dev1+gc758c5161 documentation</title>
+    <title>stable-pretraining &#8212; stable-pretraining 0.1.dev1+g3fe8b0d6b documentation</title>
   
   
   
@@ -43,7 +43,7 @@
   <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="_static/documentation_options.js?v=0ff57f22"></script>
+    <script src="_static/documentation_options.js?v=afceba6f"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/sg-tags.js?v=d80f6fa4"></script>
@@ -182,7 +182,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+gc758c5161 documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+g3fe8b0d6b documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -1196,7 +1196,7 @@ DataLoader workers never serialise the nn.Module.</p>
     <span class="nb">input</span><span class="o">=</span><span class="s2">"embedding"</span><span class="p">,</span>
     <span class="n">target</span><span class="o">=</span><span class="s2">"label"</span><span class="p">,</span>
     <span class="n">probe</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">Linear</span><span class="p">(</span><span class="mi">512</span><span class="p">,</span> <span class="mi">10</span><span class="p">),</span>
-    <span class="n">loss_fn</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">CrossEntropyLoss</span><span class="p">(),</span>
+    <span class="n">loss</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">CrossEntropyLoss</span><span class="p">(),</span>
     <span class="n">metrics</span><span class="o">=</span><span class="p">{</span>
         <span class="s2">"top1"</span><span class="p">:</span> <span class="n">torchmetrics</span><span class="o">.</span><span class="n">classification</span><span class="o">.</span><span class="n">MulticlassAccuracy</span><span class="p">(</span><span class="mi">10</span><span class="p">),</span>
         <span class="s2">"top5"</span><span class="p">:</span> <span class="n">torchmetrics</span><span class="o">.</span><span class="n">classification</span><span class="o">.</span><span class="n">MulticlassAccuracy</span><span class="p">(</span><span class="mi">10</span><span class="p">,</span> <span class="n">top_k</span><span class="o">=</span><span class="mi">5</span><span class="p">),</span>
@@ -1209,6 +1209,7 @@ DataLoader workers never serialise the nn.Module.</p>
     <span class="nb">input</span><span class="o">=</span><span class="s2">"embedding"</span><span class="p">,</span>
     <span class="n">target</span><span class="o">=</span><span class="s2">"label"</span><span class="p">,</span>
     <span class="n">queue_length</span><span class="o">=</span><span class="mi">20000</span><span class="p">,</span>
+    <span class="n">metrics</span><span class="o">=</span><span class="p">{</span><span class="s2">"accuracy"</span><span class="p">:</span> <span class="n">torchmetrics</span><span class="o">.</span><span class="n">classification</span><span class="o">.</span><span class="n">MulticlassAccuracy</span><span class="p">(</span><span class="mi">10</span><span class="p">)},</span>
     <span class="n">k</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span>
 <span class="p">)</span>
 </pre></div>
@@ -1815,7 +1816,7 @@ spt<span class="w"> </span>registry<span class="w"> </span>migrate<span class="w
     <span class="nb">input</span><span class="o">=</span><span class="s2">"embedding"</span><span class="p">,</span>
     <span class="n">target</span><span class="o">=</span><span class="s2">"label"</span><span class="p">,</span>
     <span class="n">probe</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">Linear</span><span class="p">(</span><span class="mi">512</span><span class="p">,</span> <span class="mi">10</span><span class="p">),</span>
-    <span class="n">loss_fn</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">CrossEntropyLoss</span><span class="p">(),</span>
+    <span class="n">loss</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">CrossEntropyLoss</span><span class="p">(),</span>
     <span class="n">metrics</span><span class="o">=</span><span class="p">{</span>
         <span class="s2">"top1"</span><span class="p">:</span> <span class="n">torchmetrics</span><span class="o">.</span><span class="n">classification</span><span class="o">.</span><span class="n">MulticlassAccuracy</span><span class="p">(</span><span class="mi">10</span><span class="p">),</span>
         <span class="s2">"top5"</span><span class="p">:</span> <span class="n">torchmetrics</span><span class="o">.</span><span class="n">classification</span><span class="o">.</span><span class="n">MulticlassAccuracy</span><span class="p">(</span><span class="mi">10</span><span class="p">,</span> <span class="n">top_k</span><span class="o">=</span><span class="mi">5</span><span class="p">),</span>
@@ -1859,14 +1860,14 @@ spt<span class="w"> </span>registry<span class="w"> </span>migrate<span class="w
 <section id="local-training">
 <h3>Local Training<a class="headerlink" href="#local-training" title="Link to this heading">#</a></h3>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="c1"># Run with a config file</span>
-spt<span class="w"> </span>examples/simclr_cifar10_config.yaml
+spt<span class="w"> </span>run<span class="w"> </span>examples/simclr_cifar10_config.yaml
 
 <span class="c1"># With parameter overrides</span>
-spt<span class="w"> </span>examples/simclr_cifar10_config.yaml<span class="w"> </span>trainer.max_epochs<span class="o">=</span><span class="m">50</span><span class="w"> </span>module.optim.lr<span class="o">=</span><span class="m">0</span>.01
+spt<span class="w"> </span>run<span class="w"> </span>examples/simclr_cifar10_config.yaml<span class="w"> </span>trainer.max_epochs<span class="o">=</span><span class="m">50</span><span class="w"> </span>module.optim.lr<span class="o">=</span><span class="m">0</span>.01
 
 <span class="c1"># Run from any directory - supports absolute and relative paths</span>
-spt<span class="w"> </span>../configs/my_config.yaml
-spt<span class="w"> </span>/path/to/config.yaml
+spt<span class="w"> </span>run<span class="w"> </span>../configs/my_config.yaml
+spt<span class="w"> </span>run<span class="w"> </span>/path/to/config.yaml
 </pre></div>
 </div>
 </section>
@@ -1874,10 +1875,10 @@ spt<span class="w"> </span>/path/to/config.yaml
 <h3>SLURM Cluster Training<a class="headerlink" href="#slurm-cluster-training" title="Link to this heading">#</a></h3>
 <p>For training on SLURM clusters, use the <code class="docutils literal notranslate"><span class="pre">-m</span></code> flag to enable multirun mode:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="c1"># Use the provided SLURM template (customize partition/QOS in the file)</span>
-spt<span class="w"> </span>examples/simclr_cifar10_slurm.yaml<span class="w"> </span>-m
+spt<span class="w"> </span>run<span class="w"> </span>examples/simclr_cifar10_slurm.yaml<span class="w"> </span>-m
 
 <span class="c1"># Override SLURM parameters via command line</span>
-spt<span class="w"> </span>examples/simclr_cifar10_slurm.yaml<span class="w"> </span>-m<span class="w"> </span><span class="se">\</span>
+spt<span class="w"> </span>run<span class="w"> </span>examples/simclr_cifar10_slurm.yaml<span class="w"> </span>-m<span class="w"> </span><span class="se">\</span>
 <span class="w">    </span>hydra.launcher.partition<span class="o">=</span>gpu<span class="w"> </span><span class="se">\</span>
 <span class="w">    </span>hydra.launcher.qos<span class="o">=</span>normal<span class="w"> </span><span class="se">\</span>
 <span class="w">    </span>hydra.launcher.timeout_min<span class="o">=</span><span class="m">720</span>

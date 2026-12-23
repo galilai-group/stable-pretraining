@@ -58,7 +58,7 @@ the repository root:
 
 .. code-block:: bash
 
-   CAPI_TRAIN_DIRECTORY=/path/to/images spt examples/capi_config.yaml
+   CAPI_TRAIN_DIRECTORY=/path/to/images spt run examples/capi_config.yaml
 
 The configuration supplies a single normalized 224-pixel crop per image;
 labels are available to evaluation callbacks but are not used by the SSL loss.
