@@ -73,6 +73,12 @@ from .__about__ import (  # noqa: F401, E402
 OmegaConf.register_new_resolver("eval", eval)
 
 
+# Old module paths of code that moved into method folders stay importable.
+from . import _compat  # noqa: E402
+
+_compat.install()
+
+
 # ---------------------------------------------------------------------------
 # Logger setup
 # ---------------------------------------------------------------------------
@@ -178,67 +184,6 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     # Registry
     "RegistryLogger": ("stable_pretraining.registry", "RegistryLogger"),
     "open_registry": ("stable_pretraining.registry", "open_registry"),
-    # Method classes (most-used; full catalog in stable_pretraining.methods)
-    "ADNCE": ("stable_pretraining.methods.adnce", "ADNCE"),
-    "All4One": ("stable_pretraining.methods.all4one", "All4One"),
-    "AlignUniform": ("stable_pretraining.methods.align_uniform", "AlignUniform"),
-    "BarlowTwins": ("stable_pretraining.methods.barlow_twins", "BarlowTwins"),
-    "BayesNCL": ("stable_pretraining.methods.bayesncl", "BayesNCL"),
-    "BYOL": ("stable_pretraining.methods.byol", "BYOL"),
-    "CAPI": ("stable_pretraining.methods.capi", "CAPI"),
-    "CPLearn": ("stable_pretraining.methods.cplearn", "CPLearn"),
-    "CorInfoMax": ("stable_pretraining.methods.corinfomax", "CorInfoMax"),
-    "CMC": ("stable_pretraining.methods.cmc", "CMC"),
-    "COSTAR": ("stable_pretraining.methods.costar", "COSTAR"),
-    "CrossMAE": ("stable_pretraining.methods.cross_mae", "CrossMAE"),
-    "DCL": ("stable_pretraining.methods.dcl", "DCL"),
-    "DIET": ("stable_pretraining.methods.diet", "DIET"),
-    "DINO": ("stable_pretraining.methods.dino", "DINO"),
-    "DINOv2": ("stable_pretraining.methods.dinov2", "DINOv2"),
-    "DirectPred": ("stable_pretraining.methods.directpred", "DirectPred"),
-    "IWM": ("stable_pretraining.methods.iwm", "IWM"),
-    "DirectCLR": ("stable_pretraining.methods.directclr", "DirectCLR"),
-    "LpJEPA": ("stable_pretraining.methods.lpjepa", "LpJEPA"),
-    "FroSSL": ("stable_pretraining.methods.frossl", "FroSSL"),
-    "FLIP": ("stable_pretraining.methods.flip", "FLIP"),
-    "LeWM": ("stable_pretraining.methods.lewm", "LeWM"),
-    "HCL": ("stable_pretraining.methods.hcl", "HCL"),
-    "LeHami": ("stable_pretraining.methods.lehami", "LeHami"),
-    "LambdaJEPA": ("stable_pretraining.methods.lambda_jepa", "LambdaJEPA"),
-    "FlatNCE": ("stable_pretraining.methods.flatnce", "FlatNCE"),
-    "LocalDIM": ("stable_pretraining.methods.dim", "LocalDIM"),
-    "JEM": ("stable_pretraining.methods.jem", "JEM"),
-    "EquiMod": ("stable_pretraining.methods.equimod", "EquiMod"),
-    "DenseCL": ("stable_pretraining.methods.densecl", "DenseCL"),
-    "MAE": ("stable_pretraining.methods.mae", "MAE"),
-    "LFR": ("stable_pretraining.methods.lfr", "LFR"),
-    "MMCR": ("stable_pretraining.methods.mmcr", "MMCR"),
-    "LeVLJEPA": ("stable_pretraining.methods.levljepa", "LeVLJEPA"),
-    "MSF": ("stable_pretraining.methods.msf", "MSF"),
-    "MEC": ("stable_pretraining.methods.mec", "MEC"),
-    "NNCLR": ("stable_pretraining.methods.nnclr", "NNCLR"),
-    "SigLIP": ("stable_pretraining.methods.siglip", "SigLIP"),
-    "PointJEPA": ("stable_pretraining.methods.point_jepa", "PointJEPA"),
-    "SCE": ("stable_pretraining.methods.sce", "SCE"),
-    "SFRIK": ("stable_pretraining.methods.sfrik", "SFRIK"),
-    "ReSSL": ("stable_pretraining.methods.ressl", "ReSSL"),
-    "RCaux": ("stable_pretraining.methods.rcaux", "RCaux"),
-    "PCL": ("stable_pretraining.methods.pcl", "PCL"),
-    "RINCE": ("stable_pretraining.methods.rince", "RINCE"),
-    "ReSA": ("stable_pretraining.methods.resa", "ReSA"),
-    "RotNet": ("stable_pretraining.methods.rotnet", "RotNet"),
-    "PolyView": ("stable_pretraining.methods.poly_view", "PolyView"),
-    "SimCLR": ("stable_pretraining.methods.simclr", "SimCLR"),
-    "SpectralCL": ("stable_pretraining.methods.spectral_cl", "SpectralCL"),
-    "SubJEPA": ("stable_pretraining.methods.subjepa", "SubJEPA"),
-    "SimDINOv2": ("stable_pretraining.methods.simdinov2", "SimDINOv2"),
-    "SSLEY": ("stable_pretraining.methods.ssley", "SSLEY"),
-    "SimCo": ("stable_pretraining.methods.simco", "SimCo"),
-    "SwAV": ("stable_pretraining.methods.swav", "SwAV"),
-    "VIbCReg": ("stable_pretraining.methods.vibcreg", "VIbCReg"),
-    "TWIST": ("stable_pretraining.methods.twist", "TWIST"),
-    "TS2Vec": ("stable_pretraining.methods.ts2vec", "TS2Vec"),
-    "VICReg": ("stable_pretraining.methods.vicreg", "VICReg"),
 }
 
 # Sub-packages exposed as attributes of `stable_pretraining`.
@@ -356,7 +301,8 @@ def make_it_fast(
 
     - ``torch.set_float32_matmul_precision(matmul_precision)`` — TF32 path for
       fp32 matmuls (``"high"`` = TF32, ``"medium"`` = bf16, ``"highest"`` =
-      full fp32).
+      full fp32). ``"high"`` is skipped when ``torch_tpu`` is installed and there
+      is no CUDA device: a TPU's default is the recommended setting there.
     - ``cuda.matmul.allow_tf32`` / ``cudnn.allow_tf32`` — TF32 for matmul and
       cuDNN convolutions (CUDA only).
     - ``cudnn.benchmark`` — autotune conv algorithms per input shape. A clear
@@ -413,8 +359,16 @@ def make_it_fast(
     applied["fast_mode"] = True
 
     if matmul_precision is not None:
-        torch.set_float32_matmul_precision(matmul_precision)
-        applied["matmul_precision"] = matmul_precision
+        if (
+            matmul_precision == "high"
+            and _find_spec("torch_tpu") is not None
+            and not torch.cuda.is_available()
+        ):
+            # "high" is the CUDA TF32 setting; on a TPU it only costs speed
+            applied["matmul_precision"] = "skipped: torch_tpu installed"
+        else:
+            torch.set_float32_matmul_precision(matmul_precision)
+            applied["matmul_precision"] = matmul_precision
 
     cuda = torch.cuda.is_available()
 
@@ -455,6 +409,14 @@ def make_it_fast(
 
 
 def __getattr__(name: str):
+    if name == "__all__":
+        # The method classes come from the method folders (read without
+        # importing them); computed on first use to keep the import cheap.
+        from .methods import _registry
+
+        value = _STATIC_ALL + sorted(_registry.method_class_names())
+        globals()["__all__"] = value
+        return value
     if name in _LAZY_SUBMODULES:
         mod = importlib.import_module(f".{name}", __name__)
         globals()[name] = mod
@@ -477,6 +439,15 @@ def __getattr__(name: str):
         globals()["SklearnCheckpoint"] = _SC
         _do_deferred_init()
         return _SC
+    # Method classes defined in a method folder (``methods/<name>/method.py``).
+    from .methods import _registry
+
+    package = _registry.method_class_names().get(name)
+    if package is not None:
+        attr = getattr(_registry.import_package(package), name)
+        globals()[name] = attr
+        _do_deferred_init()
+        return attr
     raise AttributeError(f"module 'stable_pretraining' has no attribute {name!r}")
 
 
@@ -488,10 +459,13 @@ def __dir__() -> list[str]:
     # both the runtime helper and this dir() function working.
     import builtins
 
-    return sorted(builtins.set(__all__) | builtins.set(globals().keys()))
+    return sorted(builtins.set(__getattr__("__all__")) | builtins.set(globals().keys()))
 
 
-__all__ = [
+_STATIC_ALL = [
+    # Callback registry helpers
+    "log",
+    "log_dict",
     # Availability flags
     "SKLEARN_AVAILABLE",
     "WANDB_AVAILABLE",
@@ -532,69 +506,6 @@ __all__ = [
     "Manager",
     "Module",
     "TeacherStudentWrapper",
-    # Method classes (most-used; full catalog: stable_pretraining.methods)
-    "ADNCE",
-    "All4One",
-    "AlignUniform",
-    "BarlowTwins",
-    "BayesNCL",
-    "BYOL",
-    "CAPI",
-    "CPLearn",
-    "CorInfoMax",
-    "CMC",
-    "COSTAR",
-    "CrossMAE",
-    "DCL",
-    "DIET",
-    "DINO",
-    "DINOv2",
-    "DirectPred",
-    "IWM",
-    "DirectCLR",
-    "LpJEPA",
-    "FroSSL",
-    "FLIP",
-    "LeWM",
-    "HCL",
-    "LeHami",
-    "LambdaJEPA",
-    "FlatNCE",
-    "LocalDIM",
-    "JEM",
-    "EquiMod",
-    "DenseCL",
-    "MAE",
-    "LFR",
-    "MMCR",
-    "LeVLJEPA",
-    "MSF",
-    "MEC",
-    "NNCLR",
-    "SigLIP",
-    "PointJEPA",
-    "SCE",
-    "ReSSL",
-    "RCaux",
-    "PCL",
-    "RINCE",
-    "ReSA",
-    "RotNet",
-    "PolyView",
-    "SimCLR",
-    "SpectralCL",
-    "SubJEPA",
-    "SimDINOv2",
-    "SSLEY",
-    "SFRIK",
-    "SimCo",
-    "SwAV",
-    "VIbCReg",
-    "TWIST",
-    "TS2Vec",
-    "VICReg",
-    "log",
-    "log_dict",
     # Loggers
     "loggers",
     "TrackioLogger",

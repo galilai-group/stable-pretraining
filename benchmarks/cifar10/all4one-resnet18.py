@@ -11,7 +11,7 @@ Train on an already downloaded CIFAR-100 dataset::
     python benchmarks/cifar10/all4one-resnet18.py --dataset cifar100 --data-root ./datasets \
         --accelerator gpu --precision 16-mixed --num-workers 4
 
-The training recipe follows the authors' released implementation. See ``docs/source/guides/all4one.rst`` for the audit.
+The training recipe follows the authors' released implementation. See ``stable_pretraining/methods/all4one/guide.rst`` for the audit.
 """
 
 import argparse

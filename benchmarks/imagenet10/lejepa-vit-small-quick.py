@@ -66,9 +66,11 @@ def lejepa_forward(self, batch, stage):
         output: LeJEPAOutput = self.model.forward(images=images)
         out["label"] = batch["label"].long()
 
-    out["loss"] = output.loss
     out["embedding"] = output.embedding
-    self.log(f"{stage}/loss", output.loss, on_step=True, on_epoch=True, sync_dist=True)
+    if output.loss is None:  # eval mode computes no loss
+        return out
+    out["loss"] = output.loss
+    # The forward function logs ``{stage}/loss`` (and its terms) itself.
     return out
 
 

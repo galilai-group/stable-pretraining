@@ -1,7 +1,7 @@
 # All4One: reproducible training and recorded results
 
 This guide provides training commands and recorded results for the All4One benchmark. It distinguishes the released-code recipe from exact paper
-reproduction. See the [reference audit](../../docs/source/guides/all4one.rst)
+reproduction. See the [reference audit](../../stable_pretraining/methods/all4one/guide.rst)
 for algorithmic differences and evaluation limitations.
 
 ## Install and prepare data

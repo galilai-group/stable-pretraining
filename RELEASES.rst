@@ -40,6 +40,11 @@ Unreleased
   (``set_tpu_launch_env`` + ``elastic_launch``).
 - ``Manager`` no longer fails on a struct-mode (Hydra) trainer config, which
   ``spt run`` hands over for ``accelerator: tpu``.
+- On a TPU, ``ToDevice`` and ``GPUCompose(compile=True)`` now target the chip,
+  ``make_it_fast()`` keeps the default matmul precision, ``compile=True``
+  uses ``backend="tpu"``, ``DeviceStatsMonitor`` reports chip memory, and
+  compiled programs are cached in ``<cache_dir>/torch_tpu_cache``.
+  ``docs/source/tpu.rst`` lists the known ``torch_tpu`` limitations.
 
 **New method**
 

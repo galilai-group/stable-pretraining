@@ -19,12 +19,13 @@ from torch.utils.data import DataLoader, Dataset
 
 import stable_pretraining as spt
 from stable_pretraining import forward
-from stable_pretraining.losses.joint_embedding import SACRegLoss
-from stable_pretraining.losses.levljepa import _SlicedGaussianRegularizer
-from stable_pretraining.losses.lpjepa import RDMReg
-from stable_pretraining.losses.subjepa import SubJEPALoss
 from stable_pretraining.manager import Manager
+from stable_pretraining.methods.lambda_jepa.forward import _generator_device
+from stable_pretraining.methods.lambda_jepa.loss import SACRegLoss
 from stable_pretraining.methods.lejepa import SlicedEppsPulley
+from stable_pretraining.methods.levljepa.loss import _SlicedGaussianRegularizer
+from stable_pretraining.methods.lpjepa.loss import RDMReg
+from stable_pretraining.methods.subjepa.loss import SubJEPALoss
 from stable_pretraining.utils.neuron import NeuronAccelerator
 
 pytestmark = pytest.mark.neuron
@@ -140,8 +141,8 @@ def test_sigreg_matches_cpu():
 
 
 def _sacreg(reg, x):
-    # λ-JEPA seeds a CPU generator on Neuron (forward._generator_device).
-    device = forward._generator_device(x.device)
+    # λ-JEPA seeds a CPU generator on Neuron (_generator_device).
+    device = _generator_device(x.device)
     return reg(x, torch.Generator(device=device).manual_seed(0))
 
 

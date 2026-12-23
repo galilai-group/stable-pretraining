@@ -1,102 +1,42 @@
 """SSL Losses.
 
-This module provides various self-supervised learning loss functions organized by category:
-- DINO losses: Self-distillation methods (DINOLoss, iBOTPatchLoss)
-- Joint embedding losses: Contrastive and non-contrastive methods (BYOL, VICReg, Barlow Twins, SimCLR, CPLearn)
-- Joint embedding losses: Contrastive and non-contrastive methods (BYOL, VICReg, Barlow Twins, SimCLR, SACReg)
-- Deep InfoMax losses: Local mutual information maximization (LocalDIMLoss, DIMPriorLoss)
-- Joint embedding losses: Contrastive and non-contrastive methods (BYOL, VICReg, Barlow Twins, SimCLR)
-- Joint embedding losses: Contrastive and non-contrastive methods (BYOL, VICReg, Barlow Twins, SimCLR, TWIST)
-- Joint embedding losses: Contrastive and non-contrastive methods (BYOL, VICReg, Barlow Twins, SimCLR, ReSA)
-- Reconstruction losses: Masked prediction methods (MAE)
-- Utilities: Helper functions (sinkhorn_knopp, off_diagonal, NegativeCosineSimilarity)
+This module holds the losses shared across methods, organized by category:
+
+- DINO losses: self-distillation (DINOv1Loss, DINOv2Loss, iBOTPatchLoss)
+- Joint embedding losses: contrastive and non-contrastive (BYOL, VICReg,
+  Barlow Twins, NT-Xent, SwAV, spectral contrastive)
+- Multimodal losses: image-text alignment (CLIP, SigLIP)
+- Reconstruction losses: masked prediction (MAE)
+- World-model losses (LeWM)
+- Utilities: helper functions (sinkhorn_knopp, off_diagonal, NegativeCosineSimilarity, VCRegLoss)
+
+A loss used by a single method lives in that method's folder
+(``stable_pretraining/methods/<name>/loss.py``). Every such loss is still
+reachable here, e.g. ``stable_pretraining.losses.RINCELoss``, through the lazy
+module ``__getattr__`` below.
 """
 
 # DINO self-distillation losses
 from .dino import DINOv1Loss, DINOv2Loss, iBOTPatchLoss
-from .frossl import FroSSLLoss
-
-# CAPI masked cluster prediction
-from .capi import CAPILoss
-from .flatnce import FlatNCELoss
-
-# Deep InfoMax losses
-from .dim import DIMPriorLoss, LocalDIMLoss
-
-# JEM patch-level alignment and regularizers
-from .jem import JEMLoss
 
 # Joint embedding losses
-from .costar import COSTARLoss
-from .bayesncl import BayesNCLLoss
-from .adnce import ADNCELoss
-from .all4one import All4OneLoss
-from .align_uniform import AlignUniformLoss
 from .joint_embedding import (
     BYOLLoss,
-    CorInfoMaxLoss,
-    MSFLoss,
-    MECLoss,
     VICRegLoss,
-    VIbCRegLoss,
     BarlowTwinsLoss,
     NTXEntLoss,
-    HCLLoss,
-    DCLLoss,
-    PVCLoss,
-    SufficientStatisticsLoss,
     SwAVLoss,
-    CPLearnLoss,
-    SACRegLoss,
-    TWISTLoss,
-    RINCELoss,
 )
-from .subjepa import SubJEPALoss
-
 from .spectral import SpectralContrastiveLoss
-
-# Rectified distribution matching
-from .lpjepa import RDMReg, SlicedWassersteinDistance
-from .sce import SCELoss
-from .lfr import BatchwiseBarlowTwinsLoss
-
-from .ssley import SSLEYLoss
-
-from .sfrik import SFRIKLoss
-from .pcl import ProtoNCELoss
-
-# Representation Self-Assignment loss
-from .resa import ReSALoss
-
-# DenseCL loss
-from .densecl_loss import DenseCLLoss
 
 # Multimodal losses
 from .multimodal import CLIPLoss, SigLIPLoss
-
-# World-model losses
-from .lehami import LeHamiLoss
-from .mmcr import MMCRLoss
-from .levljepa import LeVLJEPALoss
-from .simco import SimCoLoss
 
 # Reconstruction losses
 from .reconstruction import mae, MAELoss
 
 # World model losses
 from .world_model import LeWMLoss
-
-# SimDINOv2
-from .simdinov2 import SimDINOv2Loss
-
-# ReSSL loss
-from .ressl import ReSSLLoss
-
-# Time-series losses
-from .ts2vec import TS2VecLoss
-
-# Latent world-model losses
-from .rcaux import BudgetConditionedReachabilityHead, RCauxLoss
 
 # Utilities
 from .utils import (
@@ -107,80 +47,59 @@ from .utils import (
 )
 
 __all__ = [
-    # CAPI
-    "CAPILoss",
     # DINO
     "DINOv1Loss",
     "DINOv2Loss",
     "iBOTPatchLoss",
-    "FroSSLLoss",
-    # Deep InfoMax
-    "DIMPriorLoss",
-    "LocalDIMLoss",
-    # JEM
-    "JEMLoss",
     # Joint embedding
-    "COSTARLoss",
-    "BayesNCLLoss",
-    "SSLEYLoss",
-    "ADNCELoss",
-    "All4OneLoss",
-    "AlignUniformLoss",
     "BYOLLoss",
-    "CorInfoMaxLoss",
-    "MSFLoss",
-    "MECLoss",
     "VICRegLoss",
-    "VIbCRegLoss",
-    "SFRIKLoss",
     "BarlowTwinsLoss",
-    "BatchwiseBarlowTwinsLoss",
     "NTXEntLoss",
-    "SCELoss",
-    "HCLLoss",
-    "FlatNCELoss",
-    "DCLLoss",
-    "PVCLoss",
-    "SufficientStatisticsLoss",
     "SwAVLoss",
     "SpectralContrastiveLoss",
-    "CPLearnLoss",
-    "SACRegLoss",
-    "TWISTLoss",
-    "ProtoNCELoss",
-    # ReSA
-    "ReSALoss",
+    # Multimodal
     "CLIPLoss",
     "SigLIPLoss",
-    # Rectified distribution matching
-    "RDMReg",
-    "SlicedWassersteinDistance",
-    "SubJEPALoss",
-    # World models
-    "LeHamiLoss",
-    "MMCRLoss",
-    "LeVLJEPALoss",
-    "SimCoLoss",
-    "RINCELoss",
-    # DenseCL
-    "DenseCLLoss",
     # Reconstruction
     "mae",
     "MAELoss",
-    # World model
+    # World models
     "LeWMLoss",
-    # SimDINOv2
-    "SimDINOv2Loss",
-    # Time series
-    "TS2VecLoss",
-    # Latent world models
-    "BudgetConditionedReachabilityHead",
-    "RCauxLoss",
-    # Utils
+    # Utilities
     "sinkhorn_knopp",
     "off_diagonal",
     "NegativeCosineSimilarity",
     "VCRegLoss",
-    # ReSSL
-    "ReSSLLoss",
 ]
+
+
+def _method_losses() -> list[str]:
+    from stable_pretraining.methods import _registry
+
+    return sorted(_registry.names_from("loss"))
+
+
+# Losses that live in method folders are public here too (resolved lazily).
+__all__ += _method_losses()
+
+
+def __getattr__(name: str):
+    # Losses that live in a method folder (``methods/<name>/loss.py``).
+    from stable_pretraining.methods import _registry
+
+    package = _registry.names_from("loss").get(name)
+    if package is None:
+        # Old submodule paths, e.g. ``stable_pretraining.losses.adnce``.
+        from stable_pretraining._compat import moved_names_getattr
+
+        return moved_names_getattr(__name__)(name)
+    value = getattr(_registry.import_package(package), name)
+    globals()[name] = value
+    return value
+
+
+def __dir__() -> list[str]:
+    from stable_pretraining.methods import _registry
+
+    return sorted(set(globals()) | set(_registry.names_from("loss")))

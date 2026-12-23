@@ -25,7 +25,7 @@ and [training objective](https://github.com/intcomp/Sub-JEPA/blob/main/train.py)
 ```bash
 python benchmarks/digits/subjepa.py --epochs 20 --seed 42 --output /tmp/subjepa-digits-42
 python benchmarks/digits/subjepa.py --epochs 20 --seed 7 --output /tmp/subjepa-digits-7
-python -m pytest stable_pretraining/tests/unit/test_subjepa.py -q
+python -m pytest stable_pretraining/tests/methods/subjepa/test_subjepa.py -q
 ```
 
 The example uses the standard sklearn handwritten-digits dataset, normalized

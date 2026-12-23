@@ -77,11 +77,15 @@ def test_two_view_methods_reject_wrong_number_of_views(name):
 
 @pytest.mark.parametrize("epoch", [0, 2])
 def test_swav_queue_only_supplies_detached_features_after_warmup(monkeypatch, epoch):
+    from stable_pretraining.methods.swav import forward as swav_forward
+
     features = torch.randn(3, 4, requires_grad=True)
     queue = SimpleNamespace(get=lambda: features)
-    monkeypatch.setattr(forward.OnlineQueue, "_shared_queues", {"swav_queue": queue})
+    monkeypatch.setattr(
+        swav_forward.OnlineQueue, "_shared_queues", {"swav_queue": queue}
+    )
     factory = Mock(return_value=SimpleNamespace(key="swav_queue"))
-    monkeypatch.setattr(forward, "find_or_create_queue_callback", factory)
+    monkeypatch.setattr(swav_forward, "find_or_create_queue_callback", factory)
     loss = Mock(return_value=torch.tensor(1.0, requires_grad=True))
     model = SimpleNamespace(
         training=True,
@@ -97,7 +101,7 @@ def test_swav_queue_only_supplies_detached_features_after_warmup(monkeypatch, ep
         log=Mock(),
     )
     batch = {"views": [{"image": torch.randn(2, 3)} for _ in range(2)]}
-    result = forward.swav(model, batch, "fit")
+    result = swav_forward.swav_joint(model, batch, "fit")
     supplied = loss.call_args.args[-1]
     if epoch == 0:
         assert supplied is None
@@ -107,7 +111,7 @@ def test_swav_queue_only_supplies_detached_features_after_warmup(monkeypatch, ep
         assert supplied.data_ptr() != features.data_ptr()
     assert result["swav_queue"].shape == (4, 4)
     assert not result["swav_queue"].requires_grad
-    forward.swav(model, batch, "fit")
+    swav_forward.swav_joint(model, batch, "fit")
     factory.assert_called_once()
 
 

@@ -14,7 +14,7 @@ import torch.nn.functional as F
 from torch.nn.parallel import DistributedDataParallel
 
 from stable_pretraining.tests._all4one_helpers import tiny_all4one
-from stable_pretraining.tests.unit.test_all4one_loss import _reference
+from stable_pretraining.tests.methods.all4one.test_all4one_loss import _reference
 
 pytestmark = [pytest.mark.distributed, pytest.mark.regression]
 

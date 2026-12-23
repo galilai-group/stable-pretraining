@@ -120,13 +120,6 @@ def _mae_forward(self, batch, stage):
     output = spt.MAE.forward(self, batch["image"])
     with torch.no_grad():
         features = self.encoder.forward_features(batch["image"])
-    self.log(
-        f"{stage}/loss",
-        output.loss,
-        on_step=True,
-        on_epoch=True,
-        batch_size=len(batch["image"]),
-    )
     return dict(
         loss=output.loss,
         embedding=features[:, self.encoder.num_prefix_tokens :].mean(1).detach(),

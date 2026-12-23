@@ -73,7 +73,7 @@ does not improve retrieval.
 ## Tests
 
 ```bash
-python -m pytest stable_pretraining/tests/unit/test_rcaux.py stable_pretraining/tests/integration/test_rcaux.py -q
+python -m pytest stable_pretraining/tests/methods/rcaux -q
 ```
 
 These tests include a hand-enumerated BCE calculation for both encoded and

@@ -68,10 +68,9 @@ data = spt.data.DataModule(train=train_dataloader, val=val_dataloader)
 def salt_forward(self, batch, stage):
     output = SALT.forward(self, batch["image"])
 
-    self.log(f"{stage}/loss", output.loss, on_step=True, on_epoch=True, sync_dist=True)
-
+    # forward.salt logs the training loss; eval computes none
     return {
-        "loss": output.loss,
+        **({"loss": output.loss} if output.loss is not None else {}),
         "embedding": output.embedding,
         **({"label": batch["label"].long()} if "label" in batch else {}),
     }

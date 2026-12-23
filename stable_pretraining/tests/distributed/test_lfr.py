@@ -9,8 +9,8 @@ import torch.distributed as dist
 import torch.multiprocessing as mp
 from torch.nn.parallel import DistributedDataParallel
 
-from stable_pretraining.methods.lfr import _frozen
-from stable_pretraining.tests.unit.test_lfr import tiny_lfr
+from stable_pretraining.methods.lfr.method import _frozen
+from stable_pretraining.tests.methods.lfr.test_lfr import tiny_lfr
 
 WORLD_SIZE = 2
 
