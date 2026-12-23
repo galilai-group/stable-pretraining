@@ -295,21 +295,9 @@ class MaskedEncoder(nn.Module):
                 "If you pass a non-timm module, unexpected errors may occur."
             )
             self.vit = model_or_model_name
-            if patch_size is not None:
-                self._rebuild_patch_embed(patch_size, img_size)
             # Remove classification head if present
             if hasattr(self.vit, "head") and hasattr(self.vit.head, "in_features"):
                 self.vit.head = nn.Identity()
-        # === Cache encoder properties ===
-        self.embed_dim = self.vit.embed_dim
-        self.patch_embed = self.vit.patch_embed
-        ps = self.patch_embed.patch_size
-        self.patch_size_h, self.patch_size_w = (ps, ps) if isinstance(ps, int) else ps
-        gs = self.patch_embed.grid_size
-        self.default_grid_h, self.default_grid_w = (
-            (gs, gs) if isinstance(gs, int) else gs
-        )
-
         self.has_class_token = (
             hasattr(self.vit, "cls_token") and self.vit.cls_token is not None
         )
@@ -321,6 +309,17 @@ class MaskedEncoder(nn.Module):
             1 if self.has_class_token else 0
         ) + self.num_reg_tokens
         self.no_embed_class = getattr(self.vit, "no_embed_class", False)
+        if not isinstance(model_or_model_name, str) and patch_size is not None:
+            self._rebuild_patch_embed(patch_size, img_size)
+        # === Cache encoder properties ===
+        self.embed_dim = self.vit.embed_dim
+        self.patch_embed = self.vit.patch_embed
+        ps = self.patch_embed.patch_size
+        self.patch_size_h, self.patch_size_w = (ps, ps) if isinstance(ps, int) else ps
+        gs = self.patch_embed.grid_size
+        self.default_grid_h, self.default_grid_w = (
+            (gs, gs) if isinstance(gs, int) else gs
+        )
 
     def _rebuild_patch_embed(
         self,
@@ -1136,6 +1135,7 @@ class FlexibleTransformer(nn.Module):
     Unified backbone for:
     - **MAE decoder**: `self_attn=True, cross_attn=False, use_adaln=False`
     - **IJEPA predictor**: `self_attn=True, cross_attn=True, use_adaln=False`
+    - **IWM predictor**: IJEPA predictor + `query_cond_net` (action-conditioned queries)
     - **DiT / Flow**: `self_attn=True, cross_attn=True/False, use_adaln=True`
     - **MaskGIT**: `self_attn=True, cross_attn=False, use_adaln=True, add_mask_token=True`
     - **Lightweight predictor**: `self_attn=True, cross_attn=False, use_adaln=False, num_registers>0`
@@ -1166,6 +1166,11 @@ class FlexibleTransformer(nn.Module):
     :param add_mask_token: Enable learnable [MASK] token for masked prediction.
         When enabled, use `context_mask` and/or `query_mask` in forward() to
         replace tokens at specified positions with the [MASK] token.
+    :param query_cond_net: Network conditioning the query tokens on a per-sample
+        vector (None disables). When set, pass `query_cond` in forward(): it is
+        concatenated to every query token after positional embedding and mapped
+        back by this network, which must take `hidden_dim + C` features and return
+        `hidden_dim` (feature conditioning, as in IWM).
 
     Example::
 
@@ -1317,6 +1322,7 @@ class FlexibleTransformer(nn.Module):
         use_layer_scale: bool = False,
         layer_scale_init: float = 1e-5,
         max_grid_size: int = 32,
+        query_cond_net: Optional[nn.Module] = None,
     ):
         super().__init__()
         if hidden_dim % num_heads != 0:
@@ -1428,6 +1434,8 @@ class FlexibleTransformer(nn.Module):
         if add_mask_token:
             self.mask_token = nn.Parameter(torch.zeros(1, 1, hidden_dim))
             nn.init.normal_(self.mask_token, std=0.02)
+
+        self.query_cond_net = query_cond_net
 
         # Time embedding MLP (only needed for AdaLN)
         if use_adaln:
@@ -1552,6 +1560,9 @@ class FlexibleTransformer(nn.Module):
         context_mask: Optional[torch.Tensor] = None,
         query_mask: Optional[torch.Tensor] = None,
         attn_mask: Optional[torch.Tensor] = None,
+        query_cond: Optional[torch.Tensor] = None,
+        context_pos: Optional[torch.Tensor] = None,
+        query_pos: Optional[torch.Tensor] = None,
     ) -> torch.Tensor | tuple[torch.Tensor, torch.Tensor]:
         """Forward pass.
 
@@ -1580,6 +1591,12 @@ class FlexibleTransformer(nn.Module):
             For leave-one-out prediction, use `torch.eye(T, dtype=torch.bool)`.
             Only applies to joint attention mode (cross_attn=False).
             The mask is automatically expanded to account for registers.
+        :param query_cond: Per-sample conditioning vector [B, C], applied to every
+            query token. Required if and only if query_cond_net was given.
+        :param context_pos: Explicit context position embeddings [B, N_ctx, hidden_dim].
+            If None, use context_idx with generated grid-based positional embeddings.
+        :param query_pos: Explicit query position embeddings [B, N_qry, hidden_dim].
+            If None, use query_idx with generated grid-based positional embeddings.
         :return: Output embeddings. Shape depends on mode:
             - cross_attn=True: [B, N_qry, output_dim]
             - cross_attn=False, return_all=False: [B, N_qry, output_dim]
@@ -1609,6 +1626,8 @@ class FlexibleTransformer(nn.Module):
                     "context_mask or query_mask provided but "
                     "add_mask_token=False at initialization"
                 )
+        if (query_cond is None) != (self.query_cond_net is None):
+            raise ValueError("query_cond and query_cond_net must be used together")
 
         if num_prefix is None:
             num_prefix = self.num_prefix_tokens
@@ -1621,14 +1640,24 @@ class FlexibleTransformer(nn.Module):
         if context_mask is not None:
             mask_tokens = self.mask_token.expand_as(context)
             context = torch.where(context_mask.unsqueeze(-1), mask_tokens, context)
-        context = context + self._gather_pos(context_idx, num_prefix)
+        context = context + (
+            context_pos
+            if context_pos is not None
+            else self._gather_pos(context_idx, num_prefix)
+        )
 
         # Project queries and optionally replace masked positions with [MASK] token
         queries = self.query_proj(queries)
         if query_mask is not None:
             mask_tokens = self.mask_token.expand_as(queries)
             queries = torch.where(query_mask.unsqueeze(-1), mask_tokens, queries)
-        queries = queries + self._gather_pos(query_idx)
+        queries = queries + (
+            query_pos if query_pos is not None else self._gather_pos(query_idx)
+        )
+        if query_cond is not None:
+            query_cond = query_cond.to(queries.dtype).unsqueeze(1)
+            query_cond = query_cond.expand(-1, queries.shape[1], -1)
+            queries = self.query_cond_net(torch.cat([queries, query_cond], dim=-1))
 
         n_context_orig = context.shape[1]  # before adding registers
         n_queries = queries.shape[1]
@@ -2122,8 +2151,14 @@ class PositionalEncoding2D(nn.Module):
         x1, x2, x3, x4 = patches.split(d_quarter, dim=-1)
 
         # Get frequencies (interpolate if needed)
-        freqs_h = self.freqs_h[:grid_h, :d_quarter]  # [H, d_quarter]
-        freqs_w = self.freqs_w[:grid_w, :d_quarter]  # [W, d_quarter]
+        freqs_h = self.freqs_h
+        freqs_w = self.freqs_w
+        if grid_h > freqs_h.shape[0]:
+            freqs_h = self._build_rope_freqs(d_quarter, grid_h).to(freqs_h)
+        if grid_w > freqs_w.shape[0]:
+            freqs_w = self._build_rope_freqs(d_quarter, grid_w).to(freqs_w)
+        freqs_h = freqs_h[:grid_h, :d_quarter]
+        freqs_w = freqs_w[:grid_w, :d_quarter]
 
         # Apply rotation to height dimension (x1, x2)
         cos_h = torch.cos(freqs_h).unsqueeze(1)  # [H, 1, d_quarter]

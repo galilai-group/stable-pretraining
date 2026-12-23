@@ -1,13 +1,28 @@
 from .convmixer import ConvMixer
+from .direct_predictor import DirectPredictor
+from .point_cloud import (
+    farthest_point_indices,
+    PointJEPAMasking,
+    PointJEPAMaskOutput,
+    PointSequencer,
+    PointTokenizer,
+    PointTokenTransformer,
+)
+from .dim import DIMEmbedding, LocalGlobalCritic
+from .jet import Jet
+from .capi import CAPIBackbone, capi_backbone
 from .mlp import MLP
 from .nn_modules import (
     BatchNorm1dNoBias,
     EMA,
     ImageToVideoEncoder,
+    IterNorm,
     L2Norm,
     Normalize,
 )
+from .nin import NetworkInNetwork, nin_block
 from .resnet9 import Resnet9
+from .ts2vec import TS2VecEncoder
 from .probe import (
     MultiHeadAttentiveProbe,
     LinearProbe,
@@ -71,18 +86,34 @@ from .vit import (
     vit_intern6b_patch14_448,
 )
 
+from .split_batchnorm import (
+    SplitBatchNorm,
+)
+
+from .ressl import (
+    ReSSLTeacherStudentWrapper,
+)
+
 from .aggregator import TensorAggregator
 from .decoders import CNNImageDecoder, ViTImageDecoder, build_image_decoder
 from . import video  # noqa: F401  — video encoders live under sp.backbone.video.*
 
 __all__ = [
+    Jet,
+    CAPIBackbone,
+    capi_backbone,
     MLP,
+    DirectPredictor,
+    TS2VecEncoder,
     TensorAggregator,
     TeacherStudentWrapper,
     Resnet9,
+    NetworkInNetwork,
+    nin_block,
     BatchNorm1dNoBias,
     EMA,
     ImageToVideoEncoder,
+    IterNorm,
     L2Norm,
     Normalize,
     from_timm,
@@ -91,9 +122,19 @@ __all__ = [
     FeaturesConcat,
     set_embedding_dim,
     ConvMixer,
+    PointTokenizer,
+    PointSequencer,
+    PointJEPAMasking,
+    PointJEPAMaskOutput,
+    PointTokenTransformer,
+    DIMEmbedding,
+    LocalGlobalCritic,
     vit_hf,
+    farthest_point_indices,
     MultiHeadAttentiveProbe,
     LinearProbe,
+    SplitBatchNorm,
+    ReSSLTeacherStudentWrapper,
     AutoLinearClassifier,
     EfficientMaskedTimmViT,
     register_lr_scale_hook,

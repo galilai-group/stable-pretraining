@@ -339,7 +339,7 @@ class TestTransformUtils:
             transforms.RandomGrayscale(p=0.2),
             transforms.ColorJitter(brightness=0.4, contrast=0.4),
             transforms.RandomResizedCrop(size=(32, 32)),
-            transforms.RandomSolarize(threshold=0.5, p=0.2),
+            transforms.RandomSolarize(threshold=128, p=0.2),
             transforms.RandomRotation(degrees=90),
         ]
 
@@ -423,7 +423,7 @@ class TestControlledTransforms:
                 {"brightness": 0.8, "contrast": 0.4, "saturation": 0.4, "hue": 0.4},
             ),
             (transforms.RandomResizedCrop, {"size": (32, 32)}),
-            (transforms.RandomSolarize, {"threshold": 0.5, "p": 0.2}),
+            (transforms.RandomSolarize, {"threshold": 128, "p": 0.2}),
             (transforms.RandomRotation, {"degrees": 90}),
         ],
     )
@@ -1006,3 +1006,140 @@ class TestMultiViewTransform:
             view = output[key]
             assert isinstance(view, dict)
             assert "image" in view
+
+
+@pytest.mark.unit
+class TestIWMAction:
+    """Test suite for transforms.IWMAction transform."""
+
+    def test_no_transformation_is_identity(self):
+        """Test skipped jitters and no destructive augmentations give the identity."""
+        sample = {"source": {"ColorJitter": torch.zeros(8)}, "target": {}}
+        action = transforms.IWMAction()(sample)["action"]
+        assert torch.equal(action, torch.tensor([1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0]))
+
+    def test_jitter_ratio_and_flags(self):
+        """Test b/c/s are target/source ratios, hue a difference, flags from source."""
+        source = {
+            "ColorJitter": torch.tensor([1.2, 0.8, 1.0, 0.05, 0, 1, 2, 3]),
+            "RandomGrayscale": True,
+            "GaussianBlur": torch.tensor([0.5, 0.5]),
+            "RandomSolarize": False,
+        }
+        target = {"ColorJitter": torch.tensor([0.9, 1.2, 1.1, -0.05, 3, 2, 1, 0])}
+        action = transforms.IWMAction()({"source": source, "target": target})["action"]
+        expected = torch.tensor([0.75, 1.5, 1.1, -0.1, 1.0, 1.0, 0.0])
+        assert torch.allclose(action, expected)
+
+    def test_recorded_params(self):
+        """Test the action reads the parameters recorded by real transforms."""
+        t = transforms.Compose(
+            transforms.MultiViewTransform(
+                {
+                    "target": transforms.ColorJitter(0.4, 0.4, 0.2, 0.1, p=1.0),
+                    "source": transforms.Compose(
+                        transforms.ColorJitter(0.4, 0.4, 0.2, 0.1, p=1.0),
+                        transforms.RandomGrayscale(p=1.0),
+                        transforms.GaussianBlur(kernel_size=3, p=1.0),
+                        transforms.RandomSolarize(threshold=0.5, p=1.0),
+                    ),
+                }
+            ),
+            transforms.IWMAction(),
+        )
+        sample = t({"image": torch.rand(3, 32, 32)})
+        jitter_s = sample["source"]["ColorJitter"][:4]
+        jitter_t = sample["target"]["ColorJitter"][:4]
+        action = sample["action"]
+        assert action.shape == (7,)
+        assert torch.allclose(action[:3], jitter_t[:3] / jitter_s[:3])
+        assert torch.allclose(action[3], jitter_t[3] - jitter_s[3])
+        assert torch.equal(action[4:], torch.ones(3))
+
+
+@pytest.mark.unit
+class TestRGBToLabViews:
+    """Test suite for RGBToLabViews."""
+
+    @pytest.fixture
+    def sample(self):
+        img = Image.new("RGB", (32, 32), color=(255, 128, 64))
+        return {"image": img, "label": 1}
+
+    def test_returns_two_views_with_expected_channels_and_range(self, sample):
+        pipeline = transforms.Compose(
+            transforms.RGB(),
+            transforms.ToImage(),
+            transforms.RGBToLabViews(),
+        )
+        output = pipeline(sample.copy())
+
+        assert "views" in output
+        views = output["views"]
+        assert len(views) == 2
+
+        l_view, ab_view = views
+        assert l_view["image"].shape == (1, 32, 32)
+        assert ab_view["image"].shape == (2, 32, 32)
+        assert torch.isfinite(l_view["image"]).all()
+        assert torch.isfinite(ab_view["image"]).all()
+        assert l_view["image"].min() >= -1.0 and l_view["image"].max() <= 1.0
+        assert ab_view["image"].min() >= -1.0 and ab_view["image"].max() <= 1.0
+
+    def test_both_views_preserve_label_and_share_spatial_content(self, sample):
+        pipeline = transforms.Compose(
+            transforms.RGB(),
+            transforms.ToImage(),
+            transforms.RGBToLabViews(),
+        )
+        output = pipeline(sample.copy())
+        l_view, ab_view = output["views"]
+
+        assert l_view["label"] == 1
+        assert ab_view["label"] == 1
+        # Same solid-color input => uniform L/ab across all pixels.
+        assert torch.allclose(l_view["image"], l_view["image"][:, :1, :1])
+        assert torch.allclose(ab_view["image"], ab_view["image"][:, :1, :1])
+
+    # Standard sRGB (D65) -> CIE Lab reference values for primary/greyscale
+    # colors, cross-checked against OpenCV's ``cv2.cvtColor(..., COLOR_RGB2LAB)``
+    # (an independent implementation; already a project dependency, see
+    # ``opencv-python-headless`` in pyproject.toml) and standard reference
+    # tables (e.g. brucelindbloom.com's sRGB D65 Lab values).
+    @pytest.mark.parametrize(
+        "rgb,expected_lab",
+        [
+            ((255, 255, 255), (100.0, 0.0, 0.0)),
+            ((0, 0, 0), (0.0, 0.0, 0.0)),
+            ((128, 128, 128), (53.585, 0.0, 0.0)),
+            ((10, 10, 10), (2.742, 0.0, 0.0)),  # linear segment of f(t)
+            ((255, 0, 0), (53.241, 80.092, 67.203)),
+            ((0, 255, 0), (87.735, -86.183, 83.179)),
+            ((0, 0, 255), (32.297, 79.188, -107.860)),
+        ],
+    )
+    def test_lab_conversion_matches_known_reference_values(self, rgb, expected_lab):
+        img = torch.tensor(rgb, dtype=torch.float32).view(3, 1, 1) / 255.0
+        lab = transforms._rgb_to_lab(img).view(3)
+        assert torch.allclose(lab, torch.tensor(expected_lab), atol=0.5), (
+            f"rgb={rgb}: got {lab.tolist()}, expected {expected_lab}"
+        )
+
+    def test_rgb_to_lab_views_normalization_matches_raw_lab_conversion(self, sample):
+        """Check the scaling inverts to the raw conversion, not just its rough range.
+
+        ``RGBToLabViews``' L/50-1 and ab/110 scaling must invert to the raw
+        ``_rgb_to_lab`` output, not just land in some ``[-1, 1]``-ish range.
+        """
+        pipeline = transforms.Compose(
+            transforms.RGB(),
+            transforms.ToImage(),
+        )
+        rgb_tensor = pipeline(sample.copy())["image"]
+        raw_lab = transforms._rgb_to_lab(rgb_tensor)
+
+        l_view, ab_view = transforms.RGBToLabViews()({"image": rgb_tensor, "label": 1})[
+            "views"
+        ]
+        assert torch.allclose(l_view["image"], raw_lab[0:1] / 50.0 - 1.0)
+        assert torch.allclose(ab_view["image"], raw_lab[1:3] / 110.0)

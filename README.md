@@ -3,6 +3,7 @@
 [![Documentation](https://img.shields.io/badge/Documentation-blue.svg)](https://galilai-group.github.io/stable-pretraining/)
 [![Benchmarks](https://img.shields.io/badge/Benchmarks-blue.svg)](https://github.com/galilai-group/stable-pretraining/tree/main/benchmarks)
 [![Test Status](https://github.com/galilai-group/stable-pretraining/actions/workflows/testing.yml/badge.svg)](https://github.com/galilai-group/stable-pretraining/actions/workflows/testing.yml)
+[![Coverage](https://codecov.io/gh/galilai-group/stable-pretraining/branch/main/graph/badge.svg)](https://app.codecov.io/gh/galilai-group/stable-pretraining)
 [![PyTorch](https://img.shields.io/badge/PyTorch-ee4c2c?logo=pytorch&logoColor=white)](https://pytorch.org/get-started/locally/)
 [![JAX](https://img.shields.io/badge/JAX-experimental-9cf?logo=google&logoColor=white)](#jax-backend)
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
@@ -11,18 +12,21 @@
 
 
 
-**PyTorch Lightning for foundation-model research.** Dict-shaped state
-so any intermediate tensor is loggable, live evaluation probes that
-attach without touching the training loop (`OnlineProbe`, `OnlineKNN`,
-`RankMe`, `LiDAR`, …), SLURM-grade requeue + atomic checkpoints +
-queryable run registry, GPU-side batched augmentation, and 30+ ready
-recipes spanning SSL, supervised, and multi-modal pretraining
-(SimCLR, DINO/DINOv2, MAE, BYOL, VICReg, Barlow Twins, LeJEPA, CLIP, …).
-An **experimental [JAX / Flax-NNX backend](#jax-backend)** mirrors the same
-design (forward-dict, callbacks, SLURM-grade Manager) for users who prefer JAX.
+**Change the SSL objective. Keep the training, evaluation, and checkpointing.**
 
-[30-second tour ↓](#30s-tour) · [JAX backend ↓](#jax-backend) ·
-[Built-in methods ↓](#built-in-methods) · [Discord](https://discord.gg/adzpqWKM25)
+`stable-pretraining` helps researchers compare and customize self-supervised
+learning methods on PyTorch Lightning. Define a forward function returning a
+dict; attach online probes and representation diagnostics; run through
+`Manager` for checkpointing, resume, and a local experiment registry.
+
+[Get started](#quick-setup) · [Custom images](https://galilai-group.github.io/stable-pretraining/guides/custom_images/) ·
+[Online evaluation](https://galilai-group.github.io/stable-pretraining/guides/online_evaluation/) ·
+[Resume training](https://galilai-group.github.io/stable-pretraining/guides/resume/) ·
+[Jet invertible encoder](https://galilai-group.github.io/stable-pretraining/guides/jet/) ·
+[Using AI agents](https://galilai-group.github.io/stable-pretraining/guides/agents/) · [Discord](https://discord.gg/adzpqWKM25)
+
+The method catalog includes SimCLR, DINO, MAE, BYOL, VICReg, DIET, LeJEPA,
+and more. The experimental [JAX backend](#jax-backend) is opt-in.
 
 ## Table of Contents
 
@@ -58,154 +62,61 @@ To reach flexibility, scalability and stability, we rely on battle-tested third 
 <a id="quick-setup"></a>
 ## Quick setup
 
+Install a published release:
+
 ```bash
-# Clone the repository
+python -m pip install stable-pretraining
+```
+
+**Development quickstart:** the new quickstart command and Jet backbone below
+are unreleased. To try this checkout's APIs, install from its source:
+
+```bash
 git clone https://github.com/galilai-group/stable-pretraining.git
-
-# Install the framework
 cd stable-pretraining
-pip install -e .
+python -m pip install -e .
+python -m stable_pretraining.quickstart
 ```
 
-For an interactive walkthrough — data loading, Module, callbacks, training, and evaluation all in one place — open the tutorial notebook:
+This runs one CPU epoch of SimCLR with an online classifier on synthetic images.
+It needs no dataset download, GPU, or service account. Synthetic accuracy is
+only an installation check, not evidence of representation quality.
 
 ```bash
-jupyter notebook examples/simclr_cifar10_tutorial.ipynb
+spt web ./spt-quickstart/runs
 ```
+
+The viewer shows training metrics and probe accuracy. To move to real images,
+follow the [custom-image guide](https://galilai-group.github.io/stable-pretraining/guides/custom_images/).
+For an editable experiment, copy [the starter](https://github.com/galilai-group/stable-pretraining/tree/main/examples/starter).
 
 <a id="30s-tour"></a>
 ## 30-second tour
 
-The whole framework is four components that pass **dicts** to each other.
-Once you see the shape, the rest of the README is reference.
+The [quickstart source](https://github.com/galilai-group/stable-pretraining/blob/main/stable_pretraining/quickstart.py) is an executable
+example tested through the same `Module`, `DataModule`, `OnlineProbe`, and
+`Manager` interfaces used for larger runs:
 
-```mermaid
-%%{init: {'theme':'base', 'themeVariables': {
-    'fontFamily':'-apple-system, BlinkMacSystemFont, system-ui, sans-serif',
-    'fontSize':'14px',
-    'primaryColor':'#fafafa',
-    'primaryTextColor':'#1f2937',
-    'primaryBorderColor':'#9ca3af',
-    'lineColor':'#9ca3af',
-    'edgeLabelBackground':'#ffffff'
-}}}%%
-flowchart LR
-    classDef stack fill:#f9fafb,stroke:#9ca3af,color:#111827,stroke-width:1px
-    classDef yours fill:#eef2ff,stroke:#6366f1,color:#3730a3,stroke-width:1px
-    classDef hook  fill:#f0fdf4,stroke:#22c55e,color:#14532d,stroke-width:1px
-    classDef orch  fill:#1f2937,stroke:#1f2937,color:#f9fafb,stroke-width:0px
+1. A dataset returns dictionaries; `MultiViewTransform` makes two augmented views.
+2. `Module(forward=spt.forward.simclr, ...)` computes embeddings and the loss.
+3. `OnlineProbe` trains its own classifier on detached embeddings.
+4. `Manager(...)()` runs training, validation, checkpointing, and local logging.
 
-    DM([DataModule])
-    TR([Lightning Trainer])
-    MOD([Module])
-    CB([Callbacks])
-    LOG([Loggers · Registry])
-    MGR((Manager))
+For your own objective, replace the forward callable and keep that wiring.
+The callable receives `(self, batch, stage)` and returns a dict with a scalar
+`loss` during training. Runtime stages are `fit`, `validate`, and `test`.
+Use `self.training` when the distinction is just training versus evaluation.
 
-    DM -->|batch| TR --> MOD
-    MOD -->|state| CB
-    MOD --> LOG
-    CB --> LOG
-    MGR -.- TR
+For an invertible encoder and an illustrative MSE-minus-logdet objective:
 
-    class DM yours
-    class MOD yours
-    class CB hook
-    class TR stack
-    class LOG stack
-    class MGR orch
+```bash
+python -m stable_pretraining.quickstart --method jet-entropy --cache-dir ./jet-quickstart
+spt web ./jet-quickstart/runs
 ```
 
-*Indigo* nodes are what you write (data + forward). *Green* is the
-hook surface (callbacks). *Slate* is the orchestration that runs
-underneath.
-
-A minimal end-to-end run looks like this (substitute your own loader / loss):
-
-```python
-import lightning as pl
-import stable_pretraining as spt
-
-# 1. Data flows as dicts. CPU transforms decode + resize; random
-#    augmentation can live on the GPU via `gpu_transform=` (optional).
-train_ds = spt.data.HFDataset("cifar10", split="train", transform=...)
-val_ds   = spt.data.HFDataset("cifar10", split="test",  transform=...)
-dm = spt.data.DataModule(
-    train=torch.utils.data.DataLoader(train_ds, batch_size=256, num_workers=8),
-    val=torch.utils.data.DataLoader(val_ds, batch_size=256, num_workers=8),
-)
-
-# 2. Module = backbone + a forward function that returns a state dict.
-#    `forward.simclr` (and friends) are pre-built; you can also
-#    write your own — anything returning {"loss": ..., "embedding": ...}.
-module = spt.Module(
-    backbone=spt.backbone.from_timm("resnet18", num_classes=0),
-    projector=spt.backbone.MLP(512, 512, 128),
-    forward=spt.forward.simclr,
-    simclr_loss=spt.losses.NTXEntLoss(temperature=0.5),
-)
-
-# 3. Callbacks watch the state dict and train online probes / log metrics
-#    without touching the main loop.
-trainer = pl.Trainer(max_epochs=100, precision="bf16-mixed", callbacks=[
-    spt.callbacks.OnlineProbe(module, name="probe", input="embedding", target="label",
-                              probe=nn.Linear(512, 10), loss=nn.CrossEntropyLoss()),
-    spt.callbacks.OnlineKNN(name="knn", input="embedding", target="label",
-                            queue_length=10_000, input_dim=512, k=20),
-])
-
-# 4. Manager wraps fit() with SLURM-requeue, atomic checkpoints, and
-#    the run registry. On a workstation it's just a thin call; on a
-#    cluster it adds preempt/resume + run tracking for free.
-spt.Manager(trainer=trainer, module=module, data=dm)()
-```
-
-A single sample's journey through the stack:
-
-```mermaid
-%%{init: {'theme':'base', 'themeVariables': {
-    'fontFamily':'-apple-system, BlinkMacSystemFont, system-ui, sans-serif',
-    'fontSize':'13px',
-    'primaryColor':'#fafafa',
-    'primaryTextColor':'#1f2937',
-    'primaryBorderColor':'#9ca3af',
-    'lineColor':'#9ca3af',
-    'edgeLabelBackground':'#ffffff'
-}}}%%
-flowchart LR
-    classDef cpu fill:#f9fafb,stroke:#9ca3af,color:#111827,stroke-width:1px
-    classDef gpu fill:#eef2ff,stroke:#6366f1,color:#3730a3,stroke-width:1px
-    classDef out fill:#f0fdf4,stroke:#22c55e,color:#14532d,stroke-width:1px
-
-    SAMP([sample])
-    CPU([CPU prep])
-    H2D([H2D])
-    AUG([GPU aug])
-    FWD([forward])
-    BWD([backward])
-    LOG([loggers])
-
-    SAMP --> CPU --> H2D --> AUG --> FWD --> BWD --> LOG
-    FWD -. callbacks .-> LOG
-
-    class SAMP cpu
-    class CPU cpu
-    class H2D cpu
-    class AUG gpu
-    class FWD gpu
-    class BWD gpu
-    class LOG out
-```
-
-Read left-to-right. *Slate* runs on CPU (decode, resize, pinned H2D).
-*Indigo* runs on GPU — including the augmentation that traditionally
-lived on CPU. The dotted arrow shows callbacks tapping the same state
-dict the loss is computed from, without touching the loop.
-
-The dict-everywhere design means callbacks attach without modifying the
-training loop, GPU augmentation slots in via `dataset.gpu_transform=`
-(see [§GPU-side batched augmentation](#data)), and any intermediate
-quantity in the state dict is automatically available to loggers.
+This is an objective and integration smoke test, not a validated research recipe.
+See [Jet](https://galilai-group.github.io/stable-pretraining/guides/jet/) for the exact determinant, scale
+parameterizations, and reconstruction tests.
 
 <a id="jax-backend"></a>
 ## JAX backend (experimental)
@@ -599,6 +510,10 @@ Sharding trades a little throughput for memory; the per-GPU saving scales with m
 
 At batch 64 *both* DDP and FSDP2 OOM (activations, which neither shards, become the wall) — combine sharding with activation checkpointing for the largest models. The trade-off sharpens with scale: FSDP2 is the throughput-friendly default, while DeepSpeed ZeRO-3 buys the most memory headroom at a real speed cost.
 
+### Google TPUs (experimental)
+
+Train on a Google TPU through [`torch_tpu`](https://github.com/google-pytorch/torch_tpu) with the same trainer switch you use for a GPU: `accelerator: tpu`, `devices: 1`, `precision: bf16-mixed`. Install the `".[tpu]"` extra on the TPU machine. Use `devices: 4` (or 8) to train over every chip of a multi-chip host with DDP. See [`docs/source/tpu.rst`](docs/source/tpu.rst).
+
 <a id="global-configuration"></a>
 ## Global Configuration
 
@@ -856,21 +771,21 @@ spt.set(default_loggers={"registry": False})
 <a id="built-in-methods"></a>
 ## Built-in Methods
 
-`stable-pretraining` ships with ready-to-use forward functions and matching loss functions for popular self-supervised learning methods:
+<!-- BEGIN GENERATED: methods (python -m stable_pretraining._generate) -->
+`stable-pretraining` ships **83 methods**, each as a preset class (`spt.methods.<Class>`) and a forward function (`spt.forward.<fn>`) running the same code. Full table with losses, callbacks and papers: [`METHODS.md`](METHODS.md).
 
-| Method | Forward fn | Loss | Description |
-|--------|-----------|------|-------------|
-| Supervised | `forward.supervised` | any | Standard supervised training with labels |
-| SimCLR | `forward.simclr` | `NTXEntLoss` | Contrastive learning with 2 augmented views |
-| BYOL | `forward.byol` | `BYOLLoss` | Momentum-based self-distillation without negatives |
-| VICReg | `forward.vicreg` | `VICRegLoss` | Variance-invariance-covariance regularization |
-| Barlow Twins | `forward.barlow_twins` | `BarlowTwinsLoss` | Cross-correlation matrix alignment to identity |
-| SwAV | `forward.swav` | `SwAVLoss` | Online clustering with Sinkhorn-Knopp normalization |
-| NNCLR | `forward.nnclr` | `NTXEntLoss` | Nearest-neighbor contrastive learning |
-| DINO | `forward.dino` | `DINOv1Loss` | Self-distillation with multi-crop and centering |
-| DINOv2 | `forward.dinov2` | `DINOv2Loss`, `iBOTPatchLoss` | DINO + iBOT masked patch prediction |
+| Family | Methods |
+|---|---|
+| Contrastive | [ADNCE](https://arxiv.org/abs/2310.11048), [Alignment & Uniformity](https://arxiv.org/abs/2005.10242), [All4One](https://arxiv.org/abs/2303.09417), [BayesNCL](https://arxiv.org/abs/2605.28441), [BYOL](https://arxiv.org/abs/2006.07733), [CMC](https://arxiv.org/abs/1906.05849), [COSTAR](https://arxiv.org/abs/2311.00886), [DCL](https://arxiv.org/abs/2110.06848), [DenseCL](https://arxiv.org/abs/2011.09157), [DirectCLR](https://arxiv.org/abs/2110.09348), [DirectPred](https://arxiv.org/abs/2102.06810), [EquiMod](https://arxiv.org/abs/2211.01244), [FlatNCE](https://arxiv.org/abs/2107.01152), [HCL](https://arxiv.org/abs/2010.04592), [Local DIM (JSD)](https://arxiv.org/abs/1808.06670), [MEC](https://arxiv.org/abs/2210.11464), [MoCov2](https://arxiv.org/abs/2003.04297), [MoCov3](https://arxiv.org/abs/2104.02057), [MSF](https://arxiv.org/abs/2105.07269), [NNCLR](https://arxiv.org/abs/2104.14548), [PCL](https://arxiv.org/abs/2005.04966), [PIRL](https://arxiv.org/abs/1912.01991), [Poly-View](https://arxiv.org/abs/2403.05490), [ReSA](https://arxiv.org/abs/2501.18452), [RINCE](https://arxiv.org/abs/2201.04309), [SCE](https://arxiv.org/abs/2111.14585), [SimCLR](https://arxiv.org/abs/2002.05709), [SimSiam](https://arxiv.org/abs/2011.10566), [SpectralCL](https://arxiv.org/abs/2106.04156), [TiCO](https://arxiv.org/abs/2206.10698) |
+| Feature Redundancy Reduction | [Barlow Twins](https://arxiv.org/abs/2103.03230), [CorInfoMax](https://arxiv.org/abs/2209.07999), [FroSSL](https://arxiv.org/abs/2310.02903), [LFR](https://arxiv.org/abs/2310.07756), [MMCR](https://arxiv.org/abs/2303.03307), [Rectified LpJEPA](https://arxiv.org/abs/2602.01456), [SFRIK](https://arxiv.org/abs/2208.00789), [SimCo](https://arxiv.org/abs/2203.17248), [SSL-EY](https://arxiv.org/abs/2310.01012), [VIbCReg](https://arxiv.org/abs/2109.00783), [VICReg](https://arxiv.org/abs/2105.04906), [VICRegL](https://arxiv.org/abs/2210.01571), [WMSE](https://arxiv.org/abs/2007.06346) |
+| Self-Distillation and Clustering | [CPLearn](https://arxiv.org/abs/2410.04959), [Data2Vec](https://arxiv.org/abs/2202.03555), [DINO](https://arxiv.org/abs/2104.14294), [DINOv2](https://arxiv.org/abs/2304.07193), [DINOv3](https://arxiv.org/abs/2508.10104), [iBOT](https://arxiv.org/abs/2111.07832), [JEM](https://arxiv.org/abs/2610.10013), [MSN](https://arxiv.org/abs/2204.07141), [PMSN](https://arxiv.org/abs/2210.07277), [ReSSL](https://arxiv.org/abs/2107.09282), [SimDINOv2](https://arxiv.org/abs/2502.10385), [SwAV](https://arxiv.org/abs/2006.09882), [TWIST](https://arxiv.org/abs/2110.07402) |
+| Masked Image Modeling | [BEiT](https://arxiv.org/abs/2106.08254), [CAPI](https://arxiv.org/abs/2502.08769), [CMAE](https://arxiv.org/abs/2207.13532), [CrossMAE](https://arxiv.org/abs/2401.14391), [I-JEPA](https://arxiv.org/abs/2301.08243), [iGPT](https://arxiv.org/abs/2401.08541), [IWM](https://arxiv.org/abs/2403.00504), [LeJEPA](https://arxiv.org/abs/2511.08544), [MAE](https://arxiv.org/abs/2111.06377), [MaskFeat](https://arxiv.org/abs/2112.09133), [MIMRefiner](https://arxiv.org/abs/2402.10093), [SALT](https://arxiv.org/abs/2509.24317), [SimMIM](https://arxiv.org/abs/2111.09886), [VISReg](https://arxiv.org/abs/2606.02572), [λ-JEPA](https://arxiv.org/abs/2609.35288) |
+| Language-Image Pretraining | [FLIP](https://arxiv.org/abs/2212.00794), [LeVLJEPA](https://arxiv.org/abs/2607.00784), [SigLIP](https://arxiv.org/abs/2303.15343) |
+| World Models | [LeHami](https://arxiv.org/abs/2610.15267), [LeWM](https://arxiv.org/abs/2603.19312), [RC-aux](https://arxiv.org/abs/2605.07278), [Sub-JEPA](https://arxiv.org/abs/2605.09241) |
+| Other | [DIET](https://arxiv.org/abs/2302.10260), [NEPA](https://arxiv.org/abs/2512.16922), [Point-JEPA](https://arxiv.org/abs/2404.16432), [RotNet](https://arxiv.org/abs/1803.07728), [TS2Vec](https://arxiv.org/abs/2106.10466) |
+<!-- END GENERATED: methods -->
 
-The table above covers forward functions for use with `spt.Module`. For 30 full `LightningModule` implementations (BEiT, CMAE, Data2Vec, iBOT, iGPT, IJEPA, LeJEPA, MAE, MaskFeat, MIMRefiner, MoCov2, MoCov3, MSN, PIRL, SimMIM, SimSiam, TiCO, VICRegL, VISReg, WMSE, and more), see [`METHODS.md`](METHODS.md) and `stable_pretraining/methods/`.
+For plain supervised training with labels, use the `spt.forward.supervised` forward function.
 
 <a id="backbones"></a>
 ## Backbones
@@ -950,7 +865,7 @@ simclr_transform = transforms.MultiViewTransform(
             transforms.RandomHorizontalFlip(p=0.5),
             transforms.ColorJitter(brightness=0.4, contrast=0.4, saturation=0.2, hue=0.1, p=0.8),
             transforms.RandomGrayscale(p=0.2),
-            transforms.RandomSolarize(threshold=0.5, p=0.2),
+            transforms.RandomSolarize(threshold=128, p=0.2),
             transforms.ToImage(**spt.data.static.CIFAR10),
         ),
     ]
@@ -1102,44 +1017,44 @@ The SLURM template (`examples/simclr_cifar10_slurm.yaml`) includes placeholders 
 <a id="installation"></a>
 ## Installation
 
-The library is not yet available on PyPI. You can install it from the source code, as follows.
+Published releases are available on [PyPI](https://pypi.org/project/stable-pretraining/).
+Use an isolated Python environment with a PyTorch build appropriate for your CPU
+or GPU. The onboarding CI runs on Python 3.11.
 
-1. <details><summary>conda (optional)</summary>
+```bash
+python -m pip install stable-pretraining
+```
 
-    First use your favorite environment manager and install your favorite pytorch version, we provide an example with conda
-    ```
-    wget https://repo.anaconda.com/miniconda/Miniconda3-latest-Linux-x86_64.sh
-    bash Miniconda3-latest-Linux-x86_64.sh
-    ```
-    follow installation instructions... once completed, create your environment
-    ```
-    conda create -n my_env python=3.11
-    ```
-    with your environment name (here `my_env`) and your favorite Python version (here, `3.11`). Once completed, make sure to activate your environment (`conda activate my_env`) before proceeding to the next steps!
-  </details>
+For development, from a checkout, [uv](https://docs.astral.sh/uv/) installs the
+locked environment that CI uses:
 
-2. Pytorch and our library (we recommend using `uv` for quicker package management):
-    ```bash
-    pip3 install uv
-    uv pip install torch torchvision torchaudio
-    uv pip install -e .  # Core dependencies only
-    ```
+```bash
+uv sync                # add --extra jax / trackio / swanlab / deepspeed as needed
+uv run spt --help
+```
 
-    For optional features (vision models, experiment tracking, cluster support, etc.):
-    ```bash
-    uv pip install -e ".[vision,tracking]"  # Example: add vision models and wandb
-    uv pip install -e ".[all]"  # Or install all optional dependencies
-    ```
-    See `pyproject.toml` for available dependency groups (`vision`, `tracking`, `cluster`, `visualization`, `datasets`, `extras`, `dev`, `doc`).
+or, with pip:
 
-    If you do not want to use uv, simply remove it from the above commands.
+```bash
+python -m pip install -e ".[dev]"
+```
 
-3. API login (optional)
-    ```
-    wandb login
-    huggingface-cli login
-    ```
-4. **LaTeX support in Matplotlib** (optional)
+Optional integrations match the extras in `pyproject.toml`:
+
+```bash
+python -m pip install "stable-pretraining[trackio]"
+python -m pip install "stable-pretraining[swanlab]"
+python -m pip install "stable-pretraining[jax]"
+python -m pip install "stable-pretraining[deepspeed]"
+python -m pip install "stable-pretraining[tpu]"
+```
+
+The default install already includes the vision, dataset, and Lightning
+training dependencies. Log in to an external tracking service only if you
+configure that service; the local registry needs no account.
+
+**LaTeX support in Matplotlib** (optional)
+
 
     <details>
     <summary>Click to expand setup instructions</summary>
@@ -1240,18 +1155,17 @@ Core contributors (in order of joining the project):
 > tuning was performed.** Several methods (e.g. MIM-family at short
 > schedules, whitening methods at small batch) are known to need
 > longer training or larger batches to reach their headline accuracy.
-> Treat the table as a sanity-check sweep over the 27 method classes,
+> Treat the table as a sanity-check sweep over the 29 method classes,
 > not a SOTA comparison.
 
-Online linear probe and 20-NN probe top-1 accuracy on Imagenette,
-single A100, no W&B. Full details, hyperparameters per method, and
-reproduction commands:
+Best online linear-probe and 20-NN top-1 accuracy on Imagenette, no W&B.
+Full details, per-method hyperparameters, and reproduction commands:
 [`benchmarks/imagenet10/RESULTS.md`](benchmarks/imagenet10/RESULTS.md).
 
 | Method | Family | KNN top-1 | Linear top-1 |
 |---|---|---:|---:|
-| VISReg        | multi-view + sliced wasserstein| 86.5% | **90.2%** |
-| SwAV          | multi-crop clustering          | 86.4% | **89.7%** |
+| VISReg        | multi-view + sliced wasserstein| **86.5%** | **90.2%** |
+| SwAV          | multi-crop clustering          | 86.4% | 89.7% |
 | LeJEPA        | multi-view + sliced Epps-Pulley | 85.4% | 87.1% |
 | DINO          | self-distill + multi-crop      | 83.8% | 86.1% |
 | MoCo v3       | contrastive + EMA              | 82.6% | 84.7% |
@@ -1260,11 +1174,13 @@ reproduction commands:
 | NNCLR         | contrastive + queue            | 75.6% | 80.2% |
 | VICReg        | variance / invariance / cov.   | 75.0% | 79.4% |
 | SimCLR        | NT-Xent contrastive            | 73.3% | 74.9% |
+| SimDINOv2     | self-distill (comp + expa)     | 73.6% | 74.8% |
 | VICRegL       | VICReg + local matching        | 67.2% | 72.7% |
 | CMAE          | MAE + contrastive              | 61.9% | 72.2% |
 | MoCo v2       | momentum + queue               | 70.0% | 70.8% |
 | BYOL          | EMA target + predictor         | 56.0% | 63.9% |
 | SimSiam       | siamese + stop-grad            | 54.9% | 62.8% |
+| IWM †         | predictive + action-conditioned | 48.1% | 60.3% |
 | iBOT          | DINO + masked-patch loss       | 43.3% | 57.9% |
 | MSN           | masked-siamese                 | 50.6% | 57.6% |
 | DINOv3 *      | DINOv2 + registers + KoLeo     | 39.2% | 48.9% |
@@ -1280,3 +1196,5 @@ reproduction commands:
 | iGPT (AIM-style) | autoregressive              | 18.8% | 12.8% |
 
 \* = run still climbing at time of writing.
+† = batch 64 on 1 GPU; an I-JEPA re-run in that same setup reaches 50.8% /
+69.9%, above IWM (the IJEPA row is the original sweep run).

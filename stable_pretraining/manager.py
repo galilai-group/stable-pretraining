@@ -7,7 +7,7 @@ import time
 import uuid
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Optional, Union
+from typing import Any, Optional, Union
 
 import hydra
 import lightning
@@ -126,10 +126,16 @@ def print_signal_info(label: str = "current"):
     """Dump the currently-bound signal handlers for the four signals we care about.
 
     ``label`` is folded into the section header so successive dumps are easy to
-    distinguish in the log (e.g. ``"pre-fit"``, ``"post-fit"``).
+    distinguish in the log (e.g. ``"pre-fit"``, ``"post-fit"``). Signals that do
+    not exist on the current platform (e.g. ``SIGUSR1``/``SIGUSR2``/``SIGCONT`` on
+    Windows) are logged as unavailable rather than raising ``AttributeError``.
     """
     log_header(f"SignalHandlers ({label})")
-    for sig in (signal.SIGUSR1, signal.SIGUSR2, signal.SIGCONT, signal.SIGTERM):
+    for sig_name in ("SIGUSR1", "SIGUSR2", "SIGCONT", "SIGTERM"):
+        sig = getattr(signal, sig_name, None)
+        if sig is None:
+            logging.info(f"  {sig_name:<8} → <unavailable on {os.name}>")
+            continue
         logging.info(f"  {sig.name:<8} → {_describe_handler(signal.getsignal(sig))}")
 
 
@@ -193,23 +199,37 @@ def _install_sigterm_preempt_handler() -> None:
             else "submitit default (USR2)"
         )
     except Exception as e:
-        usr_sig = signal.SIGUSR2
+        usr_sig = getattr(signal, "SIGUSR2", None)
+        if usr_sig is None:
+            logging.warning(
+                f"  ! submitit query failed ({e!r}) and SIGUSR2 is unavailable on {os.name}; "
+                "leaving SIGTERM handler unchanged."
+            )
+            return
         usr_src = f"fallback to SIGUSR2 (submitit query failed: {e!r})"
+    try:
+        usr_sig_enum = signal.Signals(usr_sig)
+        prior_usr = signal.getsignal(usr_sig)
+    except (ValueError, OSError, TypeError) as sig_err:
+        logging.warning(
+            f"  ! submitit preempt signal {usr_sig!r} is unsupported on {os.name} ({sig_err!r}); "
+            "leaving SIGTERM handler unchanged."
+        )
+        return
+
     logging.info(
-        f"  submitit preempt signal = {signal.Signals(usr_sig).name} "
+        f"  submitit preempt signal = {usr_sig_enum.name} "
         f"(signum={int(usr_sig)}; source: {usr_src})"
     )
 
     prior_term = signal.getsignal(signal.SIGTERM)
-    prior_usr = signal.getsignal(usr_sig)
     logging.info(f"  prior SIGTERM handler   = {_describe_handler(prior_term)}")
     logging.info(
-        f"  prior {signal.Signals(usr_sig).name} handler   = "
-        f"{_describe_handler(prior_usr)}"
+        f"  prior {usr_sig_enum.name} handler   = {_describe_handler(prior_usr)}"
     )
     if not callable(prior_usr):
         logging.warning(
-            f"  ! {signal.Signals(usr_sig).name} has no callable handler — "
+            f"  ! {usr_sig_enum.name} has no callable handler — "
             "submitit may not have installed its SignalHandler yet. Forwarding "
             "SIGTERM to it will hit the OS default action instead of "
             "checkpoint_and_try_requeue. Requeue will likely NOT happen."
@@ -360,7 +380,7 @@ def _ddp_launch_key() -> Optional[str]:
     if addr and port:
         try:
             pgid = str(os.getpgid(0))
-        except OSError:
+        except (OSError, AttributeError):
             pgid = "nopgid"
         return f"local-{addr}-{port}-{pgid}"
     return None
@@ -458,6 +478,56 @@ class _RunDirCallback(Callback):
         raise RuntimeError(diagnostic)
 
 
+class _RequeueCheckpoint(ModelCheckpoint):
+    """Save the first completed training step as well as the regular schedule."""
+
+    @property
+    def state_key(self) -> str:
+        """Preserve the identity of the previous plain ModelCheckpoint callback."""
+        return "ModelCheckpoint" + super().state_key[len(type(self).__qualname__) :]
+
+    def on_train_start(
+        self, trainer: pl.Trainer, pl_module: pl.LightningModule
+    ) -> None:
+        """Arm the initial save only when the run has no requeue checkpoint."""
+        super().on_train_start(trainer, pl_module)
+        self._initial_global_step = trainer.global_step
+        # file_exists synchronizes rank zero's decision, including for sharded
+        # checkpoints, so every rank participates in the same save operation.
+        self._first_step_pending = not self.file_exists(
+            str(Path(self.dirpath) / "last.ckpt"), trainer
+        )
+
+    def on_train_batch_end(
+        self,
+        trainer: pl.Trainer,
+        pl_module: pl.LightningModule,
+        outputs: Any,
+        batch: Any,
+        batch_idx: int,
+    ) -> None:
+        """Save after the first optimizer update and at regular step intervals."""
+        super().on_train_batch_end(trainer, pl_module, outputs, batch, batch_idx)
+        if self._first_step_pending and trainer.global_step > self._initial_global_step:
+            self._first_step_pending = False
+            # The regular schedule may already have saved this step. Waiting
+            # for global_step to advance also respects gradient accumulation.
+            if not self._should_skip_saving_checkpoint(trainer):
+                self._save_topk_checkpoint(trainer, self._monitor_candidates(trainer))
+
+    def on_train_epoch_end(
+        self, trainer: pl.Trainer, pl_module: pl.LightningModule
+    ) -> None:
+        """Keep an epoch-end checkpoint regardless of the step interval."""
+        super().on_train_epoch_end(trainer, pl_module)
+        # Lightning makes step and epoch schedules mutually exclusive; the
+        # requeue policy needs an epoch-end save even between step intervals.
+        if self._every_n_train_steps > 0 and not self._should_skip_saving_checkpoint(
+            trainer
+        ):
+            self._save_topk_checkpoint(trainer, self._monitor_candidates(trainer))
+
+
 @catch_errors_class()
 class Manager(submitit.helpers.Checkpointable):
     """Manages training with logging, scheduling, and checkpointing support.
@@ -548,7 +618,9 @@ class Manager(submitit.helpers.Checkpointable):
         # Flips to True if `_resolve_run_dir` detects the "SLURM says
         # requeue but no index exists" early-preempt scenario and falls
         # back to fresh-run resolution. `_resolve_load_path` reads it so
-        # it doesn't insist on a non-existent ``last.ckpt``.
+        # it doesn't insist on a non-existent ``last.ckpt``. Non-zero DDP
+        # ranks copy rank-0's value from the handoff record: every rank
+        # must resolve the same load path.
         self._early_preempt_fallback: bool = False
 
         self.compile = compile
@@ -602,6 +674,9 @@ class Manager(submitit.helpers.Checkpointable):
             )
             return
 
+        if not isinstance(resume_info, dict):
+            logging.warning(f"! {sidecar} must contain a JSON object — skipping resume")
+            return
         run_id = resume_info.get("id")
         if not run_id:
             logging.warning("! wandb_resume.json has no 'id' — skipping")
@@ -677,6 +752,9 @@ class Manager(submitit.helpers.Checkpointable):
             )
             return
 
+        if not isinstance(resume_info, dict):
+            logging.warning(f"! {sidecar} must contain a JSON object — skipping resume")
+            return
         run_name = resume_info.get("name")
         if not run_name:
             logging.warning("! trackio_resume.json has no 'name' — skipping")
@@ -740,6 +818,9 @@ class Manager(submitit.helpers.Checkpointable):
             )
             return
 
+        if not isinstance(resume_info, dict):
+            logging.warning(f"! {sidecar} must contain a JSON object — skipping resume")
+            return
         run_id = resume_info.get("id")
         if not run_id:
             logging.warning("! swanlab_resume.json has no 'id' — skipping")
@@ -820,6 +901,10 @@ class Manager(submitit.helpers.Checkpointable):
                 log_header(f"RunDirectory (rank {rank}, adopted from rank-0)")
                 logging.info(f"  run_dir: {self._run_dir}")
                 logging.info(f"  run_id:  {self._run_id}")
+                logging.info(
+                    f"  early_preempt_fallback: {self._early_preempt_fallback} "
+                    "(rank-0's decision)"
+                )
                 # Non-rank-0 doesn't write the index (rank-0 owns that); we
                 # just record what we adopted.
                 return self._run_dir
@@ -1149,12 +1234,23 @@ class Manager(submitit.helpers.Checkpointable):
         Atomic via temp+``replace`` so a rank-N reader never observes a
         partially-written file. The target path is naturally idempotent: if a
         previous launch with the same key crashed, this rewrite stomps it.
+
+        The JSON record also carries rank-0's early-preempt decision and the
+        ``SLURM_RESTART_COUNT`` it was made under. Non-zero ranks copy that
+        decision rather than re-deriving it from what *they* see on disk: a
+        rank that decided alone could start fresh while rank-0 resumes, and
+        DDP only syncs weights, not optimizer, scheduler or step state.
         """
         handoff = self._handoff_path(cache_dir, launch_key)
+        record = {
+            "run_dir": str(run_dir),
+            "restart_count": os.environ.get("SLURM_RESTART_COUNT", "0"),
+            "early_preempt_fallback": self._early_preempt_fallback,
+        }
         try:
             handoff.parent.mkdir(parents=True, exist_ok=True)
             tmp = handoff.with_name(handoff.name + ".tmp")
-            tmp.write_text(str(run_dir))
+            tmp.write_text(json.dumps(record))
             tmp.replace(handoff)
             logging.info(f"  rank-0 published handoff → {handoff}")
         except OSError as exc:
@@ -1165,22 +1261,37 @@ class Manager(submitit.helpers.Checkpointable):
     ) -> Optional[Path]:
         """Block (poll) until rank-0 has published a usable ``run_dir``.
 
-        Returns the published path, or ``None`` on timeout. The validity check
+        Returns the published path, or ``None`` on timeout, and adopts
+        rank-0's ``_early_preempt_fallback`` with it. The validity check
         (``is_dir()``) means rank-N never adopts a dangling pointer left over
-        from a stale prior launch with the same key.
+        from a stale prior launch with the same key, and the restart-count
+        check that it never adopts the record of an earlier attempt of the
+        same SLURM job, which shares the launch key.
         """
         handoff = self._handoff_path(cache_dir, launch_key)
+        restart_count = os.environ.get("SLURM_RESTART_COUNT", "0")
         deadline = time.monotonic() + _RANK_HANDOFF_TIMEOUT_S
         logged_waiting = False
         while time.monotonic() < deadline:
             try:
                 if handoff.is_file():
-                    candidate = handoff.read_text().strip()
-                    if candidate and Path(candidate).is_dir():
+                    record = json.loads(handoff.read_text())
+                    candidate = (
+                        record.get("run_dir") if isinstance(record, dict) else None
+                    )
+                    if (
+                        candidate
+                        and record.get("restart_count") == restart_count
+                        and Path(candidate).is_dir()
+                    ):
+                        self._early_preempt_fallback = bool(
+                            record.get("early_preempt_fallback")
+                        )
                         return Path(candidate)
-                    # Pointer present but invalid (rank-0 still mid-write or
-                    # stale crashed launch). Keep polling — rank-0 may rewrite.
-            except OSError:
+                    # Record present but unusable (rank-0 still mid-write, stale
+                    # crashed launch, or an earlier attempt of this job). Keep
+                    # polling — rank-0 rewrites it for this attempt.
+            except (OSError, ValueError):
                 pass
             if not logged_waiting:
                 logging.info(
@@ -1311,7 +1422,8 @@ class Manager(submitit.helpers.Checkpointable):
         When ``cache_dir`` is active:
         1. Every user ``ModelCheckpoint`` is redirected to
            ``run_dir/checkpoints/`` (preserving filename/monitor/etc.).
-        2. A **requeue checkpoint** (``last.ckpt``, saved every epoch) is
+        2. A **requeue checkpoint** (``last.ckpt``, saved after the first
+           completed training step and every epoch) is
            always added so that SLURM preemption recovery works even if the
            user's callbacks only save "best" models.
         """
@@ -1371,9 +1483,9 @@ class Manager(submitit.helpers.Checkpointable):
             # ``every_n_train_steps`` (when > 0) also saves ``last.ckpt``
             # mid-epoch, so a heavily-preempted (spot) run whose epoch never
             # finishes before preemption still has a checkpoint to resume from.
-            # 0 keeps the epoch-end-only behavior.
+            # 0 keeps just the first-step and epoch-end saves.
             every_n_steps = cfg.requeue_checkpoint_every_n_steps or None
-            requeue_saver = ModelCheckpoint(
+            requeue_saver = _RequeueCheckpoint(
                 dirpath=str(save_dir),
                 filename="last",
                 save_last=False,
@@ -1384,7 +1496,7 @@ class Manager(submitit.helpers.Checkpointable):
             )
             self._trainer.callbacks.append(requeue_saver)
             logging.info(
-                "  Added requeue checkpoint (filename='last', "
+                "  Added requeue checkpoint (filename='last', first step + epoch end, "
                 f"every_n_train_steps={every_n_steps})"
             )
         elif "SLURM_JOB_ID" in os.environ:
@@ -1656,6 +1768,8 @@ class Manager(submitit.helpers.Checkpointable):
 
         if exp.offline:
             previous_run = self._wandb_previous_dir(wandb_logger)
+            if previous_run is None:
+                return
             logging.info(f"  Found a previous run ({previous_run}), reusing config")
             with open(previous_run / "files/wandb-config.json", "r") as f:
                 last_config = json.load(f)
@@ -1688,6 +1802,8 @@ class Manager(submitit.helpers.Checkpointable):
         Returns:
             pl.LightningModule: The instantiated module ready for training.
         """
+        if hasattr(self, "_instantiated_module"):
+            return self._instantiated_module
         if not isinstance(self.module, pl.LightningModule):
             logging.info("  instantiating pl_module...")
             # with self._trainer.init_module():
@@ -1711,6 +1827,8 @@ class Manager(submitit.helpers.Checkpointable):
         Returns:
             pl.LightningDataModule: The instantiated data module ready for use.
         """
+        if hasattr(self, "_instantiated_data"):
+            return self._instantiated_data
         if not isinstance(self.data, pl.LightningDataModule):
             self._instantiated_data = hydra.utils.instantiate(
                 self.data, _convert_="object", _recursive_=False
@@ -1784,7 +1902,9 @@ class Manager(submitit.helpers.Checkpointable):
 
         # --- precision: default to bf16-mixed when supported & unset ---
         if not self._cfg_has("precision"):
-            if torch.cuda.is_available() and torch.cuda.is_bf16_supported():
+            if self._wants_tpu() or (
+                torch.cuda.is_available() and torch.cuda.is_bf16_supported()
+            ):
                 self.trainer["precision"] = "bf16-mixed"
                 logging.info("  make_it_fast: trainer.precision → bf16-mixed")
             else:
@@ -1835,6 +1955,43 @@ class Manager(submitit.helpers.Checkpointable):
             f"(find_unused_parameters={find_unused}, gradient_as_bucket_view=True)"
         )
 
+    def _wants_tpu(self) -> bool:
+        """True if the trainer config asks for ``accelerator: tpu`` and one is usable."""
+        from .utils.tpu import TPU_DEVICE_TYPE, is_tpu_available
+
+        cfg = self.trainer
+        if not isinstance(cfg, (dict, DictConfig)):
+            return False
+        return cfg.get("accelerator", None) == TPU_DEVICE_TYPE and is_tpu_available()
+
+    def _launch_multi_chip_tpu(self) -> None:
+        """Start one worker per chip for a multi-chip ``accelerator: tpu`` run."""
+        from .utils.tpu import TPU_DEVICE_TYPE, TPUAccelerator, launch_tpu_workers
+
+        cfg = self.trainer
+        if not isinstance(cfg, (dict, DictConfig)):
+            return
+        # only the config and the import are checked: the launching process
+        # must not touch a chip
+        if cfg.get("accelerator", None) != TPU_DEVICE_TYPE:
+            return
+        try:
+            import torch_tpu  # noqa: F401
+        except ImportError:
+            return
+        launch_tpu_workers(TPUAccelerator.parse_devices(cfg.get("devices", None)))
+
+    def _resolve_tpu_accelerator(self) -> None:
+        """Route ``accelerator: tpu`` through ``torch_tpu`` when it is installed.
+
+        Without ``torch_tpu`` the config is left alone, so Lightning's own
+        (``torch_xla``) handling and error message still apply.
+        """
+        from .utils.tpu import resolve_tpu_trainer_config
+
+        if self._wants_tpu():
+            resolve_tpu_trainer_config(self.trainer)
+
     def __call__(self):
         """Run a full training loop — seed, build, checkpoint, fit, teardown.
 
@@ -1864,6 +2021,7 @@ class Manager(submitit.helpers.Checkpointable):
             ``Manager`` handles SLURM preemption, deterministic run IDs, and
             multi-logger resume logic that ``Trainer`` alone does not provide.
         """
+        self._launch_multi_chip_tpu()
         log_header("WorkingDirectory")
         logging.info(f"  cwd: {Path().resolve()}")
         log_header("Seed")
@@ -1879,6 +2037,7 @@ class Manager(submitit.helpers.Checkpointable):
         # make_it_fast(): fill in bf16-mixed precision + tuned DDP comm for any
         # config-dict trainer (only where the user left them unset).
         self._apply_fast_trainer_defaults()
+        self._resolve_tpu_accelerator()
 
         if isinstance(self.trainer, pl.Trainer):
             self._trainer = self.trainer
@@ -1977,7 +2136,12 @@ class Manager(submitit.helpers.Checkpointable):
 
         if self.compile:
             logging.warning("Compiling module!")
-            self.instantiated_module.compile()
+            from .utils.tpu import TPU_DEVICE_TYPE, TPUAccelerator
+
+            if isinstance(self._trainer.accelerator, TPUAccelerator):
+                self.instantiated_module.compile(backend=TPU_DEVICE_TYPE, dynamic=False)
+            else:
+                self.instantiated_module.compile()
 
         fit_kwargs = {
             "datamodule": self.instantiated_data,
@@ -2372,6 +2536,8 @@ class Manager(submitit.helpers.Checkpointable):
             trainer = OmegaConf.create(trainer)
         if type(trainer) is DictConfig:
             self.trainer: DictConfig = copy.deepcopy(trainer)
+            # Hydra configs are in struct mode, and keys get added later on
+            OmegaConf.set_struct(self.trainer, False)
             logging.debug("  trainer config saved")
         elif isinstance(trainer, pl.Trainer):
             self.trainer = trainer
@@ -2394,6 +2560,7 @@ class Manager(submitit.helpers.Checkpointable):
             raise ValueError(
                 f"`module` must be a dict, DictConfig or pl.LightningModule, not {type(module)}"
             )
+        self.__dict__.pop("_instantiated_module", None)
 
     def _register_data(self, data):
         if type(data) is dict:
@@ -2408,3 +2575,4 @@ class Manager(submitit.helpers.Checkpointable):
             raise ValueError(
                 f"`data` must be a dict, DictConfig or pl.LightningDataModule, not {type(data)}"
             )
+        self.__dict__.pop("_instantiated_data", None)

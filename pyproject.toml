@@ -8,11 +8,16 @@ description = "Stable Pretraining Library for Self-Supervised Learning"
 authors = []
 license = {text = "MIT"}
 readme = {file = "README.md", content-type = "text/markdown"}
+requires-python = ">=3.11"
 dependencies = [
     # torch>=2.4 / lightning>=2.4 required for FSDP2 (torch fully_shard +
     # Lightning's ModelParallelStrategy); see stable_pretraining.utils.fsdp2.
     "torch>=2.4",
-    "torchvision",
+    # torchvision>=0.21 (paired with torch 2.6) made ``Transform.make_params``
+    # and ``Transform.transform`` the public hooks (``_get_params`` /
+    # ``_transform`` before). ``stable_pretraining.data.transforms`` calls
+    # both, so older torchvision raises AttributeError at call time.
+    "torchvision>=0.21",
     "torchmetrics",
     "lightning>=2.4",
     "hydra-core",
@@ -68,7 +73,19 @@ spt = "stable_pretraining.cli:app"
 stablepretraining_callbacks = "stable_pretraining.callbacks.factories:default"
 
 [tool.setuptools]
-packages = ["stable_pretraining"]
+include-package-data = false
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
+
+[tool.setuptools.packages.find]
+include = ["stable_pretraining*"]
+exclude = ["stable_pretraining.tests*"]
+
+[tool.setuptools.package-data]
+"stable_pretraining" = ["py.typed", "*.pyi"]
+"stable_pretraining.backbone" = ["licenses/*"]
+"stable_pretraining.methods.lehami" = ["NOTICE"]
+"stable_pretraining.methods.lewm.components" = ["LICENSE"]
+"stable_pretraining.web" = ["assets/*.html", "assets/*.js", "assets/*.css"]
 
 [tool.setuptools_scm]
 tag_regex = "^v(?P<version>.+)$"
@@ -90,6 +107,11 @@ swanlab = ["swanlab>=0.8.0"]
 # DeepSpeed ZeRO sharding (partial: single-optimizer methods only; FSDP2 is the
 # preferred sharding path and needs no extra dep). Strategy: "deepspeed_stage_3".
 deepspeed = ["deepspeed"]
+# Google TPUs through torch_tpu (experimental; Linux x86_64 wheels only). See
+# stable_pretraining.utils.tpu. Trainer config: ``accelerator: tpu``.
+tpu = [
+    "torch_tpu>=0.3.0; sys_platform == 'linux' and platform_machine == 'x86_64'",
+]
 # Development and documentation tools
 dev = [
     "pytest",
@@ -108,6 +130,26 @@ dev = [
     "myst-parser",
 ]
 
+[dependency-groups]
+# Same tools as the ``dev`` extra, so a plain ``uv sync`` gives a full dev
+# environment while ``pip install -e ".[dev]"`` keeps working.
+dev = ["stable-pretraining[dev]"]
+
+[tool.uv]
+# torch_tpu needs torch>=2.15 on Python 3.15+, which the torch pin below rules
+# out (torch 2.13 has no 3.15 wheels either).
+environments = ["python_version < '3.15'"]
+# Pinned so seeded loss values in the integration tests stay consistent between
+# CI and local runs; ``uv.lock`` carries these versions.
+constraint-dependencies = [
+    "torch==2.13.0",
+    "torchvision==0.28.0",
+    "numpy==2.4.4",
+    "timm==1.0.26",
+    "transformers==5.10.4",
+    "lightning==2.6.6",
+]
+
 
 [tool.ruff.lint]
 select = ["E4", "E7", "E9", "F", "D"]
@@ -118,3 +160,13 @@ convention = "google"
 
 [tool.ruff.format]
 docstring-code-format = true
+
+[tool.coverage.run]
+source = ["stable_pretraining"]
+omit = ["*/tests/*", "*/test_*", "stable_pretraining/_version.py"]
+relative_files = true
+
+[tool.coverage.report]
+precision = 2
+# The reporting job has a fresh checkout without this installation-generated file.
+omit = ["stable_pretraining/_version.py"]

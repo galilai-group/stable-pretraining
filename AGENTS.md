@@ -8,11 +8,11 @@
 
 ```
 stable_pretraining/
-  __init__.py       # lazy-loaded public API (PEP 562); add new exports here
+  __init__.py       # lazy-loaded public API (PEP 562); method exports come from the method folders
   module.py         # Module — LightningModule all methods share; wraps user forward fn
   manager.py        # Manager — programmatic entry point; prefer over Trainer directly
-  forward.py        # forward functions (simclr, byol, …)
-  methods/          # LightningModule subclasses, one per SSL method
+  forward.py        # spt.forward namespace: supervised + every method's forward fn (lazy)
+  methods/          # one folder per SSL method (forward fn, preset class, meta, losses)
   callbacks/        # evaluation and training callbacks (OnlineProbe, OnlineKNN, RankMe, …)
   losses/           # loss classes ({Method}Loss naming convention)
   backbone/         # encoder wrappers (torchvision, timm, HuggingFace)
@@ -152,7 +152,7 @@ model = spt.SimCLR(backbone=backbone, projector=projector, temperature=0.5, lr=1
 
 | Component | Convention | Example |
 |-----------|-----------|---------|
-| Forward functions | `{method}_forward` (snake_case) | `simclr` |
+| Forward functions | `{method}` (snake_case) | `simclr` |
 | Loss classes | `{Method}Loss` (CamelCase) | `NTXEntLoss`, `BYOLLoss` |
 | Method classes | `{Method}` (CamelCase) | `SimCLR`, `BYOL`, `DINOv2` |
 | Callbacks | Descriptive CamelCase, no suffix | `OnlineProbe`, `RankMe` |
@@ -161,38 +161,70 @@ model = spt.SimCLR(backbone=backbone, projector=projector, temperature=0.5, lr=1
 
 ## How to add a new SSL method
 
-1. **Forward function** — add `{method}_forward` to `stable_pretraining/forward.py`:
-   - Signature: `def {method}_forward(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tensor]:`
-   - Full Google-style docstring with `Args:`, `Returns:`, and `Note:` sections
-   - Follow the existing pattern: handle multi-view vs single-view, log loss, return dict with `"embedding"` and `"loss"`
+A method is one folder; adding one edits **no shared file**. Copy
+`stable_pretraining/methods/simclr/` and `stable_pretraining/tests/methods/simclr/`:
 
-2. **Loss class** — add `{Method}Loss` to `stable_pretraining/losses/{method}.py`, export from `stable_pretraining/losses/__init__.py`
+```
+stable_pretraining/methods/<name>/
+    __init__.py   # relative imports + literal __all__ (class, forward fn, method-specific losses)
+    forward.py    # def <name>(self, batch, stage) -> dict  — the ONLY implementation of the logic
+    method.py     # class <Name>(Method): forward_fn = <name>; meta = META; builds components in __init__
+    meta.py       # META = MethodMeta(name, family, summary, citation=Citation(key, short, url, bibtex), losses, callbacks)
+    loss.py       # optional: losses used only by this method (shared ones stay in stable_pretraining/losses/)
+    callbacks.py  # optional: callbacks used only by this method
+    modules.py    # optional: method-specific nn.Modules (heads, encoders)
+    NOTICE        # optional: license text of ported code (referenced from THIRD_PARTY.md)
+    docs.rst      # optional: extra documentation shown on the method's docs page
+    guide.md      # optional: long-form guide linked from the method's docs page (or guide.rst)
+    THIRD_PARTY.md  # optional: third-party notice section (ported code, licenses)
+stable_pretraining/tests/methods/<name>/
+    smoke.py      # build() -> tiny instance; make_batch(stage) -> batch dict;
+                  # tensor_inputs() (optional); single_tensor_input() (optional)
+    test_<name>*.py
+```
 
-3. **Method class** — add `{Method}` LightningModule to `stable_pretraining/methods/{method}.py`
+Rules (enforced by `stable_pretraining/tests/methods/test_contract.py` and by
+`Method.__init_subclass__`):
 
-4. **Export from methods** — add to `stable_pretraining/methods/__init__.py`:
-   ```python
-   from .{method} import {Method}
-   ```
-   and add `"{Method}"` to `__all__`
+1. The class subclasses `stable_pretraining.methods.Method` and must not define
+   `forward` or any `*_step` hook — `model(batch, stage=...)` and `model(*tensors)`
+   both run `forward_fn`, so the preset and `spt.Module(forward=spt.forward.<name>, ...)`
+   always run the same code.
+2. The forward function signature is `(self, batch: dict, stage: str) -> dict`; in
+   training it returns a scalar `"loss"`, in evaluation at least `"embedding"`.
+3. A default optimizer recipe, if the method has one, is set as `self.optim` in
+   `__init__`; constructors never take an `optim` argument.
+4. The class (or forward function) docstring cites the paper with
+   ``:cite:`<key>` ``, where `<key>` is `META.citation.key`.
+5. Public names are unique across method folders, and `__init__.py` exports only
+   from the submodules listed above.
+6. A tensor call that does not have the inputs to train (e.g. one view for a
+   two-view method) only embeds: the packer declares when a call trains with
+   `@trains_when(...)` and such a call returns no loss and updates no queue,
+   bank or EMA state.
+7. `tests/methods/golden.json` pins two SGD steps of `smoke.build()`. Record a new
+   method's values (or an intended numerical change) with
+   `python -m stable_pretraining.tests.methods.test_golden <name>`.
 
-5. **Top-level export** — add to `_LAZY_ATTRS` in `stable_pretraining/__init__.py`:
-   ```python
-   "{Method}": ("stable_pretraining.methods.{method}", "{Method}"),
-   ```
-   and add `"{Method}"` to `__all__`
-
-6. **Method catalog** — add a row to `METHODS.md` with all columns filled in
-
-7. **Type annotations** — ensure the forward function has full annotations including `-> dict[str, torch.Tensor]`
+Everything that lists methods — `METHODS.md`, the README method table,
+`THIRD_PARTY_NOTICES.md`, `stable_pretraining/__init__.pyi`, the docs method pages and
+bibliography, and the `spt.<Class>` / `spt.forward.<fn>` / `spt.losses.<Loss>` exports —
+is derived from the folders (`python -m stable_pretraining._generate`; a workflow
+refreshes the committed files after each merge to `main`). Do not edit them by hand.
 
 ## How to run examples and tests
 
 **Install:**
 ```bash
-pip install -e ".[dev]"          # includes pytest, ruff, sphinx
+uv sync                          # locked dev environment (pytest, ruff, sphinx) in .venv
+uv sync --extra jax              # add an optional extra
+pip install -e ".[dev]"          # pip alternative (unlocked)
 pip install -e .                 # core only
 ```
+
+Prefix commands with `uv run` (e.g. `uv run spt ...`, `uv run pytest ...`) or
+activate `.venv`. After changing dependencies in `pyproject.toml`, run `uv lock`
+and commit `uv.lock`.
 
 **Run an example:**
 ```bash
@@ -207,7 +239,7 @@ python examples/supervised_learning.py                         # Python script
 python -m pytest stable_pretraining/tests -m unit --verbose    # CI default (fast)
 python -m pytest stable_pretraining/tests -m integration       # integration tests
 python -m pytest -m "not slow"                                 # skip slow tests
-# Markers: unit, integration, gpu, slow, download, ddp
+# Markers: unit, integration, gpu, slow, download, ddp, tpu
 ```
 
 **Lint:**
@@ -360,7 +392,7 @@ The authoritative registry lives in `stable_pretraining.callbacks.utils.ORDER_SE
 
 - **Do not** modify `stable_pretraining/__init__.py` lazy-loading machinery without reading it fully first — PEP 562 `__getattr__` is in use and changes break all lazy imports
 - **Do not** add public functions without type annotations and Google-style docstrings
-- **Do not** add a new method class without a corresponding entry in `METHODS.md` and a forward function in `forward.py` (where applicable)
+- **Do not** add a method outside its own folder, or edit generated listings (`METHODS.md`, README method table, `__init__.pyi` method block, `THIRD_PARTY_NOTICES.md` method block) by hand
 - **Do not** change loss function implementations without running tests
 - **Do not** use deep module imports in example code — use the top-level namespace (`import stable_pretraining as spt; spt.SimCLR`)
 - **Do not** add comments that explain *what* code does — only add comments for *why* (hidden constraints, non-obvious invariants, workarounds)

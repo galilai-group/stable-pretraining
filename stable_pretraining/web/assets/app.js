@@ -2073,9 +2073,10 @@
         y: {
           distr: state.logY ? 3 : 1,
           // uPlot loops forever when a linear scale collapses to min == max
-          // (leeoniya/uPlot#1084); widen near-constant series first.
+          // (leeoniya/uPlot#1084); widen near-constant series first. It already
+          // handles exactly constant ones.
           range: state.logY ? undefined : (u, min, max) => {
-            if (min != null && max != null && max - min <= Math.abs(max) * 1e-6) {
+            if (min != null && max != null && min !== max && max - min <= Math.abs(max) * 1e-5) {
               const pad = Math.max(Math.abs(max) * 1e-3, 1e-9);
               return [min - pad, max + pad];
             }

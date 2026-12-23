@@ -11,7 +11,5 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v3
-      - uses: actions/setup-python@v3
-      - run: pip install setuptools
-      - run: pip install pre-commit
-      - run: pre-commit run --all-files --verbose --show-diff-on-failure
+      - uses: astral-sh/setup-uv@v6
+      - run: uvx pre-commit run --all-files --verbose --show-diff-on-failure

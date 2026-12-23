@@ -1,3 +1,4 @@
+import math
 from itertools import islice
 from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
@@ -56,7 +57,7 @@ class Transform(v2.Transform):
         if base not in x:
             return base
         ctr = 0
-        while f"{base}_{ctr}" in base:
+        while f"{base}_{ctr}" in x:
             ctr += 1
         return f"{base}_{ctr}"
 
@@ -71,7 +72,7 @@ def to_image(
 ) -> tv_tensors.Image:
     """See :class:`~torchvision.transforms.v2.ToImage` for details."""
     if isinstance(input, np.ndarray):
-        output = torch.from_numpy(np.atleast_3d(input)).transpose(-3, -1).contiguous()
+        output = torch.from_numpy(np.atleast_3d(input)).movedim(-1, -3).contiguous()
     elif isinstance(input, PIL.Image.Image):
         output = torchvision.transforms.functional.pil_to_tensor(input)
     elif isinstance(input, torch.Tensor):
@@ -170,6 +171,7 @@ class RoutingTransform(Transform):
     """Applies a routing callable to conditionally apply a transform from many candidates."""
 
     def __init__(self, router: callable, transforms: Union[list, tuple, dict]):
+        super().__init__()
         self.router = router
         self.transforms = transforms
 
@@ -194,7 +196,11 @@ class WrapTorchTransform(Transform, v2.Lambda):
 
 
 class RandomSolarize(Transform, v2.RandomSolarize):
-    """Randomly solarize image by inverting pixel values above threshold."""
+    """Randomly solarize image by inverting pixel values above threshold.
+
+    ``threshold`` is in the input's pixel range: e.g. ``128`` for PIL or uint8
+    images, ``0.5`` for float tensors in [0, 1].
+    """
 
     def __init__(self, threshold, p=0.5, source: str = "image", target: str = "image"):
         super().__init__(threshold, p)
@@ -528,7 +534,7 @@ class PILGaussianBlur(Transform):
 
 
 class UniformTemporalSubsample(Transform):
-    """``nn.Module`` wrapper for ``pytorchvideo.transforms.functional.uniform_temporal_subsample``."""
+    """Select evenly spaced frames along the specified temporal dimension."""
 
     def __init__(
         self,
@@ -537,14 +543,23 @@ class UniformTemporalSubsample(Transform):
         source: str = "video",
         target: str = "video",
     ):
-        super().__init__(num_samples, temporal_dim)
+        super().__init__()
+        if num_samples < 1:
+            raise ValueError("num_samples must be positive")
+        self.num_samples = num_samples
+        self.temporal_dim = temporal_dim
         self.source = source
         self.target = target
 
-    def forward(self, x: dict) -> torch.Tensor:
-        self.nested_set(
-            x, super().forward(self, self.nested_get(x, self.source)), self.target
-        )
+    def forward(self, x: dict) -> dict:
+        video = self.nested_get(x, self.source)
+        count = video.shape[self.temporal_dim]
+        if count == 0:
+            raise ValueError("Cannot sample a video with no frames")
+        indices = torch.linspace(
+            0, count - 1, self.num_samples, device=video.device
+        ).long()
+        self.nested_set(x, video.index_select(self.temporal_dim, indices), self.target)
         return x
 
 
@@ -552,6 +567,9 @@ class RandomContiguousTemporalSampler(Transform):
     """Randomly sample contiguous frames from a video sequence."""
 
     def __init__(self, source, target, num_frames, frame_subsampling: int = 1):
+        super().__init__()
+        if num_frames < 1 or frame_subsampling < 1:
+            raise ValueError("num_frames and frame_subsampling must be positive")
         self.source = source
         self.target = target
         self.num_frames = num_frames
@@ -560,8 +578,10 @@ class RandomContiguousTemporalSampler(Transform):
     def __call__(self, x):
         metadata = self.nested_get(x, self.source).get_metadata()
         T = int(metadata["video"]["duration"][0] * metadata["video"]["fps"][0])
-        covering = self.num_frames * self.frame_subsampling
-        start = torch.randint(low=0, high=T - covering, size=(1,)).item()
+        covering = (self.num_frames - 1) * self.frame_subsampling + 1
+        if T < covering:
+            raise ValueError(f"Video has {T} frames but sampling requires {covering}")
+        start = torch.randint(low=0, high=T - covering + 1, size=(1,)).item()
         video_frames = []  # video frame buffer
 
         # Seek and return frames
@@ -778,9 +798,10 @@ class RandomResizedCrop(Transform, v2.RandomResizedCrop):
         self.target = target
 
     def __call__(self, x):
-        params = self.make_params([self.nested_get(x, self.source)])
-
         candidates = self.nested_get(x, self.source)
+        params = self.make_params(
+            list(candidates) if isinstance(candidates, (tuple, list)) else [candidates]
+        )
         if type(candidates) in [tuple, list]:
             out = [self.transform(c, params) for c in candidates]
             self.nested_set(x, out, self.target)
@@ -1206,6 +1227,66 @@ class ContextTargetsMultiBlockMask(Transform):
         return x
 
 
+class IWMAction(Transform):
+    """Encode the photometric action mapping a source view to a target view.
+
+    Image World Models (Garrido et al. 2024) condition their predictor on the
+    transformation ``a_{x->y}`` between views. Reads the parameters recorded by
+    :class:`ColorJitter` in both views, and by :class:`RandomGrayscale`,
+    :class:`GaussianBlur` and :class:`RandomSolarize` in the source, and writes::
+
+        [brightness, contrast, saturation, hue, grayscale, blur, solarize]
+
+    Brightness, contrast and saturation are multiplicative, so they are encoded
+    as target / source factor ratios; hue is additive, so as target - source
+    (matching the actions shown in the paper's Fig. 1). A skipped or absent
+    jitter counts as the identity and an absent destructive augmentation as not
+    applied, so ``[1, 1, 1, 0, 0, 0, 0]`` means no transformation. The random
+    order in which ColorJitter applies its four adjustments is not encoded.
+
+    Args:
+        source_view: Key of the source view.
+        target_view: Key of the target view.
+        target: Key the action is written to.
+    """
+
+    _IDENTITY_JITTER = (1.0, 1.0, 1.0, 0.0)
+
+    def __init__(
+        self,
+        source_view: str = "source",
+        target_view: str = "target",
+        target: str = "action",
+    ):
+        super().__init__()
+        self.source_view = source_view
+        self.target_view = target_view
+        self.target = target
+
+    def _jitter(self, view):
+        params = view.get("ColorJitter")
+        if params is None or not params.any():
+            return torch.tensor(self._IDENTITY_JITTER)
+        return params[:4]
+
+    def __call__(self, x):
+        source = self.nested_get(x, self.source_view)
+        target = self.nested_get(x, self.target_view)
+        jitter_s, jitter_t = self._jitter(source), self._jitter(target)
+        blur = source.get("GaussianBlur")
+        destructive = torch.tensor(
+            [
+                float(source.get("RandomGrayscale", False)),
+                float(blur is not None and bool(blur.any())),
+                float(source.get("RandomSolarize", False)),
+            ]
+        )
+        x[self.target] = torch.cat(
+            [jitter_t[:3] / jitter_s[:3], jitter_t[3:] - jitter_s[3:], destructive]
+        )
+        return x
+
+
 class RandomMask(Transform):
     r"""Creates a random MAE-style mask for an image.
 
@@ -1293,6 +1374,87 @@ class RandomMask(Transform):
         return x
 
 
+def _rgb_to_lab(image: torch.Tensor) -> torch.Tensor:
+    """Convert a float RGB tensor in [0, 1] to CIE Lab space.
+
+    Args:
+        image: Tensor of shape ``(..., 3, H, W)`` with values in ``[0, 1]``
+            (sRGB, D65 white point).
+
+    Returns:
+        Tensor of the same shape with channel 0 = L (``[0, 100]``) and
+        channels 1, 2 = a, b (roughly ``[-128, 127]``).
+    """
+    r, g, b = image[..., 0:1, :, :], image[..., 1:2, :, :], image[..., 2:3, :, :]
+
+    def _linearize(c):
+        return torch.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055).pow(2.4))
+
+    r, g, b = _linearize(r), _linearize(g), _linearize(b)
+    x = (0.4124564 * r + 0.3575761 * g + 0.1804375 * b) / 0.95047
+    y = 0.2126729 * r + 0.7151522 * g + 0.0721750 * b
+    z = (0.0193339 * r + 0.1191920 * g + 0.9503041 * b) / 1.08883
+
+    delta = 6.0 / 29.0
+
+    def _f(t):
+        return torch.where(
+            t > delta**3,
+            t.clamp(min=1e-8).pow(1.0 / 3.0),
+            t / (3 * delta**2) + 4.0 / 29.0,
+        )
+
+    fx, fy, fz = _f(x), _f(y), _f(z)
+    light = 116.0 * fy - 16.0
+    a = 500.0 * (fx - fy)
+    b_chan = 200.0 * (fy - fz)
+    return torch.cat([light, a, b_chan], dim=-3)
+
+
+class RGBToLabViews(Transform):
+    """Split an RGB image into CMC's luminance (L) and chrominance (ab) views.
+
+    Converts the image at ``source`` to CIE Lab space and emits it as two
+    views sharing the same spatial content: a single-channel L view and a
+    two-channel ab view, each roughly normalized to ``[-1, 1]``. This lets
+    CMC :cite:`tian2020contrastive` treat different color-space channels of
+    one augmented crop as the two "views" to contrast, instead of two
+    independently augmented images. Apply this as the *last* step of the
+    transform chain, after any spatial augmentation (crop/flip) — color
+    jitter should be avoided since it would corrupt the ab signal.
+
+    Used by :func:`stable_pretraining.forward.cmc`.
+
+    Args:
+        source: Key of the RGB image tensor in the sample dict (default ``"image"``).
+
+    Example:
+        ::
+
+            from stable_pretraining.data import transforms
+
+            train_transform = transforms.Compose(
+                transforms.RGB(),
+                transforms.RandomResizedCrop((32, 32), scale=(0.2, 1.0)),
+                transforms.RandomHorizontalFlip(p=0.5),
+                transforms.ToImage(),
+                transforms.RGBToLabViews(),
+            )
+    """
+
+    def __init__(self, source: str = "image"):
+        super().__init__()
+        self.source = source
+
+    def __call__(self, x) -> Any:
+        lab = _rgb_to_lab(self.nested_get(x, self.source))
+        l_view = x.copy()
+        l_view[self.source] = lab[0:1] / 50.0 - 1.0
+        ab_view = x.copy()
+        ab_view[self.source] = lab[1:3] / 110.0
+        return {"views": [l_view, ab_view]}
+
+
 # class RandomClassSwitch(v2.Transform):
 #     def __init__(
 #         self,
@@ -1323,3 +1485,94 @@ class RandomMask(Transform):
 #         else:
 #             sample[self.new_key] = sample[self.label_key]
 #         return sample
+
+
+class AlignedMultiCrop(Transform):
+    """Square crops of one image whose patches fall on a shared grid.
+
+    The image is cropped once (random aspect ratio, as large as it allows),
+    resized to a square whose side is a multiple of ``patch_size`` and flipped
+    half of the time. Every view is then cut from that square at a random
+    position on the patch grid, without resizing, so that where two views
+    overlap their patches cover the same pixels. This is the view construction
+    of JEM (Seitzer et al., 2026).
+
+    Args:
+        sizes: Side in pixels of each view by name; ``"teacher"`` is required
+            and every side is a multiple of ``patch_size``.
+        transform: Applied to each view on its own, after the crop (e.g.
+            photometric augmentations and ``ToImage``).
+        patch_size: Side of a patch in pixels.
+        scale: Range of the share of the cropped image that the teacher view covers.
+        ratio: Range of the aspect ratio of the crop taken from the image.
+        min_overlap: Least share of a view's patches that lies in the teacher view.
+
+    Returns:
+        Dict of views by name. Each is a copy of the sample with its own
+        ``"image"`` and with ``"offset"``, the patch row and column of the
+        view's top left corner on the grid.
+    """
+
+    def __init__(
+        self,
+        sizes: dict[str, int],
+        transform=None,
+        patch_size: int = 16,
+        scale: Tuple[float, float] = (0.32, 1.0),
+        ratio: Tuple[float, float] = (3.0 / 4.0, 4.0 / 3.0),
+        min_overlap: float = 0.1,
+    ):
+        super().__init__()
+        if "teacher" not in sizes or any(s % patch_size for s in sizes.values()):
+            raise ValueError(
+                f"sizes needs a 'teacher' view and multiples of {patch_size}, got {sizes}"
+            )
+        self.sizes = sizes
+        self.view_transform = transform
+        self.patch_size = patch_size
+        self.scale = scale
+        self.ratio = ratio
+        self.min_overlap = min_overlap
+
+    def __call__(self, x):
+        image = x["image"]
+        _, height, width = query_chw([image])
+        patch, teacher = self.patch_size, self.sizes["teacher"]
+
+        aspect = math.exp(torch.empty(1).uniform_(*map(math.log, self.ratio)).item())
+        crop_width = min(width, round(height * aspect))
+        crop_height = min(height, round(crop_width / aspect))
+        top = torch.randint(height - crop_height + 1, (1,)).item()
+        left = torch.randint(width - crop_width + 1, (1,)).item()
+        share = torch.empty(1).uniform_(*self.scale).item()
+        side = max(teacher, round(teacher / math.sqrt(share) / patch) * patch)
+        image = F.resized_crop(
+            image, top, left, crop_height, crop_width, [side, side], antialias=True
+        )
+        if torch.rand(1) < 0.5:
+            image = F.horizontal_flip(image)
+
+        def place(size: int) -> torch.Tensor:
+            return torch.randint((side - size) // patch + 1, (2,))
+
+        offsets = {"teacher": place(teacher)}
+        teacher_end = offsets["teacher"] + teacher // patch
+        for name, size in self.sizes.items():
+            while name not in offsets:
+                offset = place(size)
+                shared = torch.minimum(offset + size // patch, teacher_end)
+                shared = (shared - torch.maximum(offset, offsets["teacher"])).clamp(0)
+                if shared.prod() >= self.min_overlap * (size // patch) ** 2:
+                    offsets[name] = offset
+
+        views = {}
+        for name, offset in offsets.items():
+            top, left = (offset * patch).tolist()
+            size = self.sizes[name]
+            view = {
+                **x,
+                "image": F.crop(image, top, left, size, size),
+                "offset": offset,
+            }
+            views[name] = self.view_transform(view) if self.view_transform else view
+        return views
