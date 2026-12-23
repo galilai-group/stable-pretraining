@@ -54,11 +54,37 @@ def test_sigterm_preempt_handler_noop_when_sigusr2_missing(monkeypatch):
     )
     spt_manager._install_sigterm_preempt_handler()
 
+    # Verify cross-platform valid signal forwarding & default-handler warning path
+    prior_term = signal.getsignal(signal.SIGTERM)
+    prior_int = signal.getsignal(signal.SIGINT)
+    try:
+        signal.signal(signal.SIGINT, signal.SIG_DFL)
+        monkeypatch.setattr(
+            spt_manager.submitit.JobEnvironment,
+            "_usr_sig",
+            staticmethod(lambda: int(signal.SIGINT)),
+        )
+        spt_manager._install_sigterm_preempt_handler()
+        assert "_install_sigterm_preempt_handler" in getattr(
+            signal.getsignal(signal.SIGTERM), "__qualname__", ""
+        )
+    finally:
+        signal.signal(signal.SIGTERM, prior_term)
+        signal.signal(signal.SIGINT, prior_int)
+
 
 class _FakeDist:
-    def __init__(self, name: str, version: str, direct_url: dict | str | None = None):
-        self.metadata = {"Name": name, "Version": version}
+    def __init__(
+        self,
+        name: str | None,
+        version: str,
+        direct_url: dict | str | None = None,
+        *,
+        raise_on_read: bool = False,
+    ):
+        self.metadata = {"Name": name, "Version": version} if name is not None else {}
         self.version = version
+        self._raise_on_read = raise_on_read
         if isinstance(direct_url, str):
             self._direct_url = direct_url
         else:
@@ -67,6 +93,8 @@ class _FakeDist:
             )
 
     def read_text(self, filename: str):
+        if self._raise_on_read:
+            raise FileNotFoundError(filename)
         if filename == "direct_url.json":
             return self._direct_url
         return None
@@ -83,7 +111,8 @@ def test_packages_info_falls_back_to_importlib_metadata_when_pip_absent(monkeypa
         )
 
     fake_dists = [
-        _FakeDist("torch", "2.6.0"),
+        _FakeDist(None, "0.0.0"),
+        _FakeDist("torch", "2.6.0", raise_on_read=True),
         _FakeDist(
             "stable-pretraining",
             "0.2.0",
@@ -106,6 +135,21 @@ def test_packages_info_falls_back_to_importlib_metadata_when_pip_absent(monkeypa
                 "vcs_info": {"vcs": "git", "commit_id": "deadbeef1234"},
             },
         ),
+        _FakeDist(
+            "branch-pkg",
+            "0.3.0",
+            direct_url={
+                "url": "https://github.com/example/branch-pkg.git",
+                "vcs_info": {"vcs": "git"},
+            },
+        ),
+        _FakeDist(
+            "wheel-url-pkg",
+            "1.2.3",
+            direct_url={
+                "url": "https://files.example.com/wheel_url_pkg-1.2.3-py3-none-any.whl",
+            },
+        ),
         # Duplicate normalized name later on sys.path must be deduplicated
         _FakeDist("stable_pretraining", "0.1.9"),
     ]
@@ -116,24 +160,44 @@ def test_packages_info_falls_back_to_importlib_metadata_when_pip_absent(monkeypa
     )
 
     info = env_info.EnvironmentDumpCallback()._get_packages_info()
-    assert info["total_packages"] == 4
+    assert info["total_packages"] == 6
     assert info["key_packages"] == {
+        "branch-pkg": "0.3.0",
         "custom-jepa": "0.1.0",
         "malformed-pkg": "1.0.0",
         "stable-pretraining": "0.2.0",
         "torch": "2.6.0",
+        "wheel-url-pkg": "1.2.3",
     }
     lines = info["pip_freeze"].strip().splitlines()
     assert lines == [
+        "branch-pkg @ git+https://github.com/example/branch-pkg.git",
         "custom-jepa @ git+https://github.com/example/custom-jepa.git@deadbeef1234",
         "malformed-pkg==1.0.0",
         "-e file:///workspace/monorepo#subdirectory=stable-pretraining",
         "torch==2.6.0",
+        "wheel-url-pkg @ https://files.example.com/wheel_url_pkg-1.2.3-py3-none-any.whl",
     ]
 
 
+def test_packages_from_metadata_handles_unexpected_discovery_error(monkeypatch):
+    """Gracefully report error payload if importlib.metadata.distributions itself raises."""
+
+    def _boom():
+        raise RuntimeError("corrupted site-packages metadata")
+
+    monkeypatch.setattr(env_info.importlib.metadata, "distributions", _boom)
+    info = env_info.EnvironmentDumpCallback()._get_packages_from_metadata()
+    assert info["total_packages"] == 0
+    assert info["key_packages"] == {}
+    assert (
+        "Error getting package metadata: corrupted site-packages metadata"
+        in info["pip_freeze"]
+    )
+
+
 def test_packages_info_preserves_error_on_unrelated_pip_failure(monkeypatch):
-    """Unrelated pip CalledProcessError must record failure rather than fabricating metadata versions."""
+    """Unrelated pip CalledProcessError (bytes or None output) must record failure cleanly."""
 
     def _raise_other_err(*args, **kwargs):
         raise subprocess.CalledProcessError(
@@ -147,6 +211,20 @@ def test_packages_info_preserves_error_on_unrelated_pip_failure(monkeypatch):
     assert info["total_packages"] == 0
     assert info["key_packages"] == {}
     assert "Error getting pip freeze" in info["pip_freeze"]
+
+    def _raise_none_output(*args, **kwargs):
+        err = subprocess.CalledProcessError(
+            returncode=2,
+            cmd=[sys.executable, "-m", "pip", "freeze"],
+            output=None,
+        )
+        err.stderr = None
+        raise err
+
+    monkeypatch.setattr(env_info.subprocess, "check_output", _raise_none_output)
+    info_none = env_info.EnvironmentDumpCallback()._get_packages_info()
+    assert info_none["total_packages"] == 0
+    assert "Error getting pip freeze" in info_none["pip_freeze"]
 
 
 def test_live_runtime_package_snapshot_populates_real_distributions():
