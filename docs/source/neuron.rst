@@ -112,4 +112,3 @@ Found on Trn2 with ``torch-neuronx`` 2.14.3 and handled or flagged here:
   (``F.interpolate(..., mode="bicubic", antialias=True)``), which timm uses to
   resize ViT position embeddings for multi-crop views, so compiled LeJEPA and
   SwAV with ViT backbones fail; eager mode runs them.
-
