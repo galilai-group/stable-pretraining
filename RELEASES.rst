@@ -594,6 +594,8 @@ Unreleased
 
 **Bug fixes**
 
+- Correct the LeJEPA examples to pass separate global and local views and
+  use named batches in Lightning.
 - ``stable_pretraining.registry`` scanner: always record the discovered
   ``run_dir`` instead of ``setdefault`` (which preserved the pre-move path in
   ``sidecar.json``), rebase ``checkpoint_path`` when it lives under the
