@@ -64,30 +64,60 @@ class TestIsBiasOrNormParam:
 
     def test_norm_layer_parameters_detected(self):
         """Test that normalization layer parameters are detected."""
-        param = torch.zeros(10)
-        # LayerNorm
-        assert is_bias_or_norm_param("layer_norm.weight", param) is True
-        assert is_bias_or_norm_param("layer_norm.bias", param) is True
-        # BatchNorm
-        assert is_bias_or_norm_param("bn.weight", param) is False  # bn without 'norm'
-        assert is_bias_or_norm_param("batchnorm.weight", param) is True
-        assert is_bias_or_norm_param("batch_norm.weight", param) is True
+        param_1d = torch.zeros(10)
+        param_2d = torch.zeros(10, 10)
+        # LayerNorm — caught by name (and by dim too, but name is enough)
+        assert is_bias_or_norm_param("layer_norm.weight", param_1d) is True
+        assert is_bias_or_norm_param("layer_norm.bias", param_1d) is True
+        # BatchNorm: ``bn.weight`` has no "norm" substring; pre-#368 the
+        # name-only rule missed it. The 1-D rule now catches it (norm-layer
+        # scales/biases are always 1-D in PyTorch).
+        assert is_bias_or_norm_param("bn.weight", param_1d) is True
+        # ...but a synthetic 2-D ``bn.weight`` is NOT auto-flagged — name
+        # alone wouldn't trigger, and 2-D rules it out. (Real BatchNorm
+        # weights are never 2-D.)
+        assert is_bias_or_norm_param("bn.weight", param_2d) is False
+        assert is_bias_or_norm_param("batchnorm.weight", param_1d) is True
+        assert is_bias_or_norm_param("batch_norm.weight", param_1d) is True
         # GroupNorm
-        assert is_bias_or_norm_param("group_norm.weight", param) is True
+        assert is_bias_or_norm_param("group_norm.weight", param_1d) is True
 
     def test_mixed_cases(self):
         """Test various edge cases."""
-        param = torch.zeros(10)
-        # Not bias or norm
-        assert is_bias_or_norm_param("conv.weight", param) is False
-        assert is_bias_or_norm_param("linear.weight", param) is False
+        param_1d = torch.zeros(10)
+        param_2d = torch.zeros(10, 10)
+        # Regular ≥2-D weights are not flagged.
+        assert is_bias_or_norm_param("conv.weight", param_2d) is False
+        assert is_bias_or_norm_param("linear.weight", param_2d) is False
+        # A 1-D parameter named "weight" *is* flagged (#368): this catches
+        # norm-layer params inside ``nn.Sequential`` (named like ``1.weight``)
+        # that have no "norm" substring. Real ≥2-D weights are unaffected.
+        assert is_bias_or_norm_param("conv.weight", param_1d) is True
         # RMSNorm (used in some modern architectures)
-        assert is_bias_or_norm_param("rmsnorm.weight", param) is True
+        assert is_bias_or_norm_param("rmsnorm.weight", param_1d) is True
 
 
 @pytest.mark.unit
 class TestSplitParamsForWeightDecay:
     """Tests for split_params_for_weight_decay function."""
+
+    def test_explicit_names_match_exact_and_dotted_suffix_only(self):
+        names = [
+            "pos_embed",
+            "encoder.pos_embed",
+            "encoder.head.weight",
+            "encoder.other_pos_embed",
+            "encoder.head.weight_extra",
+            "head.weight",
+        ]
+        params = {name: nn.Parameter(torch.ones(2, 2)) for name in names}
+        params["frozen"] = nn.Parameter(torch.ones(2, 2), requires_grad=False)
+        groups = split_params_for_weight_decay(
+            params.items(), 0.1, exclude_names=["pos_embed", "head.weight"]
+        )
+        decay = {id(p): g["weight_decay"] for g in groups for p in g["params"]}
+        assert [decay[id(params[name])] for name in names] == [0, 0, 0, 0.1, 0.1, 0]
+        assert id(params["frozen"]) not in decay
 
     def test_basic_splitting(self):
         """Test that parameters are correctly split into groups."""
@@ -170,6 +200,67 @@ class TestCreateOptimizerWithExcludeBiasNorm:
         assert opt.param_groups[0]["weight_decay"] == 0.01
         # Second group (bias/norm) should have weight_decay=0
         assert opt.param_groups[1]["weight_decay"] == 0.0
+
+    @pytest.mark.parametrize("exclude_bias_norm", [True, False])
+    @pytest.mark.parametrize("use_omegaconf", [True, False])
+    def test_explicit_no_decay_names_match_wrapped_terminal_components(
+        self, exclude_bias_norm, use_omegaconf
+    ):
+        class WrappedTokens(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.encoder = torch.nn.Module()
+                self.encoder.pos_embed = torch.nn.Parameter(torch.ones(1, 5, 4))
+                self.encoder.cls_token = torch.nn.Parameter(torch.ones(1, 1, 4))
+                self.encoder.proj = torch.nn.Linear(4, 4)
+                self.encoder.other_pos_embed = torch.nn.Parameter(torch.ones(1, 5, 4))
+
+        model = WrappedTokens()
+        config = {
+            "type": "AdamW",
+            "lr": 1e-3,
+            "weight_decay": 0.05,
+            "exclude_bias_norm": exclude_bias_norm,
+            "exclude_weight_decay_names": ("cls_token", "pos_embed"),
+        }
+        if use_omegaconf:
+            from omegaconf import OmegaConf
+
+            config = OmegaConf.create(config)
+        opt = create_optimizer(
+            model.parameters(),
+            config,
+            named_params=model.named_parameters(),
+        )
+        decay_by_id = {
+            id(parameter): group["weight_decay"]
+            for group in opt.param_groups
+            for parameter in group["params"]
+        }
+        assert decay_by_id[id(model.encoder.pos_embed)] == 0.0
+        assert decay_by_id[id(model.encoder.cls_token)] == 0.0
+        assert decay_by_id[id(model.encoder.proj.weight)] == 0.05
+        assert decay_by_id[id(model.encoder.other_pos_embed)] == 0.05
+        assert decay_by_id[id(model.encoder.proj.bias)] == (
+            0.0 if exclude_bias_norm else 0.05
+        )
+
+    @pytest.mark.parametrize("names", ["pos_embed", [""], [123]])
+    def test_invalid_exclusion_names_rejected(self, names):
+        model = SimpleModel()
+        with pytest.raises(ValueError, match="sequence of non-empty strings"):
+            create_optimizer(
+                model.parameters(),
+                {"exclude_weight_decay_names": names, "exclude_bias_norm": False},
+                named_params=model.named_parameters(),
+            )
+
+    def test_explicit_exclusions_require_named_params(self):
+        with pytest.raises(ValueError, match="named_params"):
+            create_optimizer(
+                SimpleModel().parameters(),
+                {"exclude_bias_norm": False, "exclude_weight_decay_names": ["weight"]},
+            )
 
     def test_exclude_bias_norm_without_named_params_raises(self):
         """Test that exclude_bias_norm requires named_params."""

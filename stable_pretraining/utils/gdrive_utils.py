@@ -12,8 +12,8 @@ Example:
 import atexit
 import mimetypes
 from pathlib import Path
-from queue import Queue
-from threading import Thread
+from queue import Empty, Queue
+from threading import Thread, current_thread
 from typing import Optional, Callable
 from loguru import logger
 
@@ -48,7 +48,7 @@ class GDriveUploader:
         callback: Optional[Callable[[str, Optional[str], bool], None]] = None,
     ):
         logger.info("=" * 70)
-        logger.info(f"🚀 Initializing GDriveUploader: {folder_name}")
+        logger.info(f"Initializing GDriveUploader: {folder_name}")
         logger.debug(
             f"Credentials: {credentials_path} | Parent: {parent_folder_id or 'ROOT'}"
         )
@@ -79,11 +79,11 @@ class GDriveUploader:
 
             atexit.register(self._cleanup)
             logger.success("=" * 70)
-            logger.success(f"✅ Ready! URL: {self.get_folder_url()}")
+            logger.success(f"✓ Ready! URL: {self.get_folder_url()}")
             logger.success("=" * 70)
 
         except Exception as e:
-            logger.error(f"❌ Initialization failed: {e}")
+            logger.error(f"Initialization failed: {e}")
             logger.exception("Full error:")
             raise
 
@@ -149,7 +149,7 @@ class GDriveUploader:
             # Find highest version
             version = 1
             for folder in folders:
-                if "_v" in folder["name"]:
+                if folder["name"].startswith(f"{self.folder_name}_v"):
                     try:
                         ver = int(folder["name"].split("_v")[-1])
                         version = max(version, ver)
@@ -186,13 +186,16 @@ class GDriveUploader:
 
     def _upload_worker(self):
         """Background worker that processes upload queue."""
-        logger.info(f"🔄 Worker started (TID: {Thread.current_thread().ident})")
+        logger.info(f"Worker started (TID: {current_thread().ident})")
         processed = 0
 
-        while not self._stop_worker:
+        while True:
             try:
                 task = self._upload_queue.get(timeout=1)
+            except Empty:
+                continue
 
+            try:
                 if task is None:  # Shutdown signal
                     logger.info("Worker received shutdown signal")
                     break
@@ -200,7 +203,7 @@ class GDriveUploader:
                 file_path, custom_name, subfolder_id = task
                 processed += 1
 
-                logger.info(f"📤 Processing upload #{processed}: {file_path}")
+                logger.info(f"Processing upload #{processed}: {file_path}")
                 file_id = self._upload_file(file_path, custom_name, subfolder_id)
 
                 # Callback
@@ -210,14 +213,15 @@ class GDriveUploader:
                     except Exception as e:
                         logger.error(f"Callback error: {e}")
 
-                self._upload_queue.task_done()
                 logger.debug(f"Queue size: {self._upload_queue.qsize()}")
 
             except Exception as e:
                 if not self._stop_worker:
                     logger.error(f"Worker error: {e}")
+            finally:
+                self._upload_queue.task_done()
 
-        logger.info(f"🛑 Worker stopped (processed {processed} uploads)")
+        logger.info(f"Worker stopped (processed {processed} uploads)")
 
     def _upload_file(
         self,
@@ -234,12 +238,12 @@ class GDriveUploader:
 
             # Validate
             if not path.exists() or not path.is_file():
-                logger.error(f"❌ Invalid file: {file_path}")
+                logger.error(f"Invalid file: {file_path}")
                 return None
 
             # File info
             size_mb = path.stat().st_size / (1024 * 1024)
-            logger.info(f"📁 Uploading: {path.name} ({size_mb:.2f} MB)")
+            logger.info(f"Uploading: {path.name} ({size_mb:.2f} MB)")
 
             # MIME type
             mime_type = mimetypes.guess_type(file_path)[0] or "application/octet-stream"
@@ -253,7 +257,7 @@ class GDriveUploader:
 
             # Upload
             media = MediaFileUpload(file_path, mimetype=mime_type, resumable=True)
-            logger.info("🚀 Uploading to Drive...")
+            logger.info("Uploading to Drive...")
 
             file = (
                 self.service.files()
@@ -267,7 +271,7 @@ class GDriveUploader:
 
             file_id = file.get("id")
             logger.success("=" * 60)
-            logger.success(f"✅ Upload complete: {file.get('name')}")
+            logger.success(f"✓ Upload complete: {file.get('name')}")
             logger.success(f"  File ID: {file_id}")
             logger.success(f"  Size: {file.get('size')} bytes")
             logger.debug(f"  Link: {file.get('webViewLink')}")
@@ -276,10 +280,10 @@ class GDriveUploader:
             return file_id
 
         except HttpError as e:
-            logger.error(f"❌ HTTP error: {e.resp.status} - {e.resp.reason}")
+            logger.error(f"HTTP error: {e.resp.status} - {e.resp.reason}")
             return None
         except Exception as e:
-            logger.error(f"❌ Upload failed: {e}")
+            logger.error(f"Upload failed: {e}")
             logger.exception("Full traceback:")
             return None
 
@@ -300,14 +304,16 @@ class GDriveUploader:
             >>> uploader.upload_file("video.mp4")
             >>> uploader.upload_file("report.pdf", custom_name="Q4_report.pdf")
         """
-        logger.info(f"📋 Queuing: {file_path}")
+        if self._stop_worker:
+            raise RuntimeError("Uploader has been shut down")
+        logger.info(f"Queuing: {file_path}")
         self._upload_queue.put((file_path, custom_name, subfolder_id))
 
         queue_size = self._upload_queue.qsize()
         logger.info(f"✓ Queued (queue size: {queue_size})")
 
         if queue_size > 10:
-            logger.warning(f"⚠️  Large queue: {queue_size} pending uploads")
+            logger.warning(f"! Large queue: {queue_size} pending uploads")
 
     def wait_for_uploads(self, timeout: Optional[float] = None) -> bool:
         """Wait for all queued uploads to complete.
@@ -323,22 +329,15 @@ class GDriveUploader:
             >>> uploader.upload_file("file2.txt")
             >>> uploader.wait_for_uploads(timeout=300)  # Wait max 5 min
         """
-        pending = self.get_queue_size()
-
-        if pending == 0:
-            logger.info("✓ No pending uploads")
-            return True
-
-        logger.info(f"⏳ Waiting for {pending} upload(s)...")
-        if timeout:
-            logger.debug(f"Timeout: {timeout}s")
-
         try:
-            self._upload_queue.join()
-            logger.success("✅ All uploads complete")
-            return True
+            # qsize excludes the upload currently being processed.
+            with self._upload_queue.all_tasks_done:
+                return self._upload_queue.all_tasks_done.wait_for(
+                    lambda: self._upload_queue.unfinished_tasks == 0,
+                    timeout=timeout,
+                )
         except Exception as e:
-            logger.error(f"❌ Wait error: {e}")
+            logger.error(f"Wait error: {e}")
             return False
 
     def get_queue_size(self) -> int:
@@ -355,7 +354,9 @@ class GDriveUploader:
 
     def _cleanup(self):
         """Shutdown worker thread gracefully."""
-        logger.info("🛑 Shutting down GDriveUploader...")
+        if self._stop_worker:
+            return
+        logger.info("Shutting down GDriveUploader...")
         self._stop_worker = True
         self._upload_queue.put(None)  # Poison pill
 
@@ -379,9 +380,9 @@ if __name__ == "__main__":
     # Callback for upload notifications
     def on_upload_complete(file_path: str, file_id: Optional[str], success: bool):
         if success:
-            logger.info(f"✅ Uploaded: {file_path} -> {file_id}")
+            logger.info(f"Uploaded: {file_path} -> {file_id}")
         else:
-            logger.error(f"❌ Failed: {file_path}")
+            logger.error(f"Failed: {file_path}")
 
     # Initialize uploader
     uploader = GDriveUploader(

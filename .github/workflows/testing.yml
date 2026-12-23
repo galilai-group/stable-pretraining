@@ -14,42 +14,113 @@ on:
       - "**"
 
 jobs:
+  # Keep each unit test in one of four shards. pytest-split balances them with
+  # the committed .test_durations; refresh it when shards drift apart with
+  #   pytest stable_pretraining/ -m unit --store-durations
+  # (tests missing from the file count as the average duration).
   Test:
+    name: Unit (shard ${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
+    # Normally a few minutes; fail fast if a runner is lost instead of
+    # holding a slot for GitHub's 6-hour default.
+    timeout-minutes: 20
     strategy:
       fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     defaults:
       run:
         shell: bash -l {0}
     steps:
-      # Install stable-pretraining
       - name: Checking Out Repository
         uses: actions/checkout@v2
-      # Install Python & Packages
-      - uses: actions/setup-python@v4
+      - uses: astral-sh/setup-uv@v6
         with:
-          python-version: "3.10"
-      - run: which python
-      - name: Install dependencies
-        run: |
-          python -m pip install --user --upgrade --progress-bar off pip
+          enable-cache: true
       - name: Install 'stable_pretraining' package
+        run: uv sync --locked --extra trackio --extra swanlab
+      - name: Run Unit Tests (shard ${{ matrix.shard }}/4)
+        env:
+          COVERAGE_FILE: .coverage.${{ matrix.shard }}
         run: |
-          python -m pip install --user -e .[dev]
-      # Run Tests
-      - name: Run Unit Tests
-        run: pytest stable_pretraining/ -m unit --verbose --cov=stable_pretraining --cov-report term --cov-report xml
-      # Codecov
-      - name: Upload coverage reports to Codecov
+          uv run --no-sync pytest stable_pretraining/ -m unit --verbose \
+            --splits 4 --group ${{ matrix.shard }} \
+            --cov=stable_pretraining --cov-report=term --cov-report=xml
+      - name: Upload shard coverage data
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-coverage-${{ matrix.shard }}
+          path: .coverage.${{ matrix.shard }}
+          include-hidden-files: true
+          if-no-files-found: error
+
+  Test-jax:
+    name: JAX unit tests (CPU)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: Install JAX test dependencies
+        run: uv sync --locked --extra jax
+      - name: Run JAX unit tests
+        env:
+          JAX_PLATFORMS: cpu
+          XLA_FLAGS: --xla_force_host_platform_device_count=2
+          OMP_NUM_THREADS: "2"
+          COVERAGE_FILE: .coverage.jax
+        run: |
+          uv run --no-sync pytest stable_pretraining/tests/jax_backend -m unit -q \
+            --cov=stable_pretraining --cov-report=term
+      - name: Upload JAX coverage data
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-coverage-jax
+          path: .coverage.jax
+          include-hidden-files: true
+          if-no-files-found: error
+
+  Coverage:
+    name: Combined unit coverage (minimum 95%)
+    needs: [Test, Test-jax]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: unit-coverage-*
+          path: coverage-data
+          merge-multiple: true
+      - name: Require all four PyTorch shards and JAX coverage
+        run: |
+          uv run --no-project python - <<'PY'
+          from pathlib import Path
+          expected = {f".coverage.{i}" for i in range(1, 5)} | {".coverage.jax"}
+          actual = {p.name for p in Path("coverage-data").glob(".coverage.*")}
+          if actual != expected:
+              raise SystemExit(f"Expected {expected}, got {actual}")
+          PY
+      - name: Combine coverage and enforce floor
+        run: |
+          uvx coverage combine coverage-data
+          uvx coverage report --precision=2 --fail-under=95
+          uvx coverage xml
+      - name: Upload combined coverage to Codecov
         uses: codecov/codecov-action@v5
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           slug: ${{ github.repository }}
           files: ./coverage.xml
+          flags: unit
           fail_ci_if_error: false
 
   Test-integration:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       fail-fast: false
     defaults:
@@ -58,40 +129,29 @@ jobs:
     steps:
       - name: Checking Out Repository
         uses: actions/checkout@v2
-      - uses: actions/setup-python@v4
+      - uses: astral-sh/setup-uv@v6
         with:
-          python-version: "3.10"
-      - name: Install dependencies
-        run: |
-          python -m pip install --user --upgrade --progress-bar off pip
+          enable-cache: true
       - name: Install 'stable_pretraining' package
-        run: |
-          python -m pip install --user -e .[dev]
+        run: uv sync --locked --extra trackio --extra swanlab
       - name: Run Integration Tests
-        run: pytest stable_pretraining/ -m integration --verbose
+        run: uv run --no-sync pytest stable_pretraining/ -m integration --verbose
 
-  Test-minimal:
+  Test-regression:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       fail-fast: false
     defaults:
       run:
         shell: bash -l {0}
     steps:
-      # Install stable_pretraining
       - name: Checking Out Repository
         uses: actions/checkout@v2
-      # Install Python & Packages
-      - uses: actions/setup-python@v4
+      - uses: astral-sh/setup-uv@v6
         with:
-          python-version: "3.10"
-      - run: which python
-      - name: Install dependencies
-        run: |
-          python -m pip install --user --upgrade --progress-bar off pip
+          enable-cache: true
       - name: Install 'stable_pretraining' package
-        run: |
-          python -m pip install --user -e .[dev]
-      # Run Tests
-      - name: Run Unit Tests
-        run: pytest stable_pretraining/ -m unit --verbose --cov=stable_pretraining --cov-report term
+        run: uv sync --locked --extra trackio --extra swanlab
+      - name: Run Regression Tests
+        run: uv run --no-sync pytest stable_pretraining/tests/ -m regression --verbose

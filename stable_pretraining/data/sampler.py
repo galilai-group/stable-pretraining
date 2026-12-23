@@ -9,18 +9,26 @@ import torch.distributed as dist
 class RepeatedRandomSampler(torch.utils.data.DistributedSampler):
     """Sampler that repeats each dataset index consecutively for multi-view learning.
 
-    IMPORTANT: This sampler repeats each index n_views times in a row, creating
-    sequences like [0,0,0,0, 1,1,1,1, 2,2,2,2, ...] for n_views=4. This means:
-    - The DataLoader will load the SAME image multiple times consecutively
-    - Each repeated index goes through the transform pipeline separately
-    - BATCH SIZE: The batch_size in DataLoader refers to total augmented samples.
-      For example: batch_size=128 with n_views=8 means only 16 unique images,
-      each appearing 8 times with different augmentations
+    .. important::
+
+        This sampler repeats each index ``n_views`` times in a row, creating
+        sequences like ``[0,0,0,0, 1,1,1,1, 2,2,2,2, ...]`` for
+        ``n_views=4``. This means:
+
+        * The DataLoader will load the SAME image multiple times
+          consecutively.
+        * Each repeated index goes through the transform pipeline
+          separately.
+        * BATCH SIZE: the batch_size in DataLoader refers to total
+          augmented samples. For example, ``batch_size=128`` with
+          ``n_views=8`` means only 16 unique images, each appearing 8
+          times with different augmentations.
 
     Designed to work with RoundRobinMultiViewTransform which uses a counter to apply different
     augmentations to each repeated occurrence of the same image.
 
-    Example behavior with n_views=3:
+    Example behavior with ``n_views=3``::
+
         Dataset indices: [0, 1, 2, 3, 4]
         Sampler output:  [0,0,0, 1,1,1, 2,2,2, 3,3,3, 4,4,4]
 
@@ -153,16 +161,21 @@ class SupervisedBatchSampler(torch.utils.data.Sampler[List[int]]):
             raise ValueError(
                 f"n_views should be a positive integer value, but got n_views={n_views}"
             )
+        if batch_size % n_views:
+            raise ValueError("batch_size must be divisible by n_views")
         self.batch_size = batch_size
         self.n_views = n_views
         if isinstance(targets_or_dataset, torch.utils.data.Dataset):
             targets = targets_or_dataset.targets
         else:
             targets = targets_or_dataset
+        targets = np.asarray(targets)
         self._length = len(targets)
 
         self.batches = {}
         unique_targets, counts = np.unique(targets, return_counts=True)
+        if len(counts) == 0 or np.any(counts < n_views):
+            raise ValueError("Every class must contain at least n_views examples")
         self.prior = counts / counts.sum()
         for label in unique_targets:
             self.batches[label.item()] = np.flatnonzero(targets == label)
@@ -185,7 +198,7 @@ class SupervisedBatchSampler(torch.utils.data.Sampler[List[int]]):
         # Can only be called if self.sampler has __len__ implemented
         # We cannot enforce this condition, so we turn off typechecking for the
         # implementation below.
-        return self._length // self.batch_size // self.n_views
+        return self._length // self.batch_size
 
 
 class RandomBatchSampler(torch.utils.data.Sampler[List[int]]):
@@ -239,4 +252,4 @@ class RandomBatchSampler(torch.utils.data.Sampler[List[int]]):
         # Can only be called if self.sampler has __len__ implemented
         # We cannot enforce this condition, so we turn off typechecking for the
         # implementation below.
-        return len(self.sampler) // self.batch_size // self.n_views
+        return self._length // self.batch_size

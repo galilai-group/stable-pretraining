@@ -1,12 +1,14 @@
 import copy
 import math
-from typing import Union, Iterable, List, Optional, Any, Dict
+from functools import partial
+from typing import Union, Iterable, List, Optional, Any, Dict, Literal
 
 import torch
 import torchvision
 from loguru import logger as logging
 from torch import nn
 from dataclasses import dataclass
+from transformers.utils import ModelOutput
 
 # Try to import optional dependencies
 try:
@@ -242,7 +244,7 @@ class FeaturesConcat(nn.Module):
 
 
 @dataclass
-class EmbeddingOutput:
+class EmbeddingOutput(ModelOutput):
     """HuggingFace-style output container for model embeddings.
 
     Attributes:
@@ -250,15 +252,8 @@ class EmbeddingOutput:
         hidden_states: Dictionary mapping layer names to their intermediate outputs.
     """
 
-    last_hidden_state: Any
-    hidden_states: dict[str, torch.Tensor]
-
-    def __getitem__(self, key: str) -> Any:
-        """Allow dict-like access for backward compatibility."""
-        return getattr(self, key)
-
-    def keys(self):
-        return ["last_hidden_state", "hidden_states"]
+    last_hidden_state: Any = None
+    hidden_states: dict[str, torch.Tensor] = None
 
 
 class HiddenStateExtractor(nn.Module):
@@ -299,10 +294,14 @@ class HiddenStateExtractor(nn.Module):
 
         logging.info(f"ReturnEmbedding: hooking {len(module_names)} modules")
 
+        modules = []
         for name in self.module_names:
             module = self._get_nested_module(name)
             if module is None:
                 raise ValueError(f"Module '{name}' not found in backbone.")
+            modules.append(module)
+        # Validate every name before installing hooks on the caller's model.
+        for name, module in zip(self.module_names, modules):
             hook = module.register_forward_hook(self._create_hook(name))
             self._hooks.append(hook)
 
@@ -317,11 +316,20 @@ class HiddenStateExtractor(nn.Module):
 
     def _create_hook(self, name: str):
         """Create a forward hook that caches the output under the given name."""
+        # Bound methods are rebound to the copied owner by deepcopy/pickle;
+        # closures would keep writing into the original extractor's cache.
+        return partial(self._capture_hidden_state, name)
 
-        def hook(module: nn.Module, input: tuple, output: torch.Tensor) -> None:
-            self._cache[name] = output
+    def _capture_hidden_state(
+        self, name: str, module: nn.Module, input: tuple, output: torch.Tensor
+    ) -> None:
+        self._cache[name] = output
 
-        return hook
+    def __getstate__(self) -> dict[str, Any]:
+        """Exclude transient activations and their autograd graphs from copies."""
+        state = super().__getstate__()
+        state["_cache"] = {}
+        return state
 
     def _get_nested_module(self, name: str) -> nn.Module | None:
         """Retrieve a nested module by dot-separated path."""
@@ -347,11 +355,12 @@ class TeacherStudentWrapper(nn.Module):
     forward_student() and forward_teacher() methods in your custom forward function.
 
     The teacher model is updated by taking a running average of the student's
-    parameters and buffers. When `ema_coefficient == 0.0`, the teacher and student
-    are literally the same object, saving memory but forward passes through the teacher
-    will not produce any gradients.
+    parameters and, by default, buffers. When both EMA endpoints are zero and
+    ``update_buffers=True``, the teacher and student are the same object, saving
+    memory. Forward passes through the teacher will not produce any gradients.
 
-    Usage example:
+    Usage example::
+
         backbone = ResNet18()
         wrapped_backbone = TeacherStudentWrapper(backbone)
         module = ssl.Module(
@@ -373,6 +382,20 @@ class TeacherStudentWrapper(nn.Module):
             Default is 0.996.
         final_ema_coefficient (float, optional): EMA decay factor at the end of training.
             Default is 1.
+        update_buffers: Whether EMA also updates floating-point buffers and
+            copies integer buffers. Default is True. If False, teacher buffers
+            evolve only through the teacher's own forward passes (e.g. batch
+            normalization in train mode); student buffers are not copied.
+        ema_schedule: Schedule clock used by ``TeacherStudentCallback``.
+            Default is ``"epoch"``, which sets the coefficient before updating
+            the teacher. ``"step"`` updates the teacher with the current
+            coefficient, then schedules the next one using completed optimizer
+            steps. The first step uses ``base_ema_coefficient``.
+
+    Note:
+        Reconstruct the wrapper with the same ``update_buffers`` and
+        ``ema_schedule`` settings when loading a state dict. These configuration
+        options add no checkpoint keys; existing checkpoints remain compatible.
     """
 
     def __init__(
@@ -381,7 +404,10 @@ class TeacherStudentWrapper(nn.Module):
         warm_init: bool = True,
         base_ema_coefficient: float = 0.996,
         final_ema_coefficient: float = 1,
-    ):
+        *,
+        update_buffers: bool = True,
+        ema_schedule: Literal["epoch", "step"] = "epoch",
+    ) -> None:
         if not (0.0 <= base_ema_coefficient <= 1.0) or not (
             0.0 <= final_ema_coefficient <= 1.0
         ):
@@ -392,8 +418,12 @@ class TeacherStudentWrapper(nn.Module):
             )
             logging.error(error_msg)
             raise ValueError(error_msg)
+        if ema_schedule not in ("epoch", "step"):
+            raise ValueError("ema_schedule must be 'epoch' or 'step'")
 
         super().__init__()
+        self.update_buffers = update_buffers
+        self.ema_schedule = ema_schedule
         self.student = student
         # Register EMA coefficients as buffers so they persist through checkpointing
         self.register_buffer("base_ema_coefficient", torch.tensor(base_ema_coefficient))
@@ -401,19 +431,18 @@ class TeacherStudentWrapper(nn.Module):
             "final_ema_coefficient", torch.tensor(final_ema_coefficient)
         )
 
-        if self.base_ema_coefficient == 0.0 and self.final_ema_coefficient == 0.0:
+        if (
+            self.base_ema_coefficient == 0.0
+            and self.final_ema_coefficient == 0.0
+            and self.update_buffers
+        ):
             # No need to create a teacher network if the EMA coefficient is 0.0.
             self.teacher = student
             # Even when teacher == student, register the buffer for consistency
             self.register_buffer("ema_coefficient", self.base_ema_coefficient.clone())
         else:
             # Create a teacher network with the same architecture as the student.
-            if isinstance(student, HiddenStateExtractor):
-                self.teacher = HiddenStateExtractor(
-                    copy.deepcopy(student.backbone), student.module_names
-                )
-            else:
-                self.teacher = copy.deepcopy(student)
+            self.teacher = copy.deepcopy(student)
             self.teacher.requires_grad_(False)  # Teacher should not require gradients.
 
             if warm_init:  # Initialization step to match the student's parameters.
@@ -428,7 +457,7 @@ class TeacherStudentWrapper(nn.Module):
                 )
 
     @torch.no_grad
-    def update_teacher(self):
+    def update_teacher(self) -> None:
         """Perform one EMA update step on the teacher’s parameters.
 
         The update rule is:
@@ -438,26 +467,31 @@ class TeacherStudentWrapper(nn.Module):
         This is done in a `no_grad` context to ensure the teacher’s parameters do
         not accumulate gradients, but the student remains fully trainable.
 
-        Everything is updated, including buffers (e.g. batch norm running averages).
+        Buffers (e.g. batch norm running averages) are updated only when
+        ``update_buffers=True``. Parameter-only EMA keeps a separate teacher
+        even at zero decay so its buffers remain independent.
         """
         if not self.training:
             return  # We don't update in eval
-        elif self.ema_coefficient.item() == 0.0:
+        elif self.teacher is self.student:
             return  # Nothing to update when the teacher is the student.
         elif self.ema_coefficient.item() == 1.0:
             return  # No need to update when the teacher is fixed.
 
-        for teacher_group, student_group in [
-            (self.teacher.parameters(), self.student.parameters()),
-            (self.teacher.buffers(), self.student.buffers()),
-        ]:
+        groups = [(self.teacher.parameters(), self.student.parameters())]
+        if self.update_buffers:
+            groups.append((self.teacher.buffers(), self.student.buffers()))
+        for teacher_group, student_group in groups:
             for t, s in zip(teacher_group, student_group):
-                ty = t.dtype
-                t.mul_(self.ema_coefficient.to(dtype=ty))
-                t.add_((1.0 - self.ema_coefficient).to(dtype=ty) * s)
+                if t.is_floating_point() or t.is_complex():
+                    t.mul_(self.ema_coefficient.to(dtype=t.dtype))
+                    t.add_((1.0 - self.ema_coefficient).to(dtype=t.dtype) * s)
+                else:
+                    # Counters and boolean state have no fractional EMA value.
+                    t.copy_(s)
 
     @torch.no_grad
-    def update_ema_coefficient(self, epoch: int, total_epochs: int):
+    def update_ema_coefficient(self, epoch: int, total_epochs: int) -> None:
         """Update the EMA coefficient following a cosine schedule.
 
         The EMA coefficient is updated following a cosine schedule:
@@ -466,8 +500,10 @@ class TeacherStudentWrapper(nn.Module):
             * (1 + cos(epoch / total_epochs * pi))
 
         Args:
-            epoch (int): Current epoch in the training loop.
-            total_epochs (int): Total number of epochs in the training loop.
+            epoch: Current epoch, or completed optimizer steps when the callback
+                uses ``ema_schedule="step"``. The argument name is retained for
+                compatibility with existing callers.
+            total_epochs: Total epochs, or total optimizer steps in step mode.
         """
         new_value = self.final_ema_coefficient - 0.5 * (
             self.final_ema_coefficient - self.base_ema_coefficient
@@ -482,9 +518,8 @@ class TeacherStudentWrapper(nn.Module):
     def forward_teacher(self, *args, **kwargs):
         """Forward pass through the teacher network.
 
-        By default, the teacher network does not require grad.
-        If ema_coefficient == 0, then teacher==student,
-        so we wrap in torch.no_grad() to ensure no gradients flow.
+        The no-grad context also covers the shared teacher/student case when
+        both EMA endpoints are zero and buffer updates are enabled.
         """
         with torch.no_grad():
             return self.teacher(*args, **kwargs)
@@ -497,6 +532,30 @@ class TeacherStudentWrapper(nn.Module):
         """
         return self.forward_teacher(*args, **kwargs)
 
+    def fsdp_setup(self, mesh, mp_policy=None) -> None:
+        """Shard student and teacher identically for FSDP2 (DTensor) EMA.
+
+        Detected and called by
+        :func:`stable_pretraining.utils.fsdp2.default_parallelize_fn` under
+        ``strategy="fsdp2"``. The EMA update (:meth:`update_teacher`) zips
+        ``teacher.parameters()`` with ``student.parameters()`` and applies
+        in-place ops, so both must be wrapped into matching ``DTensor`` shards.
+        We shard each through the same code path and then assert alignment.
+
+        When ``teacher is student`` (the zero-coefficient memory-saving case)
+        only one subtree exists, so it is sharded once.
+
+        Args:
+            mesh: The 1-D data-parallel device mesh to shard over.
+            mp_policy: Optional FSDP2 mixed-precision policy.
+        """
+        from ..utils.fsdp2 import _shard_subtree, assert_aligned_wrapping
+
+        _shard_subtree(self.student, mesh, mp_policy)
+        if self.teacher is not self.student:
+            _shard_subtree(self.teacher, mesh, mp_policy)
+            assert_aligned_wrapping(self.student, self.teacher)
+
 
 def from_torchvision(model_name, low_resolution=False, **kwargs):
     """Load a backbone model.
@@ -505,14 +564,16 @@ def from_torchvision(model_name, low_resolution=False, **kwargs):
     output size num_classes. Otherwise, the last layer is replaced by an identity layer.
 
     Args:
-        model_name (str): Name of the backbone model. Supported models are:
-            - Any model from torchvision.models
-            - "Resnet9"
-            - "ConvMixer"
+        model_name (str): Name of the backbone model. Supported models:
+
+            * Any model from ``torchvision.models``
+            * ``"Resnet9"``
+            * ``"ConvMixer"``
         low_resolution (bool, optional): Whether to adapt the resolution of the model (for CIFAR typically).
             By default False.
         **kwargs: Additional keyword arguments for the model. Special handling:
-            - in_channels (int): Number of input channels. If provided for ResNet models, the first
+
+            * ``in_channels`` (int): Number of input channels. If provided for ResNet models, the first
               conv layer will be modified to accept this many channels. Default is 3.
 
     Returns:
@@ -848,9 +909,9 @@ def set_embedding_dim(
         if expected_input_shape is None:
             logging.error("Can't do that without `expected_input_shape`")
             raise ValueError("Can't do that without `expected_input_shape`")
-        test_input = torch.empty(expected_input_shape, device="meta")
-        out_shape = module.to("meta")(test_input)
-        in_features = out_shape.flatten(1).size(1)
+        test_input = torch.empty(expected_input_shape)
+        out_shape = get_output_shape(module, test_input)
+        in_features = math.prod(out_shape[1:])
         embedder = nn.Sequential(
             nn.Flatten(), nn.Linear(in_features, out_features=dim, bias=bias)
         )
@@ -863,19 +924,13 @@ def set_embedding_dim(
         )
     else:
         assert expected_output_shape is not None
-        x = torch.empty(expected_input_shape, device="meta")
-        # Save original device before moving to meta
-        original_device = next(module.parameters()).device
-        out = module.to("meta")(x)
-        if isinstance(out, tuple):
-            assert out[0].shape == expected_output_shape
-        elif hasattr(out, "logits"):
-            assert out["logits"].shape == expected_output_shape
+        out = get_output_shape(module, torch.empty(expected_input_shape))
+        if isinstance(out, tuple) and not isinstance(out, torch.Size):
+            assert out[0] == expected_output_shape
+        elif isinstance(out, dict) and "logits" in out:
+            assert out["logits"] == expected_output_shape
         else:
-            assert out.shape == expected_output_shape
-        # Move module back to original device
-        # Use to_empty() for meta tensors which have no data
-        module = module.to_empty(device=original_device)
+            assert out == expected_output_shape
     return module
 
 
@@ -1260,14 +1315,6 @@ class EfficientMaskedTimmViT(nn.Module):
         if hasattr(self.vit, "forward_head"):
             # Newer timm models with forward_head method
             return self.vit.forward_head(x)
-        elif hasattr(self.vit, "head"):
-            # Standard ViT: use cls token (first token)
-            if hasattr(self.vit, "fc_norm") and self.vit.fc_norm is not None:
-                # Some models apply additional norm before head
-                x = self.vit.fc_norm(x[:, 0])
-                return self.vit.head(x)
-            else:
-                return self.vit.head(x[:, 0])
         elif hasattr(self.vit, "head_dist"):
             # DeiT with distillation - has two heads
             x_cls = self.vit.head(x[:, 0])
@@ -1278,6 +1325,14 @@ class EfficientMaskedTimmViT(nn.Module):
             else:
                 # Average predictions during inference
                 return (x_cls + x_dist) / 2
+        elif hasattr(self.vit, "head"):
+            # Standard ViT: use cls token (first token)
+            if hasattr(self.vit, "fc_norm") and self.vit.fc_norm is not None:
+                # Some models apply additional norm before head
+                x = self.vit.fc_norm(x[:, 0])
+                return self.vit.head(x)
+            else:
+                return self.vit.head(x[:, 0])
         else:
             # No head - return raw features
             return x

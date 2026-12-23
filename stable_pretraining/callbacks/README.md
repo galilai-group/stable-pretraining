@@ -9,10 +9,12 @@
 | `OnlineProbe` | [probe.py](probe.py) | Trains a lightweight linear probe on frozen representations during pretraining to monitor downstream task performance in real time. Maintains its own optimizer and training loop, fully independent of the main model. |
 | `OnlineKNN` | [knn.py](knn.py) | Non-parametric k-nearest neighbors evaluator. Uses a rolling queue of cached embeddings and labels to compute weighted KNN predictions during validation. |
 | `RankMe` | [rankme.py](rankme.py) | Tracks the effective rank of feature representations by computing the exponential entropy of normalized singular values. A drop in rank signals dimensional collapse. |
+| `Sparsity` | [sparsity.py](sparsity.py) | Logs normalized L0 and L1 feature sparsity during training and validation, averaging over samples across distributed ranks. Lower values indicate greater sparsity. Can monitor only the first training view. |
 | `LiDAR` | [lidar.py](lidar.py) | Monitors representation quality via Linear Discriminant Analysis Rank - the effective rank of the LDA eigenvalue distribution over surrogate classes of augmented views. |
 | `CLIPZeroShot` | [clip_zero_shot.py](clip_zero_shot.py) | Zero-shot classification evaluator for CLIP-style models. Compares image embeddings against pre-encoded class text embeddings to produce predictions without any fine-tuning. |
 | `ImageRetrieval` | [image_retrieval.py](image_retrieval.py) | Image retrieval evaluator (following the DINO protocol). Computes normalized embeddings, gathers across ranks, and evaluates retrieval metrics on query/gallery splits. |
 | `LatentViz` | [latent_viz.py](latent_viz.py) | Online latent-space visualization. Learns a 2D projection that preserves neighborhood structure (contrastive loss on k-NN graphs) and periodically plots it during training. |
+| `ReconViz` | [recon_viz.py](recon_viz.py) | Renders `OnlineImageDecoder` reconstructions as a `target \| recon` grid image or MP4 video each validation epoch. Injected denorm stats (no model coupling); logs through any `log_image`/`log_video`-capable logger. |
 | `EpochMilestones` | [earlystop.py](earlystop.py) | Early-stops training if a monitored metric fails to reach a threshold by a given epoch (e.g., "accuracy ≥ 0.5 by epoch 20"). Supports both `max` and `min` directions. |
 
 ### Training Utilities

@@ -6,7 +6,7 @@ from lightning.pytorch.loggers import WandbLogger
 from torch import nn
 
 import stable_pretraining as spt
-from stable_pretraining.forward import dinov2_forward
+from stable_pretraining.forward import dinov2_hf
 from stable_pretraining.data import transforms
 import sys
 from pathlib import Path
@@ -35,7 +35,7 @@ dinov2_transform = transforms.MultiViewTransform(
             ),
             transforms.RandomGrayscale(p=0.2),
             transforms.PILGaussianBlur(p=0.1),
-            transforms.RandomSolarize(threshold=0.5, p=0.2),
+            transforms.RandomSolarize(threshold=128, p=0.2),
             transforms.RandomHorizontalFlip(p=0.5),
             transforms.ToImage(**spt.data.static.ImageNet),
         ),
@@ -172,7 +172,7 @@ projector = nn.Sequential(
     nn.BatchNorm1d(2048),
     nn.GELU(),
     nn.Linear(2048, 256),
-    spt.utils.nn_modules.L2Norm(),
+    spt.backbone.L2Norm(),
     nn.Linear(256, 65536, bias=False),  # Prototypes layer
 )
 
@@ -192,7 +192,7 @@ patch_projector = nn.Sequential(
     nn.BatchNorm1d(2048),
     nn.GELU(),
     nn.Linear(2048, 256),
-    spt.utils.nn_modules.L2Norm(),
+    spt.backbone.L2Norm(),
     nn.Linear(256, 65536, bias=False),  # Prototypes layer
 )
 
@@ -207,7 +207,7 @@ module = spt.Module(
     backbone=wrapped_backbone,
     projector=wrapped_projector,
     patch_projector=wrapped_patch_projector,
-    forward=dinov2_forward,
+    forward=dinov2_hf,
     dinov2_loss=spt.losses.DINOv2Loss(
         temperature_student=0.1,
         center_momentum=0.9,
