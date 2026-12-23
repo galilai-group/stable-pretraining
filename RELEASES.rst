@@ -594,6 +594,11 @@ Unreleased
 
 **Bug fixes**
 
+- Benchmarks and examples: ``RandomSolarize`` ran with ``threshold=0.5`` on
+  PIL images, whose pixels range over 0-255, so it inverted almost every pixel
+  instead of those above half brightness. The call sites that run before
+  ``ToImage`` now use ``threshold=128``; earlier benchmark numbers used the
+  stronger augmentation (#491).
 - ``Manager`` and ``EnvironmentDumpCallback`` Windows and ``uv`` compatibility
   (#503, #506): guard POSIX-only ``SIGUSR1``, ``SIGUSR2``, ``SIGCONT``,
   unsupported integer SLURM preemption signals, and missing ``os.getpgid`` on
