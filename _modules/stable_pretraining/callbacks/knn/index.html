@@ -7,7 +7,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>stable_pretraining.callbacks.knn &#8212; stable-pretraining 0.1.dev1+g3fe8b0d6b documentation</title>
+    <title>stable_pretraining.callbacks.knn &#8212; stable-pretraining 0.1.dev1+g14b05c270 documentation</title>
   
   
   
@@ -42,7 +42,7 @@
   <link rel="preload" as="script" href="../../../../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../../../../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../../../../_static/documentation_options.js?v=afceba6f"></script>
+    <script src="../../../../_static/documentation_options.js?v=3785debe"></script>
     <script src="../../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -176,7 +176,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g3fe8b0d6b documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+g14b05c270 documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -613,9 +613,15 @@
 <span class="sd">            'euclidean', 'squared_euclidean', 'cosine', 'manhattan'. Default is 'euclidean'.</span>
 <span class="sd">        verbose: If ``True``, log extra per-step detail. ``None`` inherits the</span>
 <span class="sd">            global ``spt`` verbosity setting.</span>
+<span class="sd">        multi_label: Set to ``True`` when the targets are multi-hot vectors of shape</span>
+<span class="sd">            ``[B, num_classes]`` (0/1, any dtype). Requires ``num_classes``. The</span>
+<span class="sd">            prediction for each class is then the distance-weighted fraction of</span>
+<span class="sd">            neighbors that have it, in ``[0, 1]``, and the metrics receive integer</span>
+<span class="sd">            targets, as torchmetrics' multilabel metrics expect.</span>
 
 <span class="sd">    Raises:</span>
-<span class="sd">        ValueError: If k &lt;= 0, temperature &lt;= 0, or chunk_size is invalid.</span>
+<span class="sd">        ValueError: If k &lt;= 0, temperature &lt;= 0, or chunk_size is invalid, or if</span>
+<span class="sd">            ``multi_label=True`` without ``num_classes``.</span>
 
 <span class="sd">    Note:</span>
 <span class="sd">        - The callback automatically handles distributed training by gathering data</span>
@@ -641,6 +647,7 @@
             <span class="s2">"euclidean"</span><span class="p">,</span> <span class="s2">"squared_euclidean"</span><span class="p">,</span> <span class="s2">"cosine"</span><span class="p">,</span> <span class="s2">"manhattan"</span>
         <span class="p">]</span> <span class="o">=</span> <span class="s2">"euclidean"</span><span class="p">,</span>
         <span class="n">verbose</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">multi_label</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
         <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">()</span>
 
@@ -652,6 +659,8 @@
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"chunk_size must be positive or -1, got </span><span class="si">{</span><span class="n">chunk_size</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">num_classes</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">num_classes</span> <span class="o">&lt;=</span> <span class="mi">0</span><span class="p">:</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"num_classes must be positive, got </span><span class="si">{</span><span class="n">num_classes</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">multi_label</span> <span class="ow">and</span> <span class="n">num_classes</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"You must provide `num_classes` when `multi_label=True`."</span><span class="p">)</span>
 
         <span class="k">if</span> <span class="n">input_dim</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">input_dim</span><span class="p">,</span> <span class="p">(</span><span class="nb">list</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">)):</span>
             <span class="n">input_dim</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">prod</span><span class="p">(</span><span class="n">input_dim</span><span class="p">))</span>
@@ -663,6 +672,7 @@
         <span class="bp">self</span><span class="o">.</span><span class="n">input_dim</span> <span class="o">=</span> <span class="n">input_dim</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">target_dim</span> <span class="o">=</span> <span class="n">target_dim</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">num_classes</span> <span class="o">=</span> <span class="n">num_classes</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">multi_label</span> <span class="o">=</span> <span class="n">multi_label</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">k</span> <span class="o">=</span> <span class="n">k</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">temperature</span> <span class="o">=</span> <span class="n">temperature</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">chunk_size</span> <span class="o">=</span> <span class="n">chunk_size</span>
@@ -766,6 +776,8 @@
                 <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Key '</span><span class="si">{</span><span class="n">prediction_key</span><span class="si">}</span><span class="s2">' already exists in batch"</span><span class="p">)</span>
             <span class="n">batch</span><span class="p">[</span><span class="n">prediction_key</span><span class="p">]</span> <span class="o">=</span> <span class="n">predictions</span>
 
+            <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">multi_label</span><span class="p">:</span>
+                <span class="n">target_data</span> <span class="o">=</span> <span class="n">target_data</span><span class="o">.</span><span class="n">long</span><span class="p">()</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_log_metrics</span><span class="p">(</span><span class="n">pl_module</span><span class="p">,</span> <span class="n">predictions</span><span class="p">,</span> <span class="n">target_data</span><span class="p">)</span></div>
 
 
@@ -779,11 +791,12 @@
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Tensor</span><span class="p">]:</span>
 <span class="w">        </span><span class="sd">"""Compute KNN predictions."""</span>
         <span class="n">batch_size</span> <span class="o">=</span> <span class="n">features</span><span class="o">.</span><span class="n">size</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
-        <span class="n">num_classes</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_resolve_num_classes</span><span class="p">(</span><span class="n">cached_labels</span><span class="p">,</span> <span class="n">current_targets</span><span class="p">)</span>
-
-        <span class="n">predictions</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span>
-            <span class="n">batch_size</span><span class="p">,</span> <span class="n">num_classes</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="n">features</span><span class="o">.</span><span class="n">device</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">float32</span>
-        <span class="p">)</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">multi_label</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_check_multi_hot</span><span class="p">(</span><span class="n">cached_labels</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">current_targets</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">_check_multi_hot</span><span class="p">(</span><span class="n">current_targets</span><span class="p">)</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">num_classes</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_resolve_num_classes</span><span class="p">(</span><span class="n">cached_labels</span><span class="p">,</span> <span class="n">current_targets</span><span class="p">)</span>
 
         <span class="k">if</span> <span class="n">cached_features</span><span class="o">.</span><span class="n">device</span> <span class="o">!=</span> <span class="n">features</span><span class="o">.</span><span class="n">device</span><span class="p">:</span>
             <span class="n">cached_features</span> <span class="o">=</span> <span class="n">cached_features</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="n">features</span><span class="o">.</span><span class="n">device</span><span class="p">)</span>
@@ -807,6 +820,11 @@
 
         <span class="n">dist_weight</span> <span class="o">=</span> <span class="mi">1</span> <span class="o">/</span> <span class="n">dist_weight</span><span class="o">.</span><span class="n">add_</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">temperature</span><span class="p">)</span>
 
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">multi_label</span><span class="p">:</span>
+            <span class="n">votes</span> <span class="o">=</span> <span class="n">cached_labels</span><span class="p">[</span><span class="n">sim_indices</span><span class="p">]</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="n">dist_weight</span><span class="o">.</span><span class="n">dtype</span><span class="p">)</span>
+            <span class="n">weights</span> <span class="o">=</span> <span class="n">dist_weight</span><span class="o">.</span><span class="n">unsqueeze</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">)</span>
+            <span class="k">return</span> <span class="p">(</span><span class="n">weights</span> <span class="o">*</span> <span class="n">votes</span><span class="p">)</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span> <span class="o">/</span> <span class="n">weights</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
+
         <span class="n">labels_1d</span> <span class="o">=</span> <span class="p">(</span>
             <span class="n">cached_labels</span><span class="o">.</span><span class="n">squeeze</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">)</span> <span class="k">if</span> <span class="n">cached_labels</span><span class="o">.</span><span class="n">dim</span><span class="p">()</span> <span class="o">&gt;</span> <span class="mi">1</span> <span class="k">else</span> <span class="n">cached_labels</span>
         <span class="p">)</span>
@@ -815,6 +833,14 @@
 
         <span class="n">predictions</span> <span class="o">=</span> <span class="p">(</span><span class="n">dist_weight</span><span class="o">.</span><span class="n">unsqueeze</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">)</span> <span class="o">*</span> <span class="n">one_hot_labels</span><span class="p">)</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">predictions</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_check_multi_hot</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">labels</span><span class="p">:</span> <span class="n">Tensor</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Check that multi-label targets have shape ``[B, num_classes]``."""</span>
+        <span class="k">if</span> <span class="n">labels</span><span class="o">.</span><span class="n">dim</span><span class="p">()</span> <span class="o">!=</span> <span class="mi">2</span> <span class="ow">or</span> <span class="n">labels</span><span class="o">.</span><span class="n">size</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span> <span class="o">!=</span> <span class="bp">self</span><span class="o">.</span><span class="n">num_classes</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"OnlineKNN[</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">]: multi_label=True expects multi-hot targets "</span>
+                <span class="sa">f</span><span class="s2">"of shape [B, </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">num_classes</span><span class="si">}</span><span class="s2">], got </span><span class="si">{</span><span class="nb">tuple</span><span class="p">(</span><span class="n">labels</span><span class="o">.</span><span class="n">shape</span><span class="p">)</span><span class="si">}</span><span class="s2">."</span>
+            <span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_resolve_num_classes</span><span class="p">(</span>
         <span class="bp">self</span><span class="p">,</span>

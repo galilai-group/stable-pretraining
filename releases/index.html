@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Releases &#8212; stable-pretraining 0.1.dev1+g3fe8b0d6b documentation</title>
+    <title>Releases &#8212; stable-pretraining 0.1.dev1+g14b05c270 documentation</title>
   
   
   
@@ -43,7 +43,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../_static/documentation_options.js?v=afceba6f"></script>
+    <script src="../_static/documentation_options.js?v=3785debe"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -181,7 +181,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g3fe8b0d6b documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+g14b05c270 documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -1059,6 +1059,11 @@ CIFAR-10 ResNet-18 benchmark under
 <code class="docutils literal notranslate"><span class="pre">benchmarks/cifar10/vibcreg-resnet18.py</span></code> (89.85 +/- 0.07% online linear
 top-1 over 3 seeds after 1000 epochs; solo-learn reference 91.18%), which
 also runs the VICReg baseline and the IterNorm ablation.</p></li>
+</ul>
+<p><strong>Online evaluation</strong></p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">OnlineKNN(multi_label=True,</span> <span class="pre">num_classes=C)</span></code> supports multi-hot targets of
+shape <code class="docutils literal notranslate"><span class="pre">[B,</span> <span class="pre">C]</span></code> and works with torchmetrics’ multilabel metrics.</p></li>
 </ul>
 <p><strong>Performance</strong></p>
 <ul class="simple">
