@@ -267,11 +267,15 @@ def _do_deferred_init() -> None:
     # the others removes the auto-fallback). The ``hasattr`` guard below
     # makes this a no-op on older torch; on newer torch with the knob
     # available, Hopper users get cuDNN-preferred automatically.
+    # ROCm builds also report through ``torch.cuda`` (an MI300X has capability
+    # 9.x) but have no cuDNN, so only CUDA builds qualify.
     try:
         import torch
 
-        if torch.cuda.is_available() and hasattr(
-            torch.backends.cuda, "preferred_sdp_backend"
+        if (
+            torch.version.cuda is not None
+            and torch.cuda.is_available()
+            and hasattr(torch.backends.cuda, "preferred_sdp_backend")
         ):
             major, _minor = torch.cuda.get_device_capability()
             if major >= 9:
