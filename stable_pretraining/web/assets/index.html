@@ -10,32 +10,37 @@
 <body>
 <div id="app">
   <header id="topbar">
-    <div class="brand">spt&nbsp;web</div>
+    <div class="brand">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="m3 8 9-5 9 5-9 5zM3 12l9 5 9-5M3 16l9 5 9-5" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+      </svg>
+      SPT Web
+    </div>
     <div id="status-row">
       <span id="run-count">0 runs</span>
-      <span class="status-stat" id="stat-running"   title="running runs">·  <span class="dot running"></span><span class="n">0</span> running</span>
-      <span class="status-stat" id="stat-completed" title="completed runs">·  <span class="dot completed"></span><span class="n">0</span> done</span>
-      <span class="status-stat" id="stat-failed"    title="failed runs">·  <span class="dot failed"></span><span class="n">0</span> failed</span>
-      <span class="status-stat" id="stat-stale"     title="stale runs — no heartbeat for >5m" hidden>·  <span class="dot stale"></span><span class="n">0</span> stale</span>
+      <span class="status-stat" id="stat-running"   title="running runs"><span class="dot running"></span><span class="n">0</span> running</span>
+      <span class="status-stat" id="stat-completed" title="completed runs"><span class="dot completed"></span><span class="n">0</span> done</span>
+      <span class="status-stat" id="stat-failed"    title="failed runs"><span class="dot failed"></span><span class="n">0</span> failed</span>
+      <span class="status-stat" id="stat-stale"     title="stale runs — no heartbeat for >5m" hidden><span class="dot stale"></span><span class="n">0</span> stale</span>
     </div>
     <div class="spacer"></div>
     <button id="theme-toggle" class="icon-btn" type="button" title="toggle light/dark theme" aria-label="toggle theme"></button>
   </header>
   <aside id="sidebar">
-    <input id="run-search" placeholder="search runs / tags / hparams" autocomplete="off" spellcheck="false">
     <div id="filters-section">
       <div class="filters-header">
-        <span>filters</span>
-        <button id="add-filter-btn" type="button" title="add filter">+</button>
+        <strong>Runs</strong>
+        <button id="add-filter-btn" type="button" title="Add filter">+ Filter</button>
       </div>
+      <input id="run-search" type="search" placeholder="Search runs, tags or parameters" aria-label="Search runs" autocomplete="off" spellcheck="false">
       <div id="filters-list"></div>
       <div id="filter-draft" hidden></div>
     </div>
     <div id="group-sort">
-      <label>group by
-        <select id="group-by"><option value="">none</option></select>
+      <label>Group by
+        <select id="group-by"><option value="">None</option></select>
       </label>
-      <label>sort by
+      <label>Sort by
         <div class="sort-row">
           <select id="sort-by"></select>
           <button id="sort-dir" title="toggle direction">↓</button>
@@ -43,36 +48,42 @@
       </label>
     </div>
     <div id="sidebar-actions">
-      <button id="select-all">select all</button>
-      <button id="clear-all">clear</button>
+      <span id="selected-count"></span>
+      <button id="select-all">Select all</button>
+      <button id="clear-all">Clear</button>
     </div>
     <div id="run-list"></div>
   </aside>
   <div id="sidebar-resizer" aria-hidden="true"></div>
   <main id="main-panel">
     <nav id="tabs" class="tabs" role="tablist">
-      <button class="tab active" data-tab="figures" type="button">figures</button>
-      <button class="tab" data-tab="out" type="button">.out</button>
-      <button class="tab" data-tab="err" type="button">.err</button>
-      <button class="tab" data-tab="table" type="button">table</button>
+      <button id="toggle-sidebar" type="button" aria-label="Toggle runs sidebar" aria-controls="sidebar" aria-expanded="true" title="Toggle runs sidebar">
+        <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+          <rect x="2" y="3" width="16" height="14" rx="2"/><path d="M8 3v14"/>
+        </svg>
+      </button>
+      <button class="tab active" data-tab="figures" type="button">Charts</button>
+      <button class="tab" data-tab="out" type="button" title="Standard output (.out)">Output</button>
+      <button class="tab" data-tab="err" type="button" title="Standard error (.err)">Errors</button>
+      <button class="tab" data-tab="table" type="button">Compare</button>
     </nav>
     <div id="tab-figures" class="tab-pane active">
       <div id="figures-controls">
-        <label class="control">smoothing
+        <label class="control">Smoothing
           <input id="smoothing" type="range" min="0" max="0.99" step="0.01" value="0">
           <span id="smoothing-val">0.00</span>
         </label>
-        <label class="control">x-axis
+        <label class="control">X-axis
           <select id="x-axis">
             <option value="step" selected>step</option>
             <option value="epoch">epoch</option>
           </select>
         </label>
-        <label class="control"><input id="log-y" type="checkbox"> log&nbsp;y</label>
-        <input id="metric-search" type="search" placeholder="filter metrics by name..."
+        <label class="control"><input id="log-y" type="checkbox"> Log&nbsp;Y</label>
+        <input id="metric-search" type="search" placeholder="Search metrics" aria-label="Search metrics"
                autocomplete="off" spellcheck="false">
         <span id="metric-search-status" class="metric-search-status"></span>
-        <button id="export-csv" class="icon-btn" type="button" title="export visible metrics as CSV">⬇ CSV</button>
+        <button id="export-csv" class="icon-btn" type="button" title="export visible metrics as CSV">↓ Export CSV</button>
         <button id="combine-btn" class="icon-btn" type="button" title="combine selected metrics into one chart" hidden>Combine (0)</button>
       </div>
       <div id="charts"><div class="empty-state">select a run on the left to plot its metrics</div></div>
@@ -101,9 +112,9 @@
     </div>
     <div id="tab-table" class="tab-pane">
       <div id="table-controls">
-        <input id="table-col-search" type="search" placeholder="filter columns..." autocomplete="off" spellcheck="false">
+        <input id="table-col-search" type="search" placeholder="Search columns" autocomplete="off" spellcheck="false">
         <span id="table-col-count" class="table-col-count"></span>
-        <button id="table-hide-same" class="icon-btn" type="button" title="hide columns with identical values across all visible runs">hide same</button>
+        <button id="table-hide-same" class="icon-btn" type="button" title="hide columns with identical values across all visible runs">Hide identical</button>
       </div>
       <div class="runs-table-wrap"></div>
     </div>
