@@ -624,6 +624,9 @@ Unreleased
 - ``Module`` with ``precision="16-mixed"``: gradients were clipped while still
   loss-scaled, so the effective limit was divided by the loss scale. The limit now
   applies to the true gradients, and value clipping no longer hides an overflow.
+- ``OnlineProbe``: with ``metrics``, ``validate()``, ``test()`` or ``predict()`` after
+  ``fit()`` raised an ``AssertionError``. With a ``loss`` but no ``metrics``, ``fit()``
+  raised a ``KeyError``. Both now run.
 - ``Manager`` and ``EnvironmentDumpCallback`` Windows and ``uv`` compatibility
   (#503, #506): guard POSIX-only ``SIGUSR1``, ``SIGUSR2``, ``SIGCONT``,
   unsupported integer SLURM preemption signals, and missing ``os.getpgid`` on

@@ -412,6 +412,9 @@ class TrainableCallback(Callback):
         def new_configure_model(self, callback=self, fn=fn):
             # Initialize module
             fn()
+            # Lightning calls this again on every fit, validate, test and predict
+            if getattr(callback, "_configured_module", None) is self:
+                return
             module = callback.configure_model(self)
             # Store module in pl_module.callbacks_modules
             logging.info("  storing module in callbacks_modules")
@@ -424,6 +427,7 @@ class TrainableCallback(Callback):
                 logging.info("  setting up metrics")
                 assert callback.name not in self.callbacks_metrics
                 self.callbacks_metrics[callback.name] = format_metrics_as_dict(metrics)
+            callback._configured_module = self
 
         # Bind the new method to the instance
         logging.info("  wrapping configure_model")

@@ -2,6 +2,7 @@
 
 from unittest.mock import Mock, patch
 
+import lightning.pytorch as pl
 import pytest
 import torch
 import torch.nn as nn
@@ -249,6 +250,48 @@ class TestProbingUnit:
         assert len(module.callbacks_metrics) == 1
         assert len(module.callbacks_modules) == 1
         module.configure_optimizers()
+
+    @pytest.mark.parametrize("with_metrics", [True, False])
+    def test_online_probe_validate_after_fit(self, tmp_path, with_metrics):
+        """Lightning calls ``configure_model`` again on ``validate``."""
+        from stable_pretraining import Module
+        from stable_pretraining.callbacks import OnlineProbe
+
+        def forward(self, batch, stage):
+            embedding = self.backbone(batch["x"])
+            return {"embedding": embedding, "loss": embedding.square().mean()}
+
+        def add_probe():
+            metric = torchmetrics.classification.MulticlassAccuracy(2)
+            return OnlineProbe(
+                module,
+                name="probe",
+                input="embedding",
+                target="label",
+                probe=lambda _: nn.Linear(4, 2),
+                loss=nn.CrossEntropyLoss(),
+                metrics=metric if with_metrics else None,
+            )
+
+        module = Module(backbone=nn.Linear(4, 4), forward=forward)
+        probe = add_probe()
+        trainer = pl.Trainer(
+            max_epochs=1,
+            accelerator="cpu",
+            callbacks=[probe],
+            logger=False,
+            enable_checkpointing=False,
+            default_root_dir=tmp_path,
+        )
+        loader = torch.utils.data.DataLoader([{"x": torch.ones(4), "label": 0}] * 4)
+        trainer.fit(module, loader)
+        trained = probe.module
+        trainer.validate(module, loader)
+        assert probe.module is trained
+
+        add_probe()  # a second probe with the same name is still refused
+        with pytest.raises(AssertionError):
+            module.configure_model()
 
     def test_online_knn_multilabel_requires_num_classes(self):
         """Test that multi-label mode needs an explicit class count."""
