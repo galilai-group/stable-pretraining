@@ -1170,7 +1170,9 @@
       root.prepend(combinedSection);
     }
 
-    for (const name of metrics) updateChart(name);
+    for (const name of metrics) {
+      try { updateChart(name); } catch (e) { console.error('chart', name, e); }
+    }
     for (const tag of mediaTags.keys()) updateMediaPanel(tag);
     updateScatterSection(root);
   }
@@ -2087,7 +2089,19 @@
       },
       scales: {
         x: { time: false },
-        y: { distr: state.logY ? 3 : 1 },
+        y: {
+          distr: state.logY ? 3 : 1,
+          // uPlot loops forever when a linear scale collapses to min == max
+          // (leeoniya/uPlot#1084); widen near-constant series first. It already
+          // handles exactly constant ones.
+          range: state.logY ? undefined : (u, min, max) => {
+            if (min != null && max != null && min !== max && max - min <= Math.abs(max) * 1e-5) {
+              const pad = Math.max(Math.abs(max) * 1e-3, 1e-9);
+              return [min - pad, max + pad];
+            }
+            return uPlot.rangeNum(min, max, 0.1, true);
+          },
+        },
       },
       axes: [
         { font: AXIS_FONT, stroke: muted, grid: { stroke: grid, width: 1 }, ticks: { stroke: grid } },

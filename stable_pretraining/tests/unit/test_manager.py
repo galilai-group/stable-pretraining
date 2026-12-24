@@ -329,10 +329,12 @@ def restore_sigterm():
     poison later tests (or the pytest runner itself).
     """
     prior_term = signal.getsignal(signal.SIGTERM)
-    prior_usr2 = signal.getsignal(signal.SIGUSR2)
+    has_usr2 = hasattr(signal, "SIGUSR2")
+    prior_usr2 = signal.getsignal(signal.SIGUSR2) if has_usr2 else None
     yield
     signal.signal(signal.SIGTERM, prior_term)
-    signal.signal(signal.SIGUSR2, prior_usr2)
+    if has_usr2:
+        signal.signal(signal.SIGUSR2, prior_usr2)
 
 
 @pytest.mark.unit
@@ -350,6 +352,10 @@ class TestSIGTERMPreemptHandler:
             "SIGTERM handler must not be replaced when SLURM_JOB_ID is unset"
         )
 
+    @pytest.mark.skipif(
+        not hasattr(signal, "SIGUSR2"),
+        reason="POSIX SIGUSR2 unavailable on this platform",
+    )
     def test_installs_handler_under_slurm(
         self, monkeypatch: pytest.MonkeyPatch, restore_sigterm
     ):
@@ -362,6 +368,10 @@ class TestSIGTERMPreemptHandler:
         # The forwarder is a nested closure — its qualname should give it away.
         assert "_install_sigterm_preempt_handler" in getattr(new, "__qualname__", "")
 
+    @pytest.mark.skipif(
+        not hasattr(signal, "SIGUSR2"),
+        reason="POSIX SIGUSR2 unavailable on this platform",
+    )
     def test_handler_forwards_to_usr_signal(
         self, monkeypatch: pytest.MonkeyPatch, restore_sigterm
     ):
@@ -381,6 +391,10 @@ class TestSIGTERMPreemptHandler:
             f"expected one os.kill(self, SIGUSR2) call; got {kills}"
         )
 
+    @pytest.mark.skipif(
+        not hasattr(signal, "SIGUSR2"),
+        reason="POSIX SIGUSR2 unavailable on this platform",
+    )
     def test_handler_raises_sigterm_exception_when_kill_fails(
         self, monkeypatch: pytest.MonkeyPatch, restore_sigterm
     ):
@@ -399,6 +413,10 @@ class TestSIGTERMPreemptHandler:
         # __cause__ should be the underlying PermissionError, not lost.
         assert isinstance(ei.value.__cause__, PermissionError)
 
+    @pytest.mark.skipif(
+        not hasattr(signal, "SIGUSR1") or not hasattr(signal, "SIGUSR2"),
+        reason="POSIX SIGUSR1/SIGUSR2 unavailable on this platform",
+    )
     def test_handler_honors_submitit_preempt_signal_env(
         self, monkeypatch: pytest.MonkeyPatch, restore_sigterm
     ):
@@ -424,6 +442,10 @@ class TestSIGTERMPreemptHandler:
         signal.getsignal(signal.SIGTERM)(signal.SIGTERM, None)
         assert kills == [(os.getpid(), int(signal.SIGUSR1))]
 
+    @pytest.mark.skipif(
+        not hasattr(signal, "SIGUSR2"),
+        reason="POSIX SIGUSR2 unavailable on this platform",
+    )
     def test_warns_when_usr_handler_is_default(
         self,
         monkeypatch: pytest.MonkeyPatch,

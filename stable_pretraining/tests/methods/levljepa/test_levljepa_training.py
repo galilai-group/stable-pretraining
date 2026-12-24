@@ -186,7 +186,10 @@ def _ddp_worker(
         rank=rank,
         world_size=2,
     )
-    try:
+
+    # Run the body in its own function so its DDP model is freed before the
+    # process group is destroyed (its destructor can hang the worker at exit).
+    def _run() -> None:
         torch.manual_seed(29)
         first, second = make_batch(), make_batch()
         if real_encoders:
@@ -237,6 +240,9 @@ def _ddp_worker(
             torch.testing.assert_close(
                 actual.grad, target.grad, rtol=2e-4, atol=2e-6, msg=name
             )
+
+    try:
+        _run()
     finally:
         dist.destroy_process_group()
 

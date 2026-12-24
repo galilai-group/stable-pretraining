@@ -25,7 +25,10 @@ def _parity_worker(rank, rendezvous):
         world_size=2,
         timeout=timedelta(seconds=90),
     )
-    try:
+
+    # Run the body in its own function so its DDP model is freed before the
+    # process group is destroyed (its destructor can hang the worker at exit).
+    def _run() -> None:
         torch.manual_seed(31)
         inputs1, inputs2 = (
             torch.randn(6, 4, dtype=torch.float64),
@@ -44,6 +47,9 @@ def _parity_worker(rank, rendezvous):
         local.backward()
         expected.backward()
         torch.testing.assert_close(encoder.module.weight.grad, ref_encoder.weight.grad)
+
+    try:
+        _run()
     finally:
         dist.destroy_process_group()
 
