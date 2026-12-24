@@ -126,10 +126,16 @@ def print_signal_info(label: str = "current"):
     """Dump the currently-bound signal handlers for the four signals we care about.
 
     ``label`` is folded into the section header so successive dumps are easy to
-    distinguish in the log (e.g. ``"pre-fit"``, ``"post-fit"``).
+    distinguish in the log (e.g. ``"pre-fit"``, ``"post-fit"``). Signals that do
+    not exist on the current platform (e.g. ``SIGUSR1``/``SIGUSR2``/``SIGCONT`` on
+    Windows) are logged as unavailable rather than raising ``AttributeError``.
     """
     log_header(f"SignalHandlers ({label})")
-    for sig in (signal.SIGUSR1, signal.SIGUSR2, signal.SIGCONT, signal.SIGTERM):
+    for sig_name in ("SIGUSR1", "SIGUSR2", "SIGCONT", "SIGTERM"):
+        sig = getattr(signal, sig_name, None)
+        if sig is None:
+            logging.info(f"  {sig_name:<8} → <unavailable on {os.name}>")
+            continue
         logging.info(f"  {sig.name:<8} → {_describe_handler(signal.getsignal(sig))}")
 
 
@@ -193,23 +199,37 @@ def _install_sigterm_preempt_handler() -> None:
             else "submitit default (USR2)"
         )
     except Exception as e:
-        usr_sig = signal.SIGUSR2
+        usr_sig = getattr(signal, "SIGUSR2", None)
+        if usr_sig is None:
+            logging.warning(
+                f"  ! submitit query failed ({e!r}) and SIGUSR2 is unavailable on {os.name}; "
+                "leaving SIGTERM handler unchanged."
+            )
+            return
         usr_src = f"fallback to SIGUSR2 (submitit query failed: {e!r})"
+    try:
+        usr_sig_enum = signal.Signals(usr_sig)
+        prior_usr = signal.getsignal(usr_sig)
+    except (ValueError, OSError, TypeError) as sig_err:
+        logging.warning(
+            f"  ! submitit preempt signal {usr_sig!r} is unsupported on {os.name} ({sig_err!r}); "
+            "leaving SIGTERM handler unchanged."
+        )
+        return
+
     logging.info(
-        f"  submitit preempt signal = {signal.Signals(usr_sig).name} "
+        f"  submitit preempt signal = {usr_sig_enum.name} "
         f"(signum={int(usr_sig)}; source: {usr_src})"
     )
 
     prior_term = signal.getsignal(signal.SIGTERM)
-    prior_usr = signal.getsignal(usr_sig)
     logging.info(f"  prior SIGTERM handler   = {_describe_handler(prior_term)}")
     logging.info(
-        f"  prior {signal.Signals(usr_sig).name} handler   = "
-        f"{_describe_handler(prior_usr)}"
+        f"  prior {usr_sig_enum.name} handler   = {_describe_handler(prior_usr)}"
     )
     if not callable(prior_usr):
         logging.warning(
-            f"  ! {signal.Signals(usr_sig).name} has no callable handler — "
+            f"  ! {usr_sig_enum.name} has no callable handler — "
             "submitit may not have installed its SignalHandler yet. Forwarding "
             "SIGTERM to it will hit the OS default action instead of "
             "checkpoint_and_try_requeue. Requeue will likely NOT happen."
@@ -360,7 +380,7 @@ def _ddp_launch_key() -> Optional[str]:
     if addr and port:
         try:
             pgid = str(os.getpgid(0))
-        except OSError:
+        except (OSError, AttributeError):
             pgid = "nopgid"
         return f"local-{addr}-{port}-{pgid}"
     return None

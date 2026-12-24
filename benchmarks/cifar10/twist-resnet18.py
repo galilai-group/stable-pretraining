@@ -91,7 +91,7 @@ def make_data(batch_size: int, num_workers: int) -> spt.data.DataModule:
             transforms.RandomGrayscale(p=0.2),
         ]
         if solarize:
-            steps.append(transforms.RandomSolarize(threshold=0.5, p=0.2))
+            steps.append(transforms.RandomSolarize(threshold=128, p=0.2))
         steps.append(transforms.ToImage(**spt.data.static.CIFAR10))
         return transforms.Compose(*steps)
 

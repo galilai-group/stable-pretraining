@@ -44,7 +44,10 @@ def _costar_ddp_worker(rank: int, rendezvous: str) -> None:
         world_size=2,
         timeout=timedelta(seconds=45),
     )
-    try:
+
+    # Run the body in its own function so its DDP model is freed before the
+    # process group is destroyed (its destructor can hang the worker at exit).
+    def _run() -> None:
         ddp = DistributedDataParallel(model)
         optimizer = torch.optim.Adam(model.parameters(with_callbacks=False), lr=1e-3)
         reference_optimizer = torch.optim.Adam(
@@ -70,6 +73,9 @@ def _costar_ddp_worker(rank: int, rendezvous: str) -> None:
         model.backbone.update_teacher()
         reference.backbone.update_teacher()
         torch.testing.assert_close(model.state_dict(), reference.state_dict())
+
+    try:
+        _run()
     finally:
         dist.destroy_process_group()
 

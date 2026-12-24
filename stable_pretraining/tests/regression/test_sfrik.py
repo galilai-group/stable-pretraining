@@ -184,7 +184,10 @@ def _distributed_worker(rank, rendezvous):
         world_size=2,
         timeout=timedelta(seconds=45),
     )
-    try:
+
+    # Run the body in its own function so its DDP model is freed before the
+    # process group is destroyed (its destructor can hang the worker at exit).
+    def _run() -> None:
         torch.manual_seed(11)
         reference = _DistributedObjective(False)
         actual = _DistributedObjective(True)
@@ -208,6 +211,9 @@ def _distributed_worker(rank, rendezvous):
         torch.testing.assert_close(
             actual.module.encoder.weight, reference.encoder.weight
         )
+
+    try:
+        _run()
     finally:
         dist.destroy_process_group()
 
