@@ -18,6 +18,7 @@ from .recon_viz import ReconViz
 from .hardware_monitor import HardwareMonitor
 from .rankme import RankMe
 from .sparsity import Sparsity
+from .controllability_rank import ControllabilityRank
 from .teacher_student import TeacherStudentCallback
 from .trainer_info import LoggingCallback, ModuleSummary, TrainerInfo, SLURMInfo
 from .utils import EarlyStopping
@@ -51,6 +52,7 @@ __all__ = [
     OnlineWriter,
     RankMe,
     Sparsity,
+    ControllabilityRank,
     LiDAR,
     ImageRetrieval,
     TeacherStudentCallback,

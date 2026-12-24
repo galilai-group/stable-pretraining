@@ -19,6 +19,7 @@ is still importable as ``stable_pretraining.losses.<Name>``.
    BarlowTwinsLoss
    CLIPLoss
    LeWMLoss
+   ControllabilityGramRegLoss
    SigLIPLoss
    SpectralContrastiveLoss
    BYOLLoss
