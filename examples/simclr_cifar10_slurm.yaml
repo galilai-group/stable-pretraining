@@ -1,5 +1,5 @@
 # SimCLR training configuration for CIFAR-10 with SLURM settings
-# Usage: spt examples/simclr_cifar10_slurm.yaml -m
+# Usage: spt run examples/simclr_cifar10_slurm.yaml -m
 
 defaults:
   - simclr_cifar10_config

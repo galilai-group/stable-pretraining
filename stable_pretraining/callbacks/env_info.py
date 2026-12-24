@@ -1,4 +1,3 @@
-import importlib.metadata
 import json
 import os
 import platform
@@ -10,8 +9,11 @@ import tempfile
 import threading
 import time
 from datetime import datetime
+from importlib import metadata
 from pathlib import Path
 from typing import Any, Dict, Optional
+from urllib.parse import urlparse
+from urllib.request import url2pathname
 
 import lightning as pl
 from lightning.pytorch.callbacks import Callback
@@ -319,84 +321,19 @@ class EnvironmentDumpCallback(Callback):
             "hostname": platform.node(),
         }
 
-    def _get_packages_from_metadata(self) -> Dict[str, Any]:
-        """Collect installed packages via ``importlib.metadata`` when ``pip`` is absent (e.g. ``uv venv``).
-
-        Preserves PEP 610 ``direct_url.json`` provenance (editable ``-e`` installs, VCS commits,
-        and direct archive URLs) in ``pip_freeze`` while recording exact distribution versions
-        in ``key_packages``.
-        """
-        try:
-            entries = []
-            seen_norm = set()
-            for dist in importlib.metadata.distributions():
-                meta = dist.metadata
-                name = meta.get("Name") if meta is not None else None
-                if not name:
-                    continue
-                norm_name = re.sub(r"[-_.]+", "-", name).lower()
-                if norm_name in seen_norm:
-                    continue
-                seen_norm.add(norm_name)
-
-                version = (
-                    (meta.get("Version") if meta is not None else None)
-                    or dist.version
-                    or ""
-                )
-                line = f"{name}=={version}" if version else name
-
-                try:
-                    direct_raw = dist.read_text("direct_url.json")
-                except Exception:
-                    direct_raw = None
-
-                if direct_raw:
-                    try:
-                        direct_data = json.loads(direct_raw)
-                    except Exception:
-                        direct_data = None
-                    if isinstance(direct_data, dict) and direct_data.get("url"):
-                        url = direct_data["url"]
-                        vcs_info = direct_data.get("vcs_info")
-                        dir_info = direct_data.get("dir_info")
-                        subdir = direct_data.get("subdirectory")
-                        sub_frag = f"#subdirectory={subdir}" if subdir else ""
-                        if isinstance(vcs_info, dict) and vcs_info.get("vcs"):
-                            vcs = vcs_info["vcs"]
-                            rev = vcs_info.get("commit_id") or vcs_info.get(
-                                "requested_revision"
-                            )
-                            if rev:
-                                line = f"{name} @ {vcs}+{url}@{rev}{sub_frag}"
-                            else:
-                                line = f"{name} @ {vcs}+{url}{sub_frag}"
-                        elif isinstance(dir_info, dict) and dir_info.get("editable"):
-                            line = f"-e {url}{sub_frag}"
-                        else:
-                            line = f"{name} @ {url}{sub_frag}"
-
-                entries.append((name, version, line))
-
-            entries.sort(key=lambda item: item[0].lower())
-            freeze_lines = [item[2] for item in entries]
-            pip_freeze = "\n".join(freeze_lines) + ("\n" if freeze_lines else "")
-            key_packages = {item[0]: item[1] for item in entries if item[1]}
-            return {
-                "pip_freeze": pip_freeze,
-                "key_packages": key_packages,
-                "total_packages": len(key_packages),
-            }
-        except Exception as exc:
-            logger.warning(f"! importlib.metadata package snapshot failed: {exc}")
-            return {
-                "pip_freeze": f"Error getting package metadata: {exc}",
-                "key_packages": {},
-                "total_packages": 0,
-            }
-
     def _get_packages_info(self) -> Dict[str, Any]:
-        """Get installed packages information."""
+        """Get installed packages information.
+
+        ``python -m pip freeze`` is the primary source, so its output format
+        (including ``-e git+...`` lines) is kept unchanged. If it fails or
+        lists nothing (e.g. a virtual environment created with ``uv venv``,
+        which does not ship ``pip``), the installed distributions are read
+        with :mod:`importlib.metadata` instead of recording 0 packages.
+
+        Returns:
+            Dict with ``pip_freeze`` (requirements-style text),
+            ``key_packages`` (name -> version) and ``total_packages``.
+        """
         try:
             logger.debug("  Running 'pip freeze'...")
             pip_freeze = subprocess.check_output(
@@ -409,22 +346,7 @@ class EnvironmentDumpCallback(Callback):
         except subprocess.TimeoutExpired:
             logger.warning("! pip freeze timed out after 30 seconds")
             pip_freeze = "Error: pip freeze timed out"
-        except subprocess.CalledProcessError as e:
-            raw_out = e.output if e.output is not None else getattr(e, "stderr", "")
-            if isinstance(raw_out, bytes):
-                err_output = raw_out.decode("utf-8", errors="replace")
-            elif isinstance(raw_out, str):
-                err_output = raw_out
-            else:
-                err_output = ""
-            if (
-                "No module named pip" in err_output
-                or "No module named 'pip'" in err_output
-            ):
-                logger.debug(
-                    "  pip module not installed; falling back to importlib.metadata snapshot..."
-                )
-                return self._get_packages_from_metadata()
+        except (subprocess.CalledProcessError, OSError) as e:
             logger.warning(f"! pip freeze failed: {e}")
             pip_freeze = f"Error getting pip freeze: {str(e)}"
 
@@ -436,11 +358,114 @@ class EnvironmentDumpCallback(Callback):
                     pkg, ver = line.split("==", 1)
                     key_packages[pkg.strip()] = ver.strip()
 
+        if not key_packages:
+            fallback = self._get_packages_from_metadata()
+            if fallback["total_packages"]:
+                logger.info(
+                    "  falling back to importlib.metadata "
+                    f"({fallback['total_packages']} packages)"
+                )
+                return fallback
+
         return {
             "pip_freeze": pip_freeze,
             "key_packages": key_packages,
             "total_packages": len(key_packages),
         }
+
+    def _get_packages_from_metadata(self) -> Dict[str, Any]:
+        """List installed distributions with importlib.metadata.
+
+        Names are deduplicated after normalisation (lowercase, runs of
+        ``-``, ``_`` and ``.`` collapsed to ``-``), so an ``.egg-info`` next
+        to a ``.dist-info`` of the same project is listed once. A
+        distribution whose metadata cannot be read, or that has no name or
+        version, is skipped.
+
+        Returns:
+            Same keys as :meth:`_get_packages_info`, with packages sorted
+            case-insensitively by name. If the distributions cannot be
+            listed, ``pip_freeze`` holds the error and there are 0 packages.
+        """
+        try:
+            dists = list(metadata.distributions())
+        except Exception as e:
+            logger.warning(f"! importlib.metadata failed: {e}")
+            return {
+                "pip_freeze": f"Error getting package metadata: {e}",
+                "key_packages": {},
+                "total_packages": 0,
+            }
+        entries = {}
+        for dist in dists:
+            try:
+                name = dist.metadata.get("Name")
+                version = dist.version
+                if not name or not version:
+                    continue
+                key = re.sub(r"[-_.]+", "-", name).lower()
+                if key not in entries:
+                    line = self._format_requirement(name, version, dist)
+                    entries[key] = (name, version, line)
+            except Exception as e:
+                logger.debug(f"  skipping unreadable distribution: {e}")
+        ordered = sorted(entries.values(), key=lambda entry: entry[0].lower())
+        return {
+            "pip_freeze": "".join(f"{line}\n" for _, _, line in ordered),
+            "key_packages": {name: version for name, version, _ in ordered},
+            "total_packages": len(ordered),
+        }
+
+    @staticmethod
+    def _format_requirement(name: str, version: str, dist: Any) -> str:
+        """Render a distribution as a requirements line.
+
+        Uses the PEP 610 ``direct_url.json`` file when present: a VCS install
+        gives ``name @ vcs+url@commit``, an editable local directory gives
+        ``-e /path`` and any other direct URL gives ``name @ url``. A
+        ``subdirectory`` is kept as ``#subdirectory=...`` (on the ``file://``
+        URL for an editable install). Anything else, or an unreadable file,
+        gives ``name==version``.
+
+        Args:
+            name: Distribution name.
+            version: Distribution version.
+            dist: ``importlib.metadata.Distribution``.
+
+        Returns:
+            One requirements line.
+        """
+        plain = f"{name}=={version}"
+        try:
+            direct_url = json.loads(dist.read_text("direct_url.json") or "")
+        except Exception:
+            return plain
+        if not isinstance(direct_url, dict):
+            return plain
+        url = direct_url.get("url")
+        if not isinstance(url, str) or not url:
+            return plain
+        subdirectory = direct_url.get("subdirectory")
+        fragment = f"#subdirectory={subdirectory}" if subdirectory else ""
+        vcs_info = direct_url.get("vcs_info")
+        if isinstance(vcs_info, dict):
+            vcs = vcs_info.get("vcs")
+            if not isinstance(vcs, str) or not vcs:
+                return plain
+            revision = vcs_info.get("commit_id") or vcs_info.get("requested_revision")
+            at_revision = f"@{revision}" if revision else ""
+            return f"{name} @ {vcs}+{url}{at_revision}{fragment}"
+        dir_info = direct_url.get("dir_info")
+        parsed = urlparse(url)
+        if (
+            isinstance(dir_info, dict)
+            and dir_info.get("editable") is True
+            and parsed.scheme == "file"
+        ):
+            if fragment:
+                return f"-e {url}{fragment}"
+            return f"-e {url2pathname(parsed.path)}"
+        return f"{name} @ {url}{fragment}"
 
     def _get_cuda_info(self) -> Optional[Dict[str, Any]]:
         """Get CUDA information from nvidia-smi if available."""

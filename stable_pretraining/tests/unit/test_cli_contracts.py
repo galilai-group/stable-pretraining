@@ -22,6 +22,11 @@ runner = CliRunner()
         ([], []),
         (["trainer.max_epochs=3"], ["trainer.max_epochs=3"]),
         (["lr=0.1,0.2"], ["-m", "lr=0.1,0.2", "hydra/launcher=submitit_slurm"]),
+        (["-m"], ["-m", "hydra/launcher=submitit_slurm"]),
+        (
+            ["--multirun", "hydra.launcher.qos=normal"],
+            ["-m", "hydra.launcher.qos=normal", "hydra/launcher=submitit_slurm"],
+        ),
         (
             ["hydra/launcher=basic", "seed=1,2"],
             ["-m", "hydra/launcher=basic", "seed=1,2"],

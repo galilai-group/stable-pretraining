@@ -1,5 +1,5 @@
 from functools import partial
-from typing import Optional, Union
+from typing import Literal, Optional, Union
 
 import torch
 import torchmetrics
@@ -61,6 +61,9 @@ class OnlineProbe(TrainableCallback):
             or single metric instance.
         verbose: If ``True``, log extra per-step detail. ``None`` inherits the
             global ``spt`` verbosity setting.
+        log_on: When to log the probe loss and metrics: ``"step"``, ``"epoch"`` or
+            ``"both"`` (default). With ``"both"``, Lightning adds a ``_step`` and an
+            ``_epoch`` suffix to the logged names; otherwise the names have no suffix.
 
     Note:
         * The probe module is stored in ``pl_module.callbacks_modules[name]``.
@@ -87,8 +90,14 @@ class OnlineProbe(TrainableCallback):
         gradient_clip_algorithm: str = "norm",
         metrics: Optional[Union[dict, tuple, list, torchmetrics.Metric]] = None,
         verbose: bool = None,
+        log_on: Literal["step", "epoch", "both"] = "both",
     ) -> None:
         from .utils import resolve_verbose
+
+        if log_on not in ("step", "epoch", "both"):
+            raise ValueError(
+                f"log_on must be 'step', 'epoch' or 'both', got {log_on!r}"
+            )
 
         # Initialize base class
         self.input = input
@@ -97,6 +106,7 @@ class OnlineProbe(TrainableCallback):
             logging.warning(f"Not loss given to {name}, will use output of `probe`")
         self.loss = loss
         self.verbose = resolve_verbose(verbose)
+        self.log_on = log_on
 
         # Store probe configuration for later initialization
         self._probe_config = probe
@@ -218,7 +228,11 @@ class OnlineProbe(TrainableCallback):
 
                 my_metrics = self.callbacks_metrics[callback.name]["_train"]
                 for metric_name, metric in my_metrics.items():
-                    metric.update(preds, y)
+                    if callback.log_on == "step":
+                        # ``update`` alone gives Lightning no per-batch value to log.
+                        metric(preds, y)
+                    else:
+                        metric.update(preds, y)
                     assert f"train/{callback.name}_{metric_name}" not in metric_logs
                     metric_logs[f"train/{callback.name}_{metric_name}"] = metric
             elif stage == "validate":
@@ -236,12 +250,16 @@ class OnlineProbe(TrainableCallback):
                         ) from error
                     metric_logs[f"eval/{callback.name}_{metric_name}"] = metric
 
+            when = {
+                "on_step": callback.log_on in ("step", "both"),
+                "on_epoch": callback.log_on in ("epoch", "both"),
+            }
             # Raw scalars (loss): sync across GPUs
             if scalar_logs:
-                self.log_dict(scalar_logs, on_step=True, on_epoch=True, sync_dist=True)
+                self.log_dict(scalar_logs, sync_dist=True, **when)
             # torchmetrics: handle their own distributed sync, do NOT use sync_dist
             if metric_logs:
-                self.log_dict(metric_logs, on_step=True, on_epoch=True, sync_dist=False)
+                self.log_dict(metric_logs, sync_dist=False, **when)
             return outputs
 
         # Bind the new method to the instance
