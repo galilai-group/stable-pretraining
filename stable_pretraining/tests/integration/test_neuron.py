@@ -20,7 +20,12 @@ from torch.utils.data import DataLoader, Dataset
 import stable_pretraining as spt
 from stable_pretraining import forward
 from stable_pretraining.manager import Manager
+from stable_pretraining.methods.lambda_jepa.forward import _generator_device
+from stable_pretraining.methods.lambda_jepa.loss import SACRegLoss
 from stable_pretraining.methods.lejepa import SlicedEppsPulley
+from stable_pretraining.methods.levljepa.loss import _SlicedGaussianRegularizer
+from stable_pretraining.methods.lpjepa.loss import RDMReg
+from stable_pretraining.methods.subjepa.loss import SubJEPALoss
 from stable_pretraining.utils.neuron import NeuronAccelerator
 
 pytestmark = pytest.mark.neuron
@@ -129,6 +134,58 @@ def test_sigreg_matches_cpu():
         x = torch.randn(32, 16, generator=torch.Generator().manual_seed(0))
         x = x.to(device).requires_grad_()
         loss = copy.deepcopy(reg).to(device)(x)
+        loss.backward()
+        results.append((loss.detach().cpu(), x.grad.cpu()))
+    for cpu, on_device in zip(*results):
+        torch.testing.assert_close(on_device, cpu, rtol=1e-3, atol=1e-4)
+
+
+def _sacreg(reg, x):
+    # λ-JEPA seeds a CPU generator on Neuron (_generator_device).
+    device = _generator_device(x.device)
+    return reg(x, torch.Generator(device=device).manual_seed(0))
+
+
+def _subjepa(reg, x):
+    return reg(x[:, 1:] * 0.9, x[:, 1:].detach(), x)["loss"]
+
+
+@pytest.mark.parametrize(
+    "make,call,shape",
+    [
+        (
+            lambda: RDMReg(num_slices=32, p=1.0),
+            lambda reg, x: reg(x, x.flip(0)),
+            (16, 64),
+        ),
+        (
+            lambda: RDMReg(num_slices=32, p=2.0),
+            lambda reg, x: reg(x, x.flip(0)),
+            (16, 64),
+        ),
+        (
+            lambda: RDMReg(num_slices=32, p=0.5),
+            lambda reg, x: reg(x, x.flip(0)),
+            (16, 64),
+        ),
+        (lambda: SACRegLoss(slice_dim=16), _sacreg, (16, 64)),
+        (
+            lambda: _SlicedGaussianRegularizer(32, 17, False, 3),
+            lambda reg, x: reg(x),
+            (16, 64),
+        ),
+        (lambda: SubJEPALoss(num_projections=16), _subjepa, (4, 3, 192)),
+    ],
+    ids=["lpjepa-p1", "lpjepa-p2", "lpjepa-p0.5", "sacreg", "levljepa", "subjepa"],
+)
+def test_seeded_regularizers_match_cpu(make, call, shape):
+    """Seeded draws happen on CPU on Neuron, so loss and gradient agree with CPU."""
+    reg = make()
+    results = []
+    for device in ("cpu", "neuron"):
+        x = torch.randn(*shape, generator=torch.Generator().manual_seed(0))
+        x = x.to(device).requires_grad_()
+        loss = call(copy.deepcopy(reg).to(device).train(), x)
         loss.backward()
         results.append((loss.detach().cpu(), x.grad.cpu()))
     for cpu, on_device in zip(*results):

@@ -22,7 +22,8 @@ Unreleased
   (``torch-neuronx`` skips the update in eager mode) and re-apply the seed once
   the device is initialized. ``StreamingTopKEigen`` draws its fallback vectors on
   CPU there. Known issues are listed in ``docs/source/neuron.rst``.
-- ``LeJEPA`` draws its SIGReg projections on CPU on Neuron, which rejects an
+- ``LeJEPA``, ``LambdaJEPA``, ``LpJEPA``, ``LeVLJEPA`` and ``SubJEPA`` draw
+  their seeded projections and targets on CPU on Neuron, which rejects an
   explicit device generator. Other devices are unchanged.
 
 **TPU support (experimental)**

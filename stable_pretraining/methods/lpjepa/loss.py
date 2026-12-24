@@ -98,9 +98,17 @@ class RDMReg(nn.Module):
         """
         # A fair sign times an Exp(1) sample is Laplace(0, 1). These tensor
         # samplers accept a generator, unlike torch.distributions.Laplace.sample.
-        magnitudes = torch.empty_like(x).exponential_(1.0, generator=generator)
-        signs = torch.empty_like(x).bernoulli_(0.5, generator=generator).mul_(2).sub_(1)
-        return signs * magnitudes
+        rng = generator.device
+        magnitudes = torch.empty_like(x, device=rng).exponential_(
+            1.0, generator=generator
+        )
+        signs = (
+            torch.empty_like(x, device=rng)
+            .bernoulli_(0.5, generator=generator)
+            .mul_(2)
+            .sub_(1)
+        )
+        return (signs * magnitudes).to(x.device)
 
     @torch.no_grad()
     def _sample_targets(
@@ -117,19 +125,23 @@ class RDMReg(nn.Module):
             samples = self._sample_product_laplace(x, generator)
         elif self.p == 2.0:
             samples = torch.randn(
-                x.shape, device=x.device, dtype=x.dtype, generator=generator
-            )
+                x.shape, device=generator.device, dtype=x.dtype, generator=generator
+            ).to(x.device)
         else:
-            concentration = x.new_tensor(1 / self.p).expand_as(x)
+            rng = generator.device
+            concentration = x.new_tensor(1 / self.p, device=rng).expand_as(x)
             # The underlying Gamma kernel permits explicit RNG control
             # even on older PyTorch versions without Gamma.sample(generator=...).
             gamma = torch._standard_gamma(concentration, generator=generator)
             gamma.clamp_min_(torch.finfo(x.dtype).tiny)
             magnitudes = (self.p * gamma).pow(1 / self.p)
             signs = (
-                torch.empty_like(x).bernoulli_(0.5, generator=generator).mul_(2).sub_(1)
+                torch.empty_like(x, device=rng)
+                .bernoulli_(0.5, generator=generator)
+                .mul_(2)
+                .sub_(1)
             )
-            samples = signs * magnitudes
+            samples = (signs * magnitudes).to(x.device)
         return (self.mu + self.sigma * samples).relu()
 
     @torch.no_grad()
@@ -146,10 +158,10 @@ class RDMReg(nn.Module):
         directions = torch.randn(
             x.shape[1],
             self.num_slices,
-            device=x.device,
+            device=generator.device,
             dtype=x.dtype,
             generator=generator,
-        )
+        ).to(x.device)
         norms = directions.norm(dim=0, keepdim=True)
         return directions / norms.clamp_min(torch.finfo(x.dtype).tiny)
 
@@ -179,7 +191,10 @@ class RDMReg(nn.Module):
                 step = self.global_step.to(device=z1.device, copy=True)
                 if self._is_ddp:
                     torch.distributed.broadcast(step, src=0)
-                generator = torch.Generator(device=z1.device).manual_seed(step.item())
+                # Neuron rejects an explicit device generator, so the samplers
+                # draw on CPU there and move the result to the embeddings.
+                rng_device = "cpu" if z1.device.type == "neuron" else z1.device
+                generator = torch.Generator(device=rng_device).manual_seed(step.item())
                 directions = self._sample_directions(z1, generator)
                 self.global_step.copy_(step + 1)
 
