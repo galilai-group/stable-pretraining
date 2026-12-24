@@ -48,6 +48,25 @@ def test_center_updates_are_deferred_idempotent_and_match_ema(tmp_path, distribu
             dist.destroy_process_group()
 
 
+def test_center_is_saved_in_the_state_dict():
+    loss = DINOv1Loss(center_momentum=0.75)
+    without_center = loss.state_dict()
+    loss.update_center(torch.zeros(2, 3, 4))
+    loss.apply_center_update()
+    loss.update_center(torch.ones(2, 3, 4))  # still queued, as after a training step
+    resumed = DINOv1Loss()
+    resumed.update_center(torch.full((2, 3, 4), 8.0))  # queued; loading drops it
+    resumed.load_state_dict(loss.state_dict())
+    resumed.apply_center_update()
+    torch.testing.assert_close(resumed.center, torch.full((1, 4), 0.25))
+    resumed.load_state_dict(without_center)  # strict, like an older checkpoint
+    torch.testing.assert_close(resumed.center, torch.full((1, 4), 0.25))
+    # "meta" stands in for a GPU: it also cannot be mixed with CPU tensors.
+    resumed.softmax_center_teacher(torch.ones(2, 3, 4, device="meta"), 1.0)
+    loss.update_center(torch.ones(2, 3, 4))
+    loss.to("meta").state_dict()
+
+
 def test_dinov2_without_masked_patches_matches_cls_loss_and_gradients():
     loss = DINOv2Loss(dino_loss_weight=0.3)
     student = torch.randn(3, 2, 4, requires_grad=True)

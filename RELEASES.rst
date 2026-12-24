@@ -607,6 +607,9 @@ Unreleased
 
 **Bug fixes**
 
+- ``DINOv1Loss``: the teacher center was not saved in checkpoints, so a resumed
+  DINO, iBOT or MIM-Refiner run restarted with no center. It is now saved, and
+  restored except under ``strategy="fsdp2"``.
 - Benchmarks and examples: ``RandomSolarize`` ran with ``threshold=0.5`` on
   PIL images, whose pixels range over 0-255, so it inverted almost every pixel
   instead of those above half brightness. The call sites that run before
