@@ -761,6 +761,8 @@ Unreleased
 - ``spt run <config> -m`` (SLURM multirun) failed with ``No such option: -m``.
   The docs now use ``spt run`` and the current ``OnlineProbe`` / ``OnlineKNN``
   arguments.
+- ``TiCO``: the covariance matrix was mean-centered, so a constant output had zero loss
+  and training could collapse. It is now non-centered, as in the paper.
 - ``EnvironmentDumpCallback``: when ``python -m pip freeze`` is unavailable
   (e.g. ``uv venv`` without pip), fall back to ``importlib.metadata`` instead
   of recording 0 packages.
