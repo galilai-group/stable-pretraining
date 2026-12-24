@@ -317,17 +317,19 @@ class StreamingTopKEigen(nn.Module):
         if k_valid < self.k:
             remaining_count = self.k - k_valid
 
-            # Use deterministic seed for consistency across ranks
-            generator = torch.Generator(device=x.device)
+            # Use deterministic seed for consistency across ranks.
+            # Neuron rejects an explicit device generator, so draw on CPU there.
+            rng_device = "cpu" if x.device.type == "neuron" else x.device
+            generator = torch.Generator(device=rng_device)
             generator.manual_seed(42 + global_batch_size)
 
             random_vecs = torch.randn(
                 self.dim,
                 remaining_count,
-                device=x.device,
+                device=rng_device,
                 dtype=x.dtype,
                 generator=generator,
-            )
+            ).to(x.device)
 
             if k_valid > 0:
                 # Project out existing eigenvectors

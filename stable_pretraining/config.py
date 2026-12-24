@@ -54,6 +54,16 @@ def collapse_nested_dict(
     return _flat_cfg
 
 
+def _is_neuron_trainer(trainer_cfg) -> bool:
+    """True for a trainer config with ``accelerator: neuron`` (resolved by the Manager)."""
+    from .utils.neuron import NEURON_DEVICE_TYPE
+
+    return (
+        isinstance(trainer_cfg, (dict, omegaconf.DictConfig))
+        and trainer_cfg.get("accelerator", None) == NEURON_DEVICE_TYPE
+    )
+
+
 def recursive_instantiate(
     cfg: Union[dict, omegaconf.DictConfig], parent_objects: dict = None
 ) -> dict:
@@ -79,6 +89,10 @@ def recursive_instantiate(
     # First pass: instantiate components in priority order
     for key in priority_order:
         if key in cfg:
+            if key == "trainer" and _is_neuron_trainer(cfg[key]):
+                # Lightning has no "neuron" accelerator name; the Manager rewrites it
+                instantiated[key] = cfg[key]
+                continue
             try:
                 if (
                     isinstance(cfg[key], (dict, omegaconf.DictConfig))
