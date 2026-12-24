@@ -88,17 +88,21 @@ class SubJEPALoss(nn.Module):
         with torch.autocast(device_type=embedding.device.type, enabled=False):
             embedding = embedding.to(dtype)
             bases = self.projection_matrices.to(dtype)
-            generator = torch.Generator(device=embedding.device).manual_seed(
+            # Neuron rejects an explicit device generator, so draw on CPU there.
+            rng_device = (
+                "cpu" if embedding.device.type == "neuron" else embedding.device
+            )
+            generator = torch.Generator(device=rng_device).manual_seed(
                 self.projection_seed + int(self.projection_step)
             )
             directions = torch.randn(
                 bases.shape[0],
                 bases.shape[1],
                 self.num_projections,
-                device=embedding.device,
+                device=rng_device,
                 dtype=dtype,
                 generator=generator,
-            )
+            ).to(embedding.device)
             directions = F.normalize(directions, dim=1)
             self.projection_step.add_(1)
             projected = torch.einsum("btd,ksd,ksm->ktbm", embedding, bases, directions)

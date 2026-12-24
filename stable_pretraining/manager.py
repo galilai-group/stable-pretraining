@@ -1857,7 +1857,7 @@ class Manager(submitit.helpers.Checkpointable):
 
         cfg = self.trainer
         accel = cfg.get("accelerator", "auto") if hasattr(cfg, "get") else "auto"
-        if str(accel) in ("cpu", "tpu", "mps"):
+        if str(accel) in ("cpu", "tpu", "neuron", "mps"):
             return None
         devices = cfg.get("devices", "auto") if hasattr(cfg, "get") else "auto"
         if isinstance(devices, (list, tuple, ListConfig)):
@@ -1902,8 +1902,10 @@ class Manager(submitit.helpers.Checkpointable):
 
         # --- precision: default to bf16-mixed when supported & unset ---
         if not self._cfg_has("precision"):
-            if self._wants_tpu() or (
-                torch.cuda.is_available() and torch.cuda.is_bf16_supported()
+            if (
+                self._wants_tpu()
+                or self._wants_neuron()
+                or (torch.cuda.is_available() and torch.cuda.is_bf16_supported())
             ):
                 self.trainer["precision"] = "bf16-mixed"
                 logging.info("  make_it_fast: trainer.precision → bf16-mixed")
@@ -1992,6 +1994,24 @@ class Manager(submitit.helpers.Checkpointable):
         if self._wants_tpu():
             resolve_tpu_trainer_config(self.trainer)
 
+    def _wants_neuron(self) -> bool:
+        """True if the trainer config asks for ``accelerator: neuron`` and one is usable."""
+        from .utils.neuron import NEURON_DEVICE_TYPE, is_neuron_available
+
+        cfg = self.trainer
+        if not isinstance(cfg, (dict, DictConfig)):
+            return False
+        return cfg.get("accelerator", None) == NEURON_DEVICE_TYPE and (
+            is_neuron_available()
+        )
+
+    def _resolve_neuron_accelerator(self) -> None:
+        """Route ``accelerator: neuron`` through ``torch-neuronx``."""
+        from .utils.neuron import resolve_neuron_trainer_config
+
+        if self._wants_neuron():
+            resolve_neuron_trainer_config(self.trainer)
+
     def __call__(self):
         """Run a full training loop — seed, build, checkpoint, fit, teardown.
 
@@ -2038,6 +2058,7 @@ class Manager(submitit.helpers.Checkpointable):
         # config-dict trainer (only where the user left them unset).
         self._apply_fast_trainer_defaults()
         self._resolve_tpu_accelerator()
+        self._resolve_neuron_accelerator()
 
         if isinstance(self.trainer, pl.Trainer):
             self._trainer = self.trainer

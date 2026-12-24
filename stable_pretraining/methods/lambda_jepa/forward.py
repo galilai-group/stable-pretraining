@@ -29,6 +29,16 @@ def _lambda_jepa_invariance(
     return (z - center).square().mean() * (2 * n_views / (n_views - 1))
 
 
+def _generator_device(device: torch.device) -> torch.device:
+    """Return the device to create a seeded generator on for tensors on ``device``.
+
+    Neuron rejects explicit device generators, so its generators live on CPU and
+    the draws are moved to the device afterwards.
+    """
+    device = torch.device(device)
+    return torch.device("cpu") if device.type == "neuron" else device
+
+
 def _sacreg_generator(self, device: torch.device) -> torch.Generator:
     """Return a generator seeded with the training step for the SACReg bases.
 
@@ -44,7 +54,7 @@ def _sacreg_generator(self, device: torch.device) -> torch.Generator:
         if torch.distributed.is_available() and torch.distributed.is_initialized():
             torch.distributed.broadcast(step, src=0)
         self.slice_step.add_(1)
-    return torch.Generator(device=device).manual_seed(step.item())
+    return torch.Generator(device=_generator_device(device)).manual_seed(step.item())
 
 
 def lambda_jepa(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tensor]:

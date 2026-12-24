@@ -5,7 +5,8 @@ a daemon thread and emits the latest readings through Lightning's normal
 :meth:`pl_module.log_dict` path on every train batch. Sampling is
 decoupled from training: the thread polls on a fixed wall-clock interval,
 so per-step overhead is just a dict-merge (microseconds), even if the
-sampler is reading expensive NVML counters.
+sampler is reading expensive NVML counters. On AMD GPUs the same metrics
+come from ``amdsmi``, which ships with ROCm.
 
 Compatible with any Lightning logger (CSV, WandB, Trackio, SwanLab, …) —
 metrics show up under the ``hardware/`` prefix by default.
@@ -19,8 +20,10 @@ from __future__ import annotations
 
 import threading
 import time
+from types import SimpleNamespace
 from typing import Any, Dict, Optional
 
+import torch
 from lightning.pytorch import Callback, LightningModule, Trainer
 from loguru import logger as logging
 
@@ -29,6 +32,52 @@ from .utils import log_header
 
 _BYTES_PER_GB = 1024**3
 _BYTES_PER_MB = 1024**2
+
+
+class _AmdSmi:
+    """The few NVML calls :class:`HardwareMonitor` makes, answered by ``amdsmi``."""
+
+    def __init__(self):
+        import amdsmi
+
+        self._smi = amdsmi
+
+    def nvmlInit(self):
+        self._smi.amdsmi_init()
+
+    def nvmlShutdown(self):
+        self._smi.amdsmi_shut_down()
+
+    def nvmlDeviceGetCount(self):
+        return len(self._smi.amdsmi_get_processor_handles())
+
+    def nvmlDeviceGetHandleByIndex(self, i):
+        return self._smi.amdsmi_get_processor_handles()[i]
+
+    def nvmlDeviceGetUtilizationRates(self, h):
+        return SimpleNamespace(gpu=self._smi.amdsmi_get_gpu_activity(h)["gfx_activity"])
+
+    def nvmlDeviceGetMemoryInfo(self, h):
+        vram = self._smi.amdsmi_get_gpu_vram_usage(h)  # MB
+        return SimpleNamespace(
+            used=vram["vram_used"] * _BYTES_PER_MB,
+            total=vram["vram_total"] * _BYTES_PER_MB,
+        )
+
+    def nvmlDeviceGetTemperature(self, h, _sensor):
+        # The sensor torch.cuda.temperature() reads on ROCm.
+        return self._smi.amdsmi_get_temp_metric(
+            h,
+            self._smi.AmdSmiTemperatureType.JUNCTION,
+            self._smi.AmdSmiTemperatureMetric.CURRENT,
+        )
+
+    def nvmlDeviceGetPowerUsage(self, h):
+        info = self._smi.amdsmi_get_power_info(h)
+        watts = info["average_socket_power"]
+        if watts == "N/A":  # MI300 and newer only report the current value
+            watts = info["current_socket_power"]
+        return watts * 1000.0  # W -> mW, as NVML; "N/A" raises and is skipped
 
 
 class HardwareMonitor(Callback):
@@ -214,19 +263,21 @@ class HardwareMonitor(Callback):
 
         if not self.log_gpu:
             return
+        source = "amdsmi" if torch.version.hip else "pynvml"
         try:
-            import pynvml
+            if torch.version.hip:
+                nvml = _AmdSmi()
+            else:
+                import pynvml as nvml
 
-            pynvml.nvmlInit()
-            n = pynvml.nvmlDeviceGetCount()
-            self._nvml_handles = [
-                pynvml.nvmlDeviceGetHandleByIndex(i) for i in range(n)
-            ]
-            self._nvml = pynvml
-            logging.info(f"HardwareMonitor: pynvml found {n} GPU(s).")
+            nvml.nvmlInit()
+            n = nvml.nvmlDeviceGetCount()
+            self._nvml_handles = [nvml.nvmlDeviceGetHandleByIndex(i) for i in range(n)]
+            self._nvml = nvml
+            logging.info(f"HardwareMonitor: {source} found {n} GPU(s).")
         except Exception as e:
             logging.warning(
-                f"HardwareMonitor: pynvml unavailable ({e!r}); GPU metrics disabled."
+                f"HardwareMonitor: {source} unavailable ({e!r}); GPU metrics disabled."
             )
             self._nvml = None
             self._nvml_handles = []
