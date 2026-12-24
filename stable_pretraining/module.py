@@ -11,6 +11,7 @@ from tabulate import tabulate
 from pathlib import Path
 from prettytable import PrettyTable
 from lightning.pytorch.core.optimizer import LightningOptimizer
+from lightning.pytorch.plugins.precision import Precision
 from .optim import create_optimizer, create_scheduler
 from stable_pretraining.utils.error_handling import catch_errors_class
 from stable_pretraining.callbacks.registry import log as _spt_log
@@ -571,6 +572,23 @@ class Module(pl.LightningModule):
             clip_val = self._optimizer_gradient_clip_val[name]
             clip_algo = self._optimizer_gradient_clip_algorithm[name]
             if clip_val is not None:
+                # 16-mixed: Lightning unscales the gradients inside ``opt.step()``,
+                # after this clip, so the limit has to carry the loss scale too.
+                plugin = self.trainer.precision_plugin
+                scaler = getattr(plugin, "scaler", None)
+                # A plugin that overrides ``unscale_gradients`` is expected to use
+                # it in ``clip_gradients`` (Lightning-AI/pytorch-lightning#22306).
+                if type(plugin).unscale_gradients is not Precision.unscale_gradients:
+                    scaler = None
+                # A disabled scaler skips no step, so the NaN below would be applied.
+                if scaler is not None and scaler.is_enabled():
+                    clip_val = clip_val * scaler.get_scale()
+                    if (clip_algo or "").lower() == "value":
+                        # Clamping would hide an inf from the scaler. A NaN stays.
+                        for group in opt.param_groups:
+                            for p in group["params"]:
+                                if p.grad is not None:
+                                    p.grad.masked_fill_(p.grad.isinf(), float("nan"))
                 self.clip_gradients(
                     opt,
                     gradient_clip_val=clip_val,
