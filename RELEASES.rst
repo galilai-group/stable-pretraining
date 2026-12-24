@@ -636,6 +636,10 @@ Unreleased
 - ``EnvironmentDumpCallback``: when ``python -m pip freeze`` is unavailable
   (e.g. ``uv venv`` without pip), fall back to ``importlib.metadata`` instead
   of recording 0 packages.
+- ``ModuleSummary`` and ``LoggingCallback`` log their tables after a real line
+  break instead of a literal ``\n``, and ``LoggingCallback`` only colors metric
+  names and values when stdout is a TTY and ``NO_COLOR`` is unset or empty, so
+  output redirected to a file or pipe no longer contains raw ANSI escape codes.
 
 **Dependencies**
 
