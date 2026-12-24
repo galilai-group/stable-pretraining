@@ -268,6 +268,20 @@ Global batch size 32 (single process). Setup, commands and results are in
 python benchmarks/pendulum/lehami_pendulum.py --model lehami --out runs/lehami
 ```
 
+### Distracted World Model: ControllabilityGramRegLoss vs. VCReg / SIGReg
+
+CPU-scale 5-seed comparison of `ControllabilityGramRegLoss` (both latent-only
+and pre-projector anchored), `VCRegLoss`, and `SlicedEppsPulley` (`SIGReg`) on
+a 4-D coupled actuated plant embedded in `64-D` and `192-D` observations with
+`15x` slow `AR(1)` + Noisy-TV clutter; no download needed. Protocol and 5-seed
+tables are in [`world_model/README.md`](world_model/README.md).
+
+```bash
+python benchmarks/world_model/controllability_gramreg_vs_vcreg_sigreg.py \
+    --obs-dims 64 192 --seeds 42 43 44 45 46 \
+    --output outputs/gramreg-vs-vcreg-sigreg
+```
+
 ## Notes
 
 - The data directory will be created automatically if it doesn't exist

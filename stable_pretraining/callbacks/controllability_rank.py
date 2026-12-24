@@ -40,7 +40,9 @@ class ControllabilityRank(Callback):
         target_shape: Embedding dimension ``D`` (or tuple whose product is ``D``).
         action_shape: Action dimension ``M`` (or tuple whose product is ``M``).
         horizon: Finite-horizon controllability rollout depth ``H >= 1``.
-        mp_safety: Marchenko-Pastur SNR threshold multiplier.
+        mp_safety: Calibrated Wishart/permutation SNR threshold multiplier.
+        num_permutations: Number of deterministic orthogonalized-action permutations
+            used to calibrate the multi-step horizon null threshold.
         verbose: When ``True``, also logs ``effective_rank``, ``nullspace_variance_ratio``,
             ``dynamics_r2``, ``action_excitation_ratio``, and ``temporal_variance_fraction``
             to the callback registry. ``None`` inherits global ``spt`` verbosity.
@@ -58,6 +60,7 @@ class ControllabilityRank(Callback):
         horizon: int = 5,
         mp_safety: float = 3.2,
         verbose: Optional[bool] = None,
+        num_permutations: int = 4,
     ) -> None:
         super().__init__()
         self.name = name
@@ -69,6 +72,7 @@ class ControllabilityRank(Callback):
         self.action_shape = _flatten_shape(action_shape)
         self.horizon = int(horizon)
         self.mp_safety = float(mp_safety)
+        self.num_permutations = int(num_permutations)
 
         from .utils import resolve_verbose
 
@@ -161,6 +165,7 @@ class ControllabilityRank(Callback):
                     z_next[-n_aligned:].reshape(n_aligned, -1),
                     horizon=self.horizon,
                     mp_safety=self.mp_safety,
+                    num_permutations=self.num_permutations,
                 )
                 pl_module.log(self.name, float(diag["controllable_rank"]))
                 if self.verbose:
