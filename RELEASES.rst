@@ -624,6 +624,9 @@ Unreleased
   has moved, so relocated caches are no longer marked ``orphaned``.
 - ``spt web``: a nearly constant metric no longer stops the page from drawing its
   charts, and an error in one chart no longer prevents the others from updating.
+- ``LinearWarmupThreeStepsAnnealing`` kept the learning rate constant after
+  warmup unless the number of post-warmup steps was a multiple of 5. The three
+  drops now always happen; runs that already had them are unchanged.
 - ``forward._get_views_list`` counted the ``batch_idx`` that
   ``Module.training_step`` injects into every batch as an extra view when
   views were passed as named keys, so the two-view forward functions
