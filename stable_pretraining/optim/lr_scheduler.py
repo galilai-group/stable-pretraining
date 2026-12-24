@@ -367,9 +367,9 @@ def LinearWarmupThreeStepsAnnealing(
     anneal = MultiStepLR(
         optimizer,
         milestones=[
-            (total_steps - peak_step) * 0.4,
-            (total_steps - peak_step) * 0.6,
-            (total_steps - peak_step) * 0.8,
+            int((total_steps - peak_step) * 0.4),
+            int((total_steps - peak_step) * 0.6),
+            int((total_steps - peak_step) * 0.8),
         ],
         gamma=gamma,
     )
