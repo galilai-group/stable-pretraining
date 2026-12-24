@@ -438,7 +438,7 @@ linear_probe = spt.callbacks.OnlineProbe(
     input="embedding",
     target="label",
     probe=torch.nn.Linear(512, 10),
-    loss_fn=torch.nn.CrossEntropyLoss(),
+    loss=torch.nn.CrossEntropyLoss(),
     metrics={
         "top1": torchmetrics.classification.MulticlassAccuracy(10),
         "top5": torchmetrics.classification.MulticlassAccuracy(10, top_k=5),
@@ -451,6 +451,7 @@ knn_probe = spt.callbacks.OnlineKNN(
     input="embedding",
     target="label",
     queue_length=20000,
+    metrics={"accuracy": torchmetrics.classification.MulticlassAccuracy(10)},
     k=10,
 )
 ```
@@ -865,7 +866,7 @@ simclr_transform = transforms.MultiViewTransform(
             transforms.RandomHorizontalFlip(p=0.5),
             transforms.ColorJitter(brightness=0.4, contrast=0.4, saturation=0.2, hue=0.1, p=0.8),
             transforms.RandomGrayscale(p=0.2),
-            transforms.RandomSolarize(threshold=0.5, p=0.2),
+            transforms.RandomSolarize(threshold=128, p=0.2),
             transforms.ToImage(**spt.data.static.CIFAR10),
         ),
     ]
@@ -942,7 +943,7 @@ linear_probe = spt.callbacks.OnlineProbe(
     input="embedding",
     target="label",
     probe=torch.nn.Linear(512, 10),
-    loss_fn=torch.nn.CrossEntropyLoss(),
+    loss=torch.nn.CrossEntropyLoss(),
     metrics={
         "top1": torchmetrics.classification.MulticlassAccuracy(10),
         "top5": torchmetrics.classification.MulticlassAccuracy(10, top_k=5),
@@ -987,14 +988,14 @@ The `spt` command launches training from YAML configuration files using Hydra.
 
 ```bash
 # Run with a config file
-spt examples/simclr_cifar10_config.yaml
+spt run examples/simclr_cifar10_config.yaml
 
 # With parameter overrides
-spt examples/simclr_cifar10_config.yaml trainer.max_epochs=50 module.optim.lr=0.01
+spt run examples/simclr_cifar10_config.yaml trainer.max_epochs=50 module.optim.lr=0.01
 
 # Run from any directory - supports absolute and relative paths
-spt ../configs/my_config.yaml
-spt /path/to/config.yaml
+spt run ../configs/my_config.yaml
+spt run /path/to/config.yaml
 ```
 
 ### SLURM Cluster Training
@@ -1003,10 +1004,10 @@ For training on SLURM clusters, use the `-m` flag to enable multirun mode:
 
 ```bash
 # Use the provided SLURM template (customize partition/QOS in the file)
-spt examples/simclr_cifar10_slurm.yaml -m
+spt run examples/simclr_cifar10_slurm.yaml -m
 
 # Override SLURM parameters via command line
-spt examples/simclr_cifar10_slurm.yaml -m \
+spt run examples/simclr_cifar10_slurm.yaml -m \
     hydra.launcher.partition=gpu \
     hydra.launcher.qos=normal \
     hydra.launcher.timeout_min=720

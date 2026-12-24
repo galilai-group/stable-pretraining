@@ -196,7 +196,11 @@ class WrapTorchTransform(Transform, v2.Lambda):
 
 
 class RandomSolarize(Transform, v2.RandomSolarize):
-    """Randomly solarize image by inverting pixel values above threshold."""
+    """Randomly solarize image by inverting pixel values above threshold.
+
+    ``threshold`` is in the input's pixel range: e.g. ``128`` for PIL or uint8
+    images, ``0.5`` for float tensors in [0, 1].
+    """
 
     def __init__(self, threshold, p=0.5, source: str = "image", target: str = "image"):
         super().__init__(threshold, p)

@@ -463,12 +463,22 @@ Unreleased
   top-1 over 3 seeds after 1000 epochs; solo-learn reference 91.18%), which
   also runs the VICReg baseline and the IterNorm ablation.
 
+**Online evaluation**
+
+- ``OnlineKNN(multi_label=True, num_classes=C)`` supports multi-hot targets of
+  shape ``[B, C]`` and works with torchmetrics' multilabel metrics.
+
 **Performance**
 
 - ``LeJEPA(fused_sigreg=True)`` optionally computes SIGReg moments with Triton
   to reduce peak memory on CUDA, including DDP. The default remains PyTorch.
 - LeJEPA now computes SIGReg over the global batch under DDP, including when
   the model is constructed before the process group is initialized.
+
+**Logging**
+
+- ``OnlineProbe(log_on="step" | "epoch" | "both")`` chooses when the probe loss
+  and metrics are logged. The default, ``"both"``, is unchanged.
 
 **Discoverability improvements**
 
@@ -608,17 +618,38 @@ Unreleased
 
 **Bug fixes**
 
+- Benchmarks and examples: ``RandomSolarize`` ran with ``threshold=0.5`` on
+  PIL images, whose pixels range over 0-255, so it inverted almost every pixel
+  instead of those above half brightness. The call sites that run before
+  ``ToImage`` now use ``threshold=128``; earlier benchmark numbers used the
+  stronger augmentation (#491).
+- Importing ``stable_pretraining`` no longer fails when the application has
+  already registered an OmegaConf ``eval`` resolver; that resolver is kept.
+- ``Manager`` and ``EnvironmentDumpCallback`` Windows and ``uv`` compatibility
+  (#503, #506): guard POSIX-only ``SIGUSR1``, ``SIGUSR2``, ``SIGCONT``,
+  unsupported integer SLURM preemption signals, and missing ``os.getpgid`` on
+  Windows; fall back to ``importlib.metadata`` (preserving PEP 610
+  ``direct_url.json`` editable ``#subdirectory`` and VCS provenance) when
+  ``python -m pip`` is absent in ``uv venv`` environments.
 - ``stable_pretraining.registry`` scanner: always record the discovered
   ``run_dir`` instead of ``setdefault`` (which preserved the pre-move path in
   ``sidecar.json``), rebase ``checkpoint_path`` when it lives under the
   original ``run_dir``, and re-upsert on incremental scans when a run directory
   has moved, so relocated caches are no longer marked ``orphaned``.
+- ``spt web``: a nearly constant metric no longer stops the page from drawing its
+  charts, and an error in one chart no longer prevents the others from updating.
 - ``forward._get_views_list`` counted the ``batch_idx`` that
   ``Module.training_step`` injects into every batch as an extra view when
   views were passed as named keys, so the two-view forward functions
   (``simclr``, ``byol``, ``directpred``, ``vicreg``, ``vibcreg``,
   ``barlow_twins``, ``swav``, ``nnclr``) failed on named-view batches under ``Manager``. Only dict entries
   are now treated as views.
+- ``spt run <config> -m`` (SLURM multirun) failed with ``No such option: -m``.
+  The docs now use ``spt run`` and the current ``OnlineProbe`` / ``OnlineKNN``
+  arguments.
+- ``EnvironmentDumpCallback``: when ``python -m pip freeze`` is unavailable
+  (e.g. ``uv venv`` without pip), fall back to ``importlib.metadata`` instead
+  of recording 0 packages.
 
 **Dependencies**
 

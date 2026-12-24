@@ -97,7 +97,10 @@ def _compare_distributed(rank, rendezvous):
         world_size=2,
         timeout=timedelta(seconds=60),
     )
-    try:
+
+    # Run the body in its own function so its DDP model is freed before the
+    # process group is destroyed (its destructor can hang the worker at exit).
+    def _run() -> None:
         ddp = DistributedDataParallel(model)
         torch.testing.assert_close(model.queue.queue.out, initial_queue)
         actual = ddp(batches[rank], stage="fit")
@@ -140,6 +143,9 @@ def _compare_distributed(rank, rendezvous):
         buffers = [torch.empty_like(model.queue.queue.out) for _ in range(2)]
         dist.all_gather(buffers, model.queue.queue.out)
         torch.testing.assert_close(buffers[0], buffers[1], rtol=0, atol=0)
+
+    try:
+        _run()
     finally:
         dist.destroy_process_group()
 

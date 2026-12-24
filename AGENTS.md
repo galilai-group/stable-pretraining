@@ -228,9 +228,9 @@ and commit `uv.lock`.
 
 **Run an example:**
 ```bash
-spt examples/simclr_cifar10_config.yaml                        # YAML config via CLI
-spt examples/simclr_cifar10_config.yaml trainer.max_epochs=50  # with overrides
-spt examples/simclr_cifar10_slurm.yaml -m                      # SLURM multirun
+spt run examples/simclr_cifar10_config.yaml                        # YAML config via CLI
+spt run examples/simclr_cifar10_config.yaml trainer.max_epochs=50  # with overrides
+spt run examples/simclr_cifar10_slurm.yaml -m                      # SLURM multirun
 python examples/supervised_learning.py                         # Python script
 ```
 
