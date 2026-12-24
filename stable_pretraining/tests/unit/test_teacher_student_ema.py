@@ -139,6 +139,22 @@ def test_step_and_default_epoch_schedules_can_coexist():
     assert step_wrapper.ema_coefficient.item() == pytest.approx(0.5732233)
 
 
+@pytest.mark.parametrize("total_steps", [4, math.inf])
+def test_default_schedule_uses_steps_without_an_epoch_limit(total_steps):
+    wrapper = TeacherStudentWrapper(nn.Linear(1, 1), base_ema_coefficient=0.5)
+    model = nn.Sequential(wrapper)
+    trainer = _trainer(model, total_steps=total_steps)
+    trainer.max_epochs = -1  # what Lightning sets for only max_steps or max_time
+    callback = TeacherStudentCallback(verbose=False)
+    callback.on_fit_start(trainer, model)
+    for step in range(4):
+        trainer.global_step, trainer.current_epoch = step + 1, step
+        callback.on_train_batch_end(trainer, model, {}, {}, 0)
+        assert wrapper.ema_coefficient.item() == pytest.approx(
+            1 - 0.25 * (1 + math.cos(step * math.pi / total_steps))
+        )
+
+
 def test_step_schedule_ignores_callback_optimizer():
     wrapper = _step_wrapper()
     model = nn.Sequential(wrapper)
