@@ -16,7 +16,9 @@ broken loss imports, etc.).
 from typing import Tuple
 
 import pytest
+import timm
 import torch
+from timm.models import save_for_hf
 
 import stable_pretraining.methods as M
 
@@ -509,6 +511,29 @@ def test_iwm_forward_backward():
     action = torch.randn(B, 7, generator=torch.Generator().manual_seed(2))
     output = model(source, target, action)
     _assert_loss_and_backward(model, output)
+
+
+@pytest.mark.parametrize("method_name", ["IJEPA", "IWM"])
+def test_pretrained_encoder_is_not_rescaled(method_name, tmp_path):
+    reference = timm.create_model(TINY_VIT, num_classes=0)
+    save_for_hf(reference, tmp_path)  # lets pretrained=True load offline
+    name = f"local-dir:{tmp_path}"
+
+    def build(encoder, pretrained):
+        torch.manual_seed(0)
+        cls = getattr(M, method_name)
+        return cls(encoder, predictor_depth=2, pretrained=pretrained)
+
+    by_name = build(name, True)
+    by_module = build(timm.create_model(name, pretrained=True, num_classes=0), True)
+    for model in (by_name, by_module):
+        for encoder in (model.encoder.student, model.encoder.teacher):
+            for key, value in reference.state_dict().items():
+                assert torch.equal(encoder.vit.state_dict()[key], value), key
+    # the predictor starts from random weights either way, so it is still rescaled
+    from_scratch = build(name, False).predictor.state_dict()
+    for key, value in by_name.predictor.state_dict().items():
+        assert torch.equal(value, from_scratch[key]), key
 
 
 def test_point_jepa_forward_backward():
