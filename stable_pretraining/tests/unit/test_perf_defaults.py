@@ -131,12 +131,29 @@ class TestCudnnSdpaPreference:
         # or older torch the flip is a no-op. The test just guarantees
         # that the flip code does not raise.
 
+    @pytest.mark.parametrize("cuda, preferred", [("13.0", "cudnn"), (None, "unset")])
+    def test_cudnn_only_preferred_on_cuda_builds(self, monkeypatch, cuda, preferred):
+        # A ROCm build has torch.version.cuda = None, yet reports 9.x on MI300X.
+        import stable_pretraining as spt
+
+        monkeypatch.setattr(torch.version, "cuda", cuda)
+        monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+        monkeypatch.setattr(torch.cuda, "get_device_capability", lambda: (9, 4))
+        monkeypatch.setattr(
+            torch.backends.cuda, "preferred_sdp_backend", "unset", raising=False
+        )
+        monkeypatch.setattr(spt, "_DEFERRED_INIT_DONE", False)
+        spt._do_deferred_init()
+        assert torch.backends.cuda.preferred_sdp_backend == preferred
+
     @pytest.mark.gpu
     def test_cudnn_preferred_on_hopper(self):
         # On Hopper (sm_90+) the deferred init should have set the
         # backend to "cudnn". Skip otherwise.
         if not torch.cuda.is_available():
             pytest.skip("no CUDA")
+        if torch.version.cuda is None:
+            pytest.skip("not a CUDA build")
         major, _ = torch.cuda.get_device_capability()
         if major < 9:
             pytest.skip("not Hopper or newer")

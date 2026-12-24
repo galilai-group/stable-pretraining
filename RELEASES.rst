@@ -26,6 +26,12 @@ Unreleased
   their seeded projections and targets on CPU on Neuron, which rejects an
   explicit device generator. Other devices are unchanged.
 
+**AMD GPU support (experimental, not yet validated on hardware)**
+
+- AMD GPUs run through the ROCm build of PyTorch with ``accelerator: gpu``. The
+  cuDNN attention preference is now limited to CUDA builds, and
+  ``HardwareMonitor`` reads ``amdsmi`` on ROCm. See ``docs/source/amd.rst``.
+
 **TPU support (experimental)**
 
 - ``accelerator: tpu`` in a trainer config now runs on Google TPUs through
