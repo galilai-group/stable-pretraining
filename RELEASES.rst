@@ -638,6 +638,8 @@ Unreleased
   (``simclr``, ``byol``, ``directpred``, ``vicreg``, ``vibcreg``,
   ``barlow_twins``, ``swav``, ``nnclr``) failed on named-view batches under ``Manager``. Only dict entries
   are now treated as views.
+- ``RankMe`` used an epsilon of 1e-5 instead of the paper's 1e-7 and read too high (2345 for
+  2048 equally used dimensions, now 2051). New values are not comparable with older runs.
 - ``spt run <config> -m`` (SLURM multirun) failed with ``No such option: -m``.
   The docs now use ``spt run`` and the current ``OnlineProbe`` / ``OnlineKNN``
   arguments.
