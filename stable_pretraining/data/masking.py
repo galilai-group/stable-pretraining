@@ -9,6 +9,7 @@ def _sample_block_size(
     max_scale: float,
     min_aspect_ratio: float,
     max_aspect_ratio: float,
+    generator: torch.Generator | None = None,
 ):
     """Sample a single block mask size for an image.
 
@@ -19,11 +20,12 @@ def _sample_block_size(
         max_scale (float): Maximum scale factor for block area relative to total image area.
         min_aspect_ratio (float): Minimum aspect ratio (height/width) for the block.
         max_aspect_ratio (float): Maximum aspect ratio (height/width) for the block.
+        generator (torch.Generator | None): Generator to draw from; None uses the global RNG.
 
     Returns:
         tuple[int, int]: A tuple (h, w) containing the sampled block height and width.
     """
-    _rand = torch.rand(1).item()
+    _rand = torch.rand(1, generator=generator).item()
     mask_scale = min_scale + _rand * (max_scale - min_scale)
     max_keep = int(height * width * mask_scale)
     aspect_ratio = min_aspect_ratio + _rand * (max_aspect_ratio - min_aspect_ratio)
@@ -42,6 +44,7 @@ def _sample_block_mask(
     image_size: tuple[int, int],
     block_size: tuple[int, int],
     min_keep: int = 1,
+    generator: torch.Generator | None = None,
 ):
     """Sample a single block mask for an image.
 
@@ -52,6 +55,7 @@ def _sample_block_mask(
         image_size: Tuple[int, int] - Size of the image in patches
         block_size: Tuple[int, int] - Size of the block in patches
         min_keep (int): Minimum number of patches that must be in the block.
+        generator (torch.Generator | None): Generator to draw from; None uses the global RNG.
 
     Returns:
         tuple[torch.Tensor, torch.Tensor]: A tuple containing:
@@ -63,8 +67,8 @@ def _sample_block_mask(
     max_attempts = 20
 
     for _ in range(max_attempts):
-        top = torch.randint(0, height - h + 1, (1,)).item()
-        left = torch.randint(0, width - w + 1, (1,)).item()
+        top = torch.randint(0, height - h + 1, (1,), generator=generator).item()
+        left = torch.randint(0, width - w + 1, (1,), generator=generator).item()
 
         mask = torch.zeros((height, width), dtype=torch.int32)
         mask[top : top + h, left : left + w] = 1
@@ -84,7 +88,7 @@ def multi_block_mask(
     block_scales: list[tuple[float, float]] = [(0.85, 1.0), *((0.15, 0.2),) * 4],
     aspect_ratios: list[tuple[float, float]] = [(1.0, 1.0), *((0.75, 1.5),) * 4],
     min_keep: int = 1,
-    seed: int = 0,
+    seed: int | None = None,
 ) -> list[torch.Tensor, ...]:
     r"""Generates a list of distinct, randomly placed, block-shaped binary masks.
 
@@ -114,27 +118,26 @@ def multi_block_mask(
         aspect_ratios (list[tuple[float, float]]): A list of tuples, each defining
             the min/max aspect ratio (height/width) for a corresponding block.
         min_keep (int): The minimum number of `1`s required for a valid block mask.
-        seed (int): A seed for the random number generator to ensure reproducibility.
+        seed (int | None): Seed for reproducible masks. If None, the global RNG is used.
 
     Returns:
         list[torch.Tensor]: A list of 2D binary masks. Each tensor has a shape of
             `(height, width)`, where `1`s indicate the masked block and `0`s are
             the background.
     """
-    g = torch.Generator()
-    g.manual_seed(seed)
+    g = None if seed is None else torch.Generator().manual_seed(seed)
 
     # mapping from unique combinations of size x aspect ratio to the block size.
     block_scale_to_size = {
         (scale, ratio): _sample_block_size(
-            height, width, scale[0], scale[1], ratio[0], ratio[1]
+            height, width, scale[0], scale[1], ratio[0], ratio[1], g
         )
         for scale, ratio in set(zip(block_scales, aspect_ratios))
     }
 
     masks: list[torch.Tensor] = [
         _sample_block_mask(
-            (height, width), block_scale_to_size[((sh, sw), (ah, aw))], min_keep
+            (height, width), block_scale_to_size[((sh, sw), (ah, aw))], min_keep, g
         )
         for (sh, sw), (ah, aw) in zip(block_scales, aspect_ratios)
     ]
