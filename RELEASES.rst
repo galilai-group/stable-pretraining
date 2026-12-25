@@ -636,6 +636,10 @@ Unreleased
 - ``EnvironmentDumpCallback``: when ``python -m pip freeze`` is unavailable
   (e.g. ``uv venv`` without pip), fall back to ``importlib.metadata`` instead
   of recording 0 packages.
+- ``multi_block_mask`` ignored its ``seed`` argument and always drew from the
+  global RNG. The same ``seed`` now gives the same masks on the same device type.
+  The default is now ``None`` (global RNG) instead of ``0``, so unseeded calls are
+  unchanged.
 
 **Dependencies**
 
