@@ -118,14 +118,18 @@ def multi_block_mask(
         aspect_ratios (list[tuple[float, float]]): A list of tuples, each defining
             the min/max aspect ratio (height/width) for a corresponding block.
         min_keep (int): The minimum number of `1`s required for a valid block mask.
-        seed (int | None): Seed for reproducible masks. If None, the global RNG is used.
+        seed (int | None): Seed for reproducible masks. The same seed gives different
+            masks on CPU and CUDA. If None, the global RNG is used.
 
     Returns:
         list[torch.Tensor]: A list of 2D binary masks. Each tensor has a shape of
             `(height, width)`, where `1`s indicate the masked block and `0`s are
             the background.
     """
-    g = None if seed is None else torch.Generator().manual_seed(seed)
+    g = None
+    if seed is not None:
+        # Sampling uses the default device, so the generator must be on it too.
+        g = torch.Generator(device=torch.empty(0).device).manual_seed(seed)
 
     # mapping from unique combinations of size x aspect ratio to the block size.
     block_scale_to_size = {

@@ -147,6 +147,17 @@ class TestMultiBlockMaskSeed:
         multi_block_mask(14, 14, seed=0)
         assert torch.equal(torch.get_rng_state(), state)
 
+    @pytest.mark.gpu
+    def test_seed_with_cuda_as_default_device(self):
+        """A seeded call also works, and stays isolated, on the CUDA device."""
+        with torch.device("cuda"):
+            masks = self._masks(0, seed=0)
+            assert masks.is_cuda
+            assert torch.equal(masks, self._masks(1, seed=0))
+            state = torch.cuda.get_rng_state()
+            multi_block_mask(14, 14, seed=0)
+            assert torch.equal(torch.cuda.get_rng_state(), state)
+
     def test_default_follows_global_rng(self):
         """Without a seed, masks come from the global RNG."""
         masks = self._masks(0)
