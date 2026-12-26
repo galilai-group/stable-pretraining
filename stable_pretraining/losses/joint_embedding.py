@@ -5,11 +5,13 @@ of the same image close together in representation space. Includes both contrast
 (NTXentLoss) and non-contrastive (BYOL, VICReg, Barlow Twins, CPLearn, SACReg, TWIST) methods.
 """
 
+from importlib.util import find_spec
 from typing import Optional
 
 import torch
 import torch.nn.functional as F
 from ..utils import all_gather, all_reduce, get_rank, get_world_size
+from ..utils.distributed import rank_zero_warn
 from .utils import off_diagonal, VCRegLoss
 
 
@@ -38,6 +40,9 @@ class BYOLLoss(torch.nn.Module):
         return loss.mean()
 
 
+_HAS_TRITON = torch.version.cuda is not None and find_spec("triton") is not None
+
+
 class VICRegLoss(torch.nn.Module):
     """SSL objective used in VICReg :cite:`bardes2021vicreg`.
 
@@ -50,6 +55,8 @@ class VICRegLoss(torch.nn.Module):
             Default is 1.
         epsilon (float, optional): Small value to avoid division by zero.
             Default is 1e-4.
+        fused (bool, optional): Use first-order Triton regularization for supported
+            CUDA projections. Defaults to False. See the VICReg method guide.
     """
 
     def __init__(
@@ -58,10 +65,28 @@ class VICRegLoss(torch.nn.Module):
         std_coeff: float = 25,
         cov_coeff: float = 1,
         epsilon: float = 1e-4,
+        fused: bool = False,
     ):
         super().__init__()
         self.sim_coeff = sim_coeff
         self.vcreg_loss = VCRegLoss(std_coeff, cov_coeff, epsilon)
+        self.fused = fused
+        self._warned_fallback = False
+
+    def _can_fuse(self, x, y):
+        return (
+            _HAS_TRITON
+            and x.is_cuda
+            and x.ndim == 2
+            and x.shape == y.shape
+            and x.device == y.device
+            and x.dtype == y.dtype
+            and x.dtype in (torch.float16, torch.bfloat16, torch.float32)
+            and x.shape[0] * get_world_size() in (256, 512)
+            and x.shape[1] in (2048, 4096, 8192)
+            and torch.cuda.get_device_capability(x.device)[0] >= 8
+            and not torch.backends.cuda.matmul.allow_tf32
+        )
 
     def forward(self, z_i, z_j):
         """Compute the loss of the VICReg model.
@@ -74,6 +99,27 @@ class VICRegLoss(torch.nn.Module):
             float: The computed loss.
         """
         repr_loss = F.mse_loss(z_i, z_j)
+
+        if self.fused:
+            if self._can_fuse(z_i, z_j):
+                from ._vicreg_triton import _FusedVCReg
+
+                # Keep similarity local, exactly as in the unfused objective.
+                x, y = z_i.contiguous(), z_j.contiguous()
+                if get_world_size() > 1:
+                    x = torch.cat(all_gather(x), dim=0)
+                    y = torch.cat(all_gather(y), dim=0)
+                reg = self.vcreg_loss
+                penalty = _FusedVCReg.apply(
+                    x, y, reg.std_coeff, reg.cov_coeff, reg.epsilon
+                )
+                return self.sim_coeff * repr_loss + penalty
+            # Python warnings break fullgraph compilation on unsupported shapes.
+            if not torch.compiler.is_compiling() and not self._warned_fallback:
+                rank_zero_warn(
+                    "Fused VICReg is unavailable for this input or environment. Falling back to PyTorch."
+                )
+                self._warned_fallback = True
 
         loss = self.sim_coeff * repr_loss + self.vcreg_loss(z_i) + self.vcreg_loss(z_j)
         return loss
