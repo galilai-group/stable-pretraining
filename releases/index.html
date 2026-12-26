@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Releases &#8212; stable-pretraining 0.1.dev1+g263ee888e documentation</title>
+    <title>Releases &#8212; stable-pretraining 0.1.dev1+g7cbd44bd6 documentation</title>
   
   
   
@@ -43,7 +43,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../_static/documentation_options.js?v=3843fa24"></script>
+    <script src="../_static/documentation_options.js?v=59fea5dc"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -181,7 +181,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g263ee888e documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+g7cbd44bd6 documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -1217,6 +1217,8 @@ unsupported integer SLURM preemption signals, and missing <code class="docutils 
 Windows; fall back to <code class="docutils literal notranslate"><span class="pre">importlib.metadata</span></code> (preserving PEP 610
 <code class="docutils literal notranslate"><span class="pre">direct_url.json</span></code> editable <code class="docutils literal notranslate"><span class="pre">#subdirectory</span></code> and VCS provenance) when
 <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">pip</span></code> is absent in <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">venv</span></code> environments.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">TeacherStudentCallback</span></code>: with <code class="docutils literal notranslate"><span class="pre">Trainer(max_steps=N)</span></code> and no <code class="docutils literal notranslate"><span class="pre">max_epochs</span></code>, the
+teacher was frozen every other epoch. The EMA coefficient now anneals over steps.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">stable_pretraining.registry</span></code> scanner: always record the discovered
 <code class="docutils literal notranslate"><span class="pre">run_dir</span></code> instead of <code class="docutils literal notranslate"><span class="pre">setdefault</span></code> (which preserved the pre-move path in
 <code class="docutils literal notranslate"><span class="pre">sidecar.json</span></code>), rebase <code class="docutils literal notranslate"><span class="pre">checkpoint_path</span></code> when it lives under the
