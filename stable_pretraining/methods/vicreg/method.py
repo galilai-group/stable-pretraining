@@ -64,6 +64,8 @@ class VICReg(Method):
     :param low_resolution: Adapt first conv for 32x32 inputs (CIFAR-style).
     :param pretrained: Load pretrained timm weights for the encoder.
 
+    :param fused_vicreg: Request optional Triton regularization on supported GPUs.
+
     Example::
 
         model = VICReg(encoder_name="resnet18", low_resolution=True)
@@ -91,6 +93,7 @@ class VICReg(Method):
         cov_coeff: float = 1.0,
         low_resolution: bool = False,
         pretrained: bool = False,
+        fused_vicreg: bool = False,
     ):
         super().__init__()
 
@@ -110,5 +113,8 @@ class VICReg(Method):
 
         self.projector = _build_vicreg_projector(embed_dim, list(projector_dims))
         self.vicreg_loss = VICRegLoss(
-            sim_coeff=sim_coeff, std_coeff=std_coeff, cov_coeff=cov_coeff
+            sim_coeff=sim_coeff,
+            std_coeff=std_coeff,
+            cov_coeff=cov_coeff,
+            fused=fused_vicreg,
         )

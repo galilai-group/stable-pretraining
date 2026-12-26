@@ -5,11 +5,13 @@ of the same image close together in representation space. Includes both contrast
 (NTXentLoss) and non-contrastive (BYOL, VICReg, Barlow Twins, CPLearn, SACReg, TWIST) methods.
 """
 
+from importlib.util import find_spec
 from typing import Optional
 
 import torch
 import torch.nn.functional as F
 from ..utils import all_gather, all_reduce, get_rank, get_world_size
+from ..utils.distributed import rank_zero_warn
 from .utils import off_diagonal, VCRegLoss
 
 
@@ -38,6 +40,9 @@ class BYOLLoss(torch.nn.Module):
         return loss.mean()
 
 
+_HAS_TRITON = torch.version.cuda is not None and find_spec("triton") is not None
+
+
 class VICRegLoss(torch.nn.Module):
     """SSL objective used in VICReg :cite:`bardes2021vicreg`.
 
@@ -50,6 +55,8 @@ class VICRegLoss(torch.nn.Module):
             Default is 1.
         epsilon (float, optional): Small value to avoid division by zero.
             Default is 1e-4.
+        fused (bool, optional): Use first-order Triton regularization for supported
+            CUDA projections. Defaults to False. See the VICReg method guide.
     """
 
     def __init__(
@@ -58,10 +65,44 @@ class VICRegLoss(torch.nn.Module):
         std_coeff: float = 25,
         cov_coeff: float = 1,
         epsilon: float = 1e-4,
+        fused: bool = False,
     ):
         super().__init__()
         self.sim_coeff = sim_coeff
         self.vcreg_loss = VCRegLoss(std_coeff, cov_coeff, epsilon)
+        self.fused = fused
+        self._warned_fallback = False
+
+    def _fallback_reason(self, x, y) -> Optional[str]:
+        """Return why the fused path cannot run, or ``None`` if it can."""
+        # Constant strings only: formatting tensor metadata can break torch.compile.
+        if not (x.is_cuda and x.device == y.device):
+            return "the projections are not on the same CUDA device"
+        if not _HAS_TRITON:
+            return "Triton is not installed"
+        if torch.cuda.get_device_capability(x.device)[0] < 8:
+            return "the GPU is older than NVIDIA Ampere"
+        if torch.backends.cuda.matmul.allow_tf32:
+            return (
+                "TF32 matmul is enabled, for example by "
+                'torch.set_float32_matmul_precision("high")'
+            )
+        if x.ndim != 2 or x.shape != y.shape:
+            return "the projections are not two matrices of the same shape"
+        if x.dtype != y.dtype or x.dtype not in (
+            torch.float16,
+            torch.bfloat16,
+            torch.float32,
+        ):
+            return "the projections are not both FP32, FP16 or BF16"
+        if x.shape[0] * get_world_size() not in (256, 512):
+            return "the global batch size is not 256 or 512"
+        if x.shape[1] not in (2048, 4096, 8192):
+            return "the projection width is not 2048, 4096 or 8192"
+        return None
+
+    def _can_fuse(self, x, y) -> bool:
+        return self._fallback_reason(x, y) is None
 
     def forward(self, z_i, z_j):
         """Compute the loss of the VICReg model.
@@ -74,6 +115,28 @@ class VICRegLoss(torch.nn.Module):
             float: The computed loss.
         """
         repr_loss = F.mse_loss(z_i, z_j)
+
+        if self.fused:
+            reason = self._fallback_reason(z_i, z_j)
+            if reason is None:
+                from ._vicreg_triton import _FusedVCReg
+
+                # Keep similarity local, exactly as in the unfused objective.
+                x, y = z_i.contiguous(), z_j.contiguous()
+                if get_world_size() > 1:
+                    x = torch.cat(all_gather(x), dim=0)
+                    y = torch.cat(all_gather(y), dim=0)
+                reg = self.vcreg_loss
+                penalty = _FusedVCReg.apply(
+                    x, y, reg.std_coeff, reg.cov_coeff, reg.epsilon
+                )
+                return self.sim_coeff * repr_loss + penalty
+            # Python warnings break fullgraph compilation on unsupported shapes.
+            if not torch.compiler.is_compiling() and not self._warned_fallback:
+                rank_zero_warn(
+                    f"Fused VICReg is unavailable: {reason}. Falling back to PyTorch."
+                )
+                self._warned_fallback = True
 
         loss = self.sim_coeff * repr_loss + self.vcreg_loss(z_i) + self.vcreg_loss(z_j)
         return loss
