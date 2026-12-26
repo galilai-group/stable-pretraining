@@ -42,8 +42,9 @@ This path supports first-order training on NVIDIA Ampere or newer with
 Triton installed, TF32 matmul disabled, and two matching FP32, FP16 or
 BF16 projections. Supported global batch sizes are 256 and 512 with
 projection widths of 2048, 4096 or 8192. Other configurations fall back
-to PyTorch. Eager execution warns once per loss instance. Use the default
-for higher-order derivatives.
+to PyTorch. Eager execution warns once per loss instance and gives the
+reason. For example, ``torch.set_float32_matmul_precision("high")`` enables
+TF32 matmul. Use the default for higher-order derivatives.
 
 Under DDP, pass equal-sized local batches. Similarity stays local while
 variance and covariance use gathered projections. Backpropagate the

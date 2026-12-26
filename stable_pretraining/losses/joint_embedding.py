@@ -73,20 +73,36 @@ class VICRegLoss(torch.nn.Module):
         self.fused = fused
         self._warned_fallback = False
 
-    def _can_fuse(self, x, y):
-        return (
-            _HAS_TRITON
-            and x.is_cuda
-            and x.ndim == 2
-            and x.shape == y.shape
-            and x.device == y.device
-            and x.dtype == y.dtype
-            and x.dtype in (torch.float16, torch.bfloat16, torch.float32)
-            and x.shape[0] * get_world_size() in (256, 512)
-            and x.shape[1] in (2048, 4096, 8192)
-            and torch.cuda.get_device_capability(x.device)[0] >= 8
-            and not torch.backends.cuda.matmul.allow_tf32
-        )
+    def _fallback_reason(self, x, y) -> Optional[str]:
+        """Return why the fused path cannot run, or ``None`` if it can."""
+        # Constant strings only: formatting tensor metadata can break torch.compile.
+        if not (x.is_cuda and x.device == y.device):
+            return "the projections are not on the same CUDA device"
+        if not _HAS_TRITON:
+            return "Triton is not installed"
+        if torch.cuda.get_device_capability(x.device)[0] < 8:
+            return "the GPU is older than NVIDIA Ampere"
+        if torch.backends.cuda.matmul.allow_tf32:
+            return (
+                "TF32 matmul is enabled, for example by "
+                'torch.set_float32_matmul_precision("high")'
+            )
+        if x.ndim != 2 or x.shape != y.shape:
+            return "the projections are not two matrices of the same shape"
+        if x.dtype != y.dtype or x.dtype not in (
+            torch.float16,
+            torch.bfloat16,
+            torch.float32,
+        ):
+            return "the projections are not both FP32, FP16 or BF16"
+        if x.shape[0] * get_world_size() not in (256, 512):
+            return "the global batch size is not 256 or 512"
+        if x.shape[1] not in (2048, 4096, 8192):
+            return "the projection width is not 2048, 4096 or 8192"
+        return None
+
+    def _can_fuse(self, x, y) -> bool:
+        return self._fallback_reason(x, y) is None
 
     def forward(self, z_i, z_j):
         """Compute the loss of the VICReg model.
@@ -101,7 +117,8 @@ class VICRegLoss(torch.nn.Module):
         repr_loss = F.mse_loss(z_i, z_j)
 
         if self.fused:
-            if self._can_fuse(z_i, z_j):
+            reason = self._fallback_reason(z_i, z_j)
+            if reason is None:
                 from ._vicreg_triton import _FusedVCReg
 
                 # Keep similarity local, exactly as in the unfused objective.
@@ -117,7 +134,7 @@ class VICRegLoss(torch.nn.Module):
             # Python warnings break fullgraph compilation on unsupported shapes.
             if not torch.compiler.is_compiling() and not self._warned_fallback:
                 rank_zero_warn(
-                    "Fused VICReg is unavailable for this input or environment. Falling back to PyTorch."
+                    f"Fused VICReg is unavailable: {reason}. Falling back to PyTorch."
                 )
                 self._warned_fallback = True
 

@@ -37,7 +37,7 @@ def test_vicreg_fused_cpu_fallback():
     views = torch.randn(
         2, 8, 16, generator=torch.Generator().manual_seed(42), requires_grad=True
     )
-    with pytest.warns(UserWarning, match="Falling back to PyTorch") as caught:
+    with pytest.warns(UserWarning, match="not on the same CUDA device") as caught:
         for _ in range(2):
             got, expected = loss(*views), eager(*views)
             torch.testing.assert_close(got, expected, rtol=0, atol=0)
@@ -122,14 +122,31 @@ def test_fused_vicreg_near_diagonal():
 
 
 @pytest.mark.gpu
-def test_fused_vicreg_unsupported_shape():
-    x = torch.randn(17, 31, device="cuda", requires_grad=True)
+@pytest.mark.parametrize(
+    "shape, reason", [((17, 2048), "global batch size"), ((256, 31), "width")]
+)
+def test_fused_vicreg_unsupported_shape(shape, reason):
+    _require_triton()
+    x = torch.randn(shape, device="cuda", requires_grad=True)
     y = x.detach().flip(0)
-    with pytest.warns(UserWarning, match="Falling back to PyTorch"):
+    with pytest.warns(UserWarning, match=reason):
         got = VICRegLoss(fused=True)(x, y)
     ref = VICRegLoss()(x, y)
     torch.testing.assert_close(got, ref)
     torch.testing.assert_close(torch.autograd.grad(got, x), torch.autograd.grad(ref, x))
+
+
+@pytest.mark.gpu
+def test_fused_vicreg_reports_tf32():
+    _require_triton()
+    x = torch.randn(256, 2048, device="cuda")
+    previous = torch.get_float32_matmul_precision()
+    torch.set_float32_matmul_precision("high")
+    try:
+        with pytest.warns(UserWarning, match="TF32 matmul is enabled"):
+            VICRegLoss(fused=True)(x, x)
+    finally:
+        torch.set_float32_matmul_precision(previous)
 
 
 def _check_vicreg(rank, rendezvous, backend, dtype):
