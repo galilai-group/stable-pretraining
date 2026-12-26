@@ -7,7 +7,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>stable_pretraining.methods.vicreg.method &#8212; stable-pretraining 0.1.dev1+g616d38780 documentation</title>
+    <title>stable_pretraining.methods.vicreg.method &#8212; stable-pretraining 0.1.dev1+g263ee888e documentation</title>
   
   
   
@@ -42,7 +42,7 @@
   <link rel="preload" as="script" href="../../../../../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../../../../../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../../../../../_static/documentation_options.js?v=5f90a968"></script>
+    <script src="../../../../../_static/documentation_options.js?v=3843fa24"></script>
     <script src="../../../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../../../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -176,7 +176,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g616d38780 documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+g263ee888e documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -614,6 +614,8 @@
 <span class="sd">    :param low_resolution: Adapt first conv for 32x32 inputs (CIFAR-style).</span>
 <span class="sd">    :param pretrained: Load pretrained timm weights for the encoder.</span>
 
+<span class="sd">    :param fused_vicreg: Request optional Triton regularization on supported GPUs.</span>
+
 <span class="sd">    Example::</span>
 
 <span class="sd">        model = VICReg(encoder_name="resnet18", low_resolution=True)</span>
@@ -641,6 +643,7 @@
         <span class="n">cov_coeff</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">1.0</span><span class="p">,</span>
         <span class="n">low_resolution</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
         <span class="n">pretrained</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+        <span class="n">fused_vicreg</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="p">):</span>
         <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">()</span>
 
@@ -660,7 +663,10 @@
 
         <span class="bp">self</span><span class="o">.</span><span class="n">projector</span> <span class="o">=</span> <span class="n">_build_vicreg_projector</span><span class="p">(</span><span class="n">embed_dim</span><span class="p">,</span> <span class="nb">list</span><span class="p">(</span><span class="n">projector_dims</span><span class="p">))</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">vicreg_loss</span> <span class="o">=</span> <span class="n">VICRegLoss</span><span class="p">(</span>
-            <span class="n">sim_coeff</span><span class="o">=</span><span class="n">sim_coeff</span><span class="p">,</span> <span class="n">std_coeff</span><span class="o">=</span><span class="n">std_coeff</span><span class="p">,</span> <span class="n">cov_coeff</span><span class="o">=</span><span class="n">cov_coeff</span>
+            <span class="n">sim_coeff</span><span class="o">=</span><span class="n">sim_coeff</span><span class="p">,</span>
+            <span class="n">std_coeff</span><span class="o">=</span><span class="n">std_coeff</span><span class="p">,</span>
+            <span class="n">cov_coeff</span><span class="o">=</span><span class="n">cov_coeff</span><span class="p">,</span>
+            <span class="n">fused</span><span class="o">=</span><span class="n">fused_vicreg</span><span class="p">,</span>
         <span class="p">)</span></div>
 
 </pre></div>
