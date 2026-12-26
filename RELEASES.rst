@@ -456,6 +456,9 @@ Unreleased
 
 **Performance**
 
+- ``VICReg(fused_vicreg=True)`` and ``VICRegLoss(fused=True)`` optionally use
+  Triton to reduce covariance memory for wide projections on CUDA.
+  PyTorch remains the default.
 - ``LeJEPA(fused_sigreg=True)`` optionally computes SIGReg moments with Triton
   to reduce peak memory on CUDA, including DDP. The default remains PyTorch.
 - LeJEPA now computes SIGReg over the global batch under DDP, including when
