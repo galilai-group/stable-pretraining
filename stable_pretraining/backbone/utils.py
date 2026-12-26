@@ -501,7 +501,7 @@ class TeacherStudentWrapper(nn.Module):
 
         Args:
             epoch: Current epoch, or completed optimizer steps when the callback
-                uses ``ema_schedule="step"``. The argument name is retained for
+                anneals over steps. The argument name is retained for
                 compatibility with existing callers.
             total_epochs: Total epochs, or total optimizer steps in step mode.
         """
