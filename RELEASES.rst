@@ -456,6 +456,9 @@ Unreleased
 
 **Performance**
 
+- ``VICReg(fused_vicreg=True)`` and ``VICRegLoss(fused=True)`` optionally use
+  Triton to reduce covariance memory for wide projections on CUDA.
+  PyTorch remains the default.
 - ``LeJEPA(fused_sigreg=True)`` optionally computes SIGReg moments with Triton
   to reduce peak memory on CUDA, including DDP. The default remains PyTorch.
 - LeJEPA now computes SIGReg over the global batch under DDP, including when
@@ -617,6 +620,8 @@ Unreleased
   Windows; fall back to ``importlib.metadata`` (preserving PEP 610
   ``direct_url.json`` editable ``#subdirectory`` and VCS provenance) when
   ``python -m pip`` is absent in ``uv venv`` environments.
+- ``TeacherStudentCallback``: with ``Trainer(max_steps=N)`` and no ``max_epochs``, the
+  teacher was frozen every other epoch. The EMA coefficient now anneals over steps.
 - ``stable_pretraining.registry`` scanner: always record the discovered
   ``run_dir`` instead of ``setdefault`` (which preserved the pre-move path in
   ``sidecar.json``), rebase ``checkpoint_path`` when it lives under the
