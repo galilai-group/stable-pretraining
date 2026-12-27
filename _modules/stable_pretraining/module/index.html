@@ -7,7 +7,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>stable_pretraining.module &#8212; stable-pretraining 0.1.dev1+g42329043f documentation</title>
+    <title>stable_pretraining.module &#8212; stable-pretraining 0.1.dev1+g977cb575a documentation</title>
   
   
   
@@ -42,7 +42,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../../../_static/documentation_options.js?v=9d6fea09"></script>
+    <script src="../../../_static/documentation_options.js?v=609ff4d8"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -176,7 +176,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g42329043f documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+g977cb575a documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -559,6 +559,7 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">prettytable</span><span class="w"> </span><span class="kn">import</span> <span class="n">PrettyTable</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">lightning.pytorch.core.optimizer</span><span class="w"> </span><span class="kn">import</span> <span class="n">LightningOptimizer</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">lightning.pytorch.plugins.precision</span><span class="w"> </span><span class="kn">import</span> <span class="n">Precision</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">.optim</span><span class="w"> </span><span class="kn">import</span> <span class="n">create_optimizer</span><span class="p">,</span> <span class="n">create_scheduler</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">stable_pretraining.utils.error_handling</span><span class="w"> </span><span class="kn">import</span> <span class="n">catch_errors_class</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">stable_pretraining.callbacks.registry</span><span class="w"> </span><span class="kn">import</span> <span class="n">log</span> <span class="k">as</span> <span class="n">_spt_log</span>
@@ -1144,6 +1145,23 @@
             <span class="n">clip_val</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_optimizer_gradient_clip_val</span><span class="p">[</span><span class="n">name</span><span class="p">]</span>
             <span class="n">clip_algo</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_optimizer_gradient_clip_algorithm</span><span class="p">[</span><span class="n">name</span><span class="p">]</span>
             <span class="k">if</span> <span class="n">clip_val</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="c1"># 16-mixed: Lightning unscales the gradients inside ``opt.step()``,</span>
+                <span class="c1"># after this clip, so the limit has to carry the loss scale too.</span>
+                <span class="n">plugin</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">trainer</span><span class="o">.</span><span class="n">precision_plugin</span>
+                <span class="n">scaler</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">plugin</span><span class="p">,</span> <span class="s2">"scaler"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+                <span class="c1"># A plugin that overrides ``unscale_gradients`` is expected to use</span>
+                <span class="c1"># it in ``clip_gradients`` (Lightning-AI/pytorch-lightning#22306).</span>
+                <span class="k">if</span> <span class="nb">type</span><span class="p">(</span><span class="n">plugin</span><span class="p">)</span><span class="o">.</span><span class="n">unscale_gradients</span> <span class="ow">is</span> <span class="ow">not</span> <span class="n">Precision</span><span class="o">.</span><span class="n">unscale_gradients</span><span class="p">:</span>
+                    <span class="n">scaler</span> <span class="o">=</span> <span class="kc">None</span>
+                <span class="c1"># A disabled scaler skips no step, so the NaN below would be applied.</span>
+                <span class="k">if</span> <span class="n">scaler</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">scaler</span><span class="o">.</span><span class="n">is_enabled</span><span class="p">():</span>
+                    <span class="n">clip_val</span> <span class="o">=</span> <span class="n">clip_val</span> <span class="o">*</span> <span class="n">scaler</span><span class="o">.</span><span class="n">get_scale</span><span class="p">()</span>
+                    <span class="k">if</span> <span class="p">(</span><span class="n">clip_algo</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">)</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="o">==</span> <span class="s2">"value"</span><span class="p">:</span>
+                        <span class="c1"># Clamping would hide an inf from the scaler. A NaN stays.</span>
+                        <span class="k">for</span> <span class="n">group</span> <span class="ow">in</span> <span class="n">opt</span><span class="o">.</span><span class="n">param_groups</span><span class="p">:</span>
+                            <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">group</span><span class="p">[</span><span class="s2">"params"</span><span class="p">]:</span>
+                                <span class="k">if</span> <span class="n">p</span><span class="o">.</span><span class="n">grad</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                                    <span class="n">p</span><span class="o">.</span><span class="n">grad</span><span class="o">.</span><span class="n">masked_fill_</span><span class="p">(</span><span class="n">p</span><span class="o">.</span><span class="n">grad</span><span class="o">.</span><span class="n">isinf</span><span class="p">(),</span> <span class="nb">float</span><span class="p">(</span><span class="s2">"nan"</span><span class="p">))</span>
                 <span class="bp">self</span><span class="o">.</span><span class="n">clip_gradients</span><span class="p">(</span>
                     <span class="n">opt</span><span class="p">,</span>
                     <span class="n">gradient_clip_val</span><span class="o">=</span><span class="n">clip_val</span><span class="p">,</span>
