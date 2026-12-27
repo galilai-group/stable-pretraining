@@ -614,6 +614,9 @@ Unreleased
   stronger augmentation (#491).
 - Importing ``stable_pretraining`` no longer fails when the application has
   already registered an OmegaConf ``eval`` resolver; that resolver is kept.
+- ``Module`` with ``precision="16-mixed"``: gradients were clipped while still
+  loss-scaled, so the effective limit was divided by the loss scale. The limit now
+  applies to the true gradients, and value clipping no longer hides an overflow.
 - ``Manager`` and ``EnvironmentDumpCallback`` Windows and ``uv`` compatibility
   (#503, #506): guard POSIX-only ``SIGUSR1``, ``SIGUSR2``, ``SIGCONT``,
   unsupported integer SLURM preemption signals, and missing ``os.getpgid`` on

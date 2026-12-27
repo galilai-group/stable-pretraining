@@ -36,6 +36,7 @@ import lightning as pl
 import pytest
 import torch
 import torch.nn as nn
+from lightning.pytorch.plugins.precision import MixedPrecision
 from torch.utils.data import DataLoader, Dataset
 
 import stable_pretraining as spt
@@ -251,3 +252,52 @@ class TestManualOptTrainerArgs:
         assert trainer.gradient_clip_val is None
         assert trainer.accumulate_grad_batches == 1
         assert trainer.global_step >= 1
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "algorithm, enabled, moved",
+    [("norm", True, 1.0), ("value", True, 2.0), ("value", False, 3.0)],
+)
+def test_clipping_ignores_the_amp_loss_scale(
+    algorithm, enabled, moved, tmp_path, monkeypatch
+):
+    """16-mixed clips unscaled gradients; only an enabled scaler skips a step."""
+
+    def forward(self, batch, stage):
+        return {"loss": self.backbone(batch["x"]).sum()}  # weight gradient == x
+
+    backbone = nn.Linear(4, 1, bias=False)
+    nn.init.zeros_(backbone.weight)
+    batches = [{"x": torch.full((1, 4), v)} for v in (3.0, float("inf"), 3.0)]
+    scaler = torch.amp.GradScaler("cpu", init_scale=1024, enabled=enabled)
+    trainer = pl.Trainer(
+        max_epochs=1,
+        accelerator="cpu",
+        devices=1,
+        logger=False,
+        enable_checkpointing=False,
+        enable_progress_bar=False,
+        enable_model_summary=False,
+        gradient_clip_val=1.0,
+        gradient_clip_algorithm=algorithm,
+        plugins=MixedPrecision("16-mixed", "cpu", scaler),
+        default_root_dir=str(tmp_path),
+    )
+    module = spt.Module(
+        forward=forward,
+        hparams={},
+        backbone=backbone,
+        optim={
+            "optimizer": {"type": "SGD", "lr": 1.0},
+            "scheduler": {"type": "ConstantLR", "factor": 1.0},
+        },
+    )
+    data = spt.data.DataModule(train=DataLoader(batches, batch_size=None))
+    manager = spt.Manager(trainer=trainer, module=module, data=data, seed=0)
+    _stub_manager_io(manager, monkeypatch)
+    manager()
+
+    torch.testing.assert_close(backbone.weight, torch.full((1, 4), -moved))
+    # an enabled scaler backs off after the inf batch; a disabled one reports 1
+    assert scaler.get_scale() == (512 if enabled else 1)
