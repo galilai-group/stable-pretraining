@@ -135,10 +135,11 @@ def test_cyclic_warmup_reaches_zero_after_final_cycle():
     assert any(b > a for a, b in zip(values[2:], values[3:]))
 
 
-def test_three_step_annealing_drops_at_each_milestone():
+@pytest.mark.parametrize("total_steps", [12, 13])
+def test_three_step_annealing_drops_at_each_milestone(total_steps):
     optimizer = _optimizer()
     scheduler = schedulers.LinearWarmupThreeStepsAnnealing(
-        optimizer, total_steps=12, peak_step=2, gamma=0.5
+        optimizer, total_steps=total_steps, peak_step=2, gamma=0.5
     )
     values = _step(optimizer, scheduler, 12)
     assert values[2:6] == pytest.approx([1] * 4)

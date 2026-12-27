@@ -35,7 +35,8 @@ class TeacherStudentCallback(Callback):
         ``trainer.global_step / trainer.estimated_stepping_batches``. Before
         the optimizer step, the numerator includes that impending step.
         A finite, positive total step count is required. The schedule is
-        clamped at its endpoint. Other wrappers retain epoch-based scheduling.
+        clamped at its endpoint. Other wrappers anneal over epochs, or over steps
+        when the Trainer has no epoch limit (``max_epochs=-1``).
 
     Args:
         update_frequency: How often to update the teacher network, measured in
@@ -167,6 +168,13 @@ class TeacherStudentCallback(Callback):
                             "Step-based EMA requires a finite, positive "
                             "estimated_stepping_batches; configure max_steps or max_epochs"
                         )
+                elif has_schedule and trainer.max_epochs == -1:
+                    # No epoch limit: anneal over completed steps. Without max_steps
+                    # the total is infinite, which keeps the base coefficient.
+                    module.update_ema_coefficient(
+                        trainer.global_step - int(not self.update_after_backward),
+                        trainer.estimated_stepping_batches,
+                    )
                 elif has_schedule:
                     module.update_ema_coefficient(
                         trainer.current_epoch, trainer.max_epochs
