@@ -648,6 +648,10 @@ Unreleased
   global RNG. The same ``seed`` now gives the same masks on the same device type.
   The default is now ``None`` (global RNG) instead of ``0``, so unseeded calls are
   unchanged.
+- ``ModuleSummary`` and ``LoggingCallback`` log their tables after a real line
+  break instead of a literal ``\n``, and ``LoggingCallback`` only colors metric
+  names and values when stdout is a TTY and ``NO_COLOR`` is unset or empty, so
+  output redirected to a file or pipe no longer contains raw ANSI escape codes.
 
 **Dependencies**
 
