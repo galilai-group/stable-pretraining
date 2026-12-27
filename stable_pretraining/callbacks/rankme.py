@@ -106,7 +106,7 @@ class RankMe(Callback):
             with torch.no_grad():
                 s = torch.linalg.svdvals(embeddings)
 
-                p = (s / torch.sum(s, axis=0)) + 1e-5
+                p = (s / torch.sum(s, axis=0)) + 1e-7
 
                 entropy = -torch.sum(p * torch.log(p))
 
