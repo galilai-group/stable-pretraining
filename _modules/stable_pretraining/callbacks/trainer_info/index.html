@@ -7,7 +7,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>stable_pretraining.callbacks.trainer_info &#8212; stable-pretraining 0.1.dev1+g84969b8da documentation</title>
+    <title>stable_pretraining.callbacks.trainer_info &#8212; stable-pretraining 0.1.dev1+g11591829b documentation</title>
   
   
   
@@ -42,7 +42,7 @@
   <link rel="preload" as="script" href="../../../../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../../../../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../../../../_static/documentation_options.js?v=f26edf0d"></script>
+    <script src="../../../../_static/documentation_options.js?v=01cfc9ac"></script>
     <script src="../../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -176,7 +176,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g84969b8da documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+g11591829b documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -552,10 +552,30 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">loguru</span><span class="w"> </span><span class="kn">import</span> <span class="n">logger</span> <span class="k">as</span> <span class="n">logging</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">prettytable</span><span class="w"> </span><span class="kn">import</span> <span class="n">PrettyTable</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">sys</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">..utils.distributed</span><span class="w"> </span><span class="kn">import</span> <span class="n">rank_zero_only</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">..data.module</span><span class="w"> </span><span class="kn">import</span> <span class="n">DataModule</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">.utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">log_callbacks_order</span><span class="p">,</span> <span class="n">log_header</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_use_color</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Return True if ANSI colors should be used in logged tables.</span>
+
+<span class="sd">    Colors are used only when stdout (the sink stable-pretraining installs at</span>
+<span class="sd">    import) is a TTY and ``NO_COLOR`` is unset or empty (https://no-color.org).</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"NO_COLOR"</span><span class="p">):</span>
+        <span class="k">return</span> <span class="kc">False</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="k">return</span> <span class="nb">bool</span><span class="p">(</span><span class="n">sys</span><span class="o">.</span><span class="n">stdout</span><span class="o">.</span><span class="n">isatty</span><span class="p">())</span>
+    <span class="k">except</span> <span class="p">(</span><span class="ne">AttributeError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">):</span>
+        <span class="k">return</span> <span class="kc">False</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_colorize</span><span class="p">(</span><span class="n">text</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">code</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">use_color</span><span class="p">:</span> <span class="nb">bool</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Wrap ``text`` in an ANSI color code if ``use_color`` is True."""</span>
+    <span class="k">return</span> <span class="sa">f</span><span class="s2">"</span><span class="se">\033</span><span class="s2">[</span><span class="si">{</span><span class="n">code</span><span class="si">}</span><span class="s2">m</span><span class="si">{</span><span class="n">text</span><span class="si">}</span><span class="se">\033</span><span class="s2">[0m"</span> <span class="k">if</span> <span class="n">use_color</span> <span class="k">else</span> <span class="n">text</span>
 
 
 <div class="viewcode-block" id="ModuleSummary">
@@ -620,7 +640,7 @@
             <span class="n">table</span><span class="o">.</span><span class="n">add_row</span><span class="p">(</span>
                 <span class="p">[</span><span class="n">name</span><span class="p">,</span> <span class="n">num_trainable</span><span class="p">,</span> <span class="n">num_nontrainable</span><span class="p">,</span> <span class="n">num_uninitialized</span><span class="p">,</span> <span class="n">num_buffer</span><span class="p">]</span>
             <span class="p">)</span>
-        <span class="n">logging</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="se">\\</span><span class="s2">n</span><span class="si">{</span><span class="n">table</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="n">logging</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="se">\n</span><span class="si">{</span><span class="n">table</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 
         <span class="k">return</span> <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="n">setup</span><span class="p">(</span><span class="n">trainer</span><span class="p">,</span> <span class="n">pl_module</span><span class="p">,</span> <span class="n">stage</span><span class="p">)</span></div>
 </div>
@@ -634,7 +654,8 @@
 
 <span class="sd">    This callback creates a visually appealing table of all validation metrics</span>
 <span class="sd">    at the end of each validation epoch. Metrics are color-coded for better</span>
-<span class="sd">    readability in terminal outputs.</span>
+<span class="sd">    readability in terminal outputs. Colors are only emitted when stdout is a</span>
+<span class="sd">    TTY and ``NO_COLOR`` is unset or empty.</span>
 
 <span class="sd">    Features:</span>
 <span class="sd">    - Automatic sorting of metrics by name</span>
@@ -649,15 +670,16 @@
         <span class="n">metrics</span> <span class="o">=</span> <span class="n">trainer</span><span class="o">.</span><span class="n">callback_metrics</span>
         <span class="n">table</span> <span class="o">=</span> <span class="n">PrettyTable</span><span class="p">()</span>
         <span class="n">table</span><span class="o">.</span><span class="n">field_names</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"Metric"</span><span class="p">,</span> <span class="s2">"Value"</span><span class="p">]</span>
+        <span class="n">use_color</span> <span class="o">=</span> <span class="n">_use_color</span><span class="p">()</span>
         <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">metrics</span><span class="p">):</span>
             <span class="k">if</span> <span class="n">key</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">[</span><span class="s2">"log"</span><span class="p">,</span> <span class="s2">"progress_bar"</span><span class="p">]:</span>
                 <span class="n">table</span><span class="o">.</span><span class="n">add_row</span><span class="p">(</span>
                     <span class="p">[</span>
-                        <span class="s2">"</span><span class="se">\033</span><span class="s2">[0;34;40m"</span> <span class="o">+</span> <span class="n">key</span> <span class="o">+</span> <span class="s2">"</span><span class="se">\033</span><span class="s2">[0m"</span><span class="p">,</span>
-                        <span class="s2">"</span><span class="se">\033</span><span class="s2">[0;32;40m"</span> <span class="o">+</span> <span class="nb">str</span><span class="p">(</span><span class="n">metrics</span><span class="p">[</span><span class="n">key</span><span class="p">]</span><span class="o">.</span><span class="n">item</span><span class="p">())</span> <span class="o">+</span> <span class="s2">"</span><span class="se">\033</span><span class="s2">[0m"</span><span class="p">,</span>
+                        <span class="n">_colorize</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="s2">"0;34;40"</span><span class="p">,</span> <span class="n">use_color</span><span class="p">),</span>
+                        <span class="n">_colorize</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">metrics</span><span class="p">[</span><span class="n">key</span><span class="p">]</span><span class="o">.</span><span class="n">item</span><span class="p">()),</span> <span class="s2">"0;32;40"</span><span class="p">,</span> <span class="n">use_color</span><span class="p">),</span>
                     <span class="p">]</span>
                 <span class="p">)</span>
-        <span class="n">logging</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="se">\\</span><span class="s2">n</span><span class="si">{</span><span class="n">table</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span></div>
+        <span class="n">logging</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="se">\n</span><span class="si">{</span><span class="n">table</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span></div>
 </div>
 
 

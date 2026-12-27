@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Releases &#8212; stable-pretraining 0.1.dev1+g84969b8da documentation</title>
+    <title>Releases &#8212; stable-pretraining 0.1.dev1+g11591829b documentation</title>
   
   
   
@@ -43,7 +43,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../_static/documentation_options.js?v=f26edf0d"></script>
+    <script src="../_static/documentation_options.js?v=01cfc9ac"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -181,7 +181,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g84969b8da documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+g11591829b documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -1241,6 +1241,10 @@ arguments.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">EnvironmentDumpCallback</span></code>: when <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">pip</span> <span class="pre">freeze</span></code> is unavailable
 (e.g. <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">venv</span></code> without pip), fall back to <code class="docutils literal notranslate"><span class="pre">importlib.metadata</span></code> instead
 of recording 0 packages.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">ModuleSummary</span></code> and <code class="docutils literal notranslate"><span class="pre">LoggingCallback</span></code> log their tables after a real line
+break instead of a literal <code class="docutils literal notranslate"><span class="pre">\n</span></code>, and <code class="docutils literal notranslate"><span class="pre">LoggingCallback</span></code> only colors metric
+names and values when stdout is a TTY and <code class="docutils literal notranslate"><span class="pre">NO_COLOR</span></code> is unset or empty, so
+output redirected to a file or pipe no longer contains raw ANSI escape codes.</p></li>
 </ul>
 <p><strong>Dependencies</strong></p>
 <ul class="simple">

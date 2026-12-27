@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>LoggingCallback &#8212; stable-pretraining 0.1.dev1+g84969b8da documentation</title>
+    <title>LoggingCallback &#8212; stable-pretraining 0.1.dev1+g11591829b documentation</title>
   
   
   
@@ -43,7 +43,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../../../_static/documentation_options.js?v=f26edf0d"></script>
+    <script src="../../../_static/documentation_options.js?v=01cfc9ac"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -181,7 +181,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g84969b8da documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+g11591829b documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -620,7 +620,8 @@
 <p>Displays validation metrics in a color-coded formatted table.</p>
 <p>This callback creates a visually appealing table of all validation metrics
 at the end of each validation epoch. Metrics are color-coded for better
-readability in terminal outputs.</p>
+readability in terminal outputs. Colors are only emitted when stdout is a
+TTY and <code class="docutils literal notranslate"><span class="pre">NO_COLOR</span></code> is unset or empty.</p>
 <p>Features:
 - Automatic sorting of metrics by name
 - Color coding: blue for metric names, green for values
