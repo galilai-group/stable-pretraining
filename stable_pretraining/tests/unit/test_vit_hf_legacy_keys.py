@@ -199,6 +199,49 @@ def test_adamw_resume_preserves_moments_and_next_step(with_names):
     assert_same_weights(target, model.state_dict())
 
 
+def test_adamw_second_resume_uses_names_saved_after_migration(tmp_path):
+    reference = Wrapper(0)
+    params = dict(reference.named_parameters())
+    order = list(reversed(params))
+    legacy_names = list(to_legacy(dict.fromkeys(order)))
+    source = torch.optim.AdamW([params[name] for name in order])
+
+    def step(model, optimizer):
+        for i, param in enumerate(model.parameters()):
+            param.grad = torch.full_like(param, (i + 1) / 100)
+        optimizer.step()
+
+    step(reference, source)
+    first = Wrapper(1)
+    first.load_state_dict(to_legacy(reference.state_dict()), strict=True)
+    optimizer = torch.optim.AdamW(first.parameters())
+    aligned = remap_vit_adamw_state(
+        first, source.state_dict(), saved_param_names=legacy_names
+    )
+    optimizer.load_state_dict(copy.deepcopy(aligned))
+    step(reference, source)
+    step(first, optimizer)
+
+    # A new checkpoint should carry its own names in the current optimizer order.
+    path = tmp_path / "resumed.pt"
+    torch.save((first.state_dict(), optimizer.state_dict()), path)
+    weights, saved = torch.load(path, weights_only=True)
+    assert saved["param_groups"][0]["param_names"] == list(params)
+    second = Wrapper(2)
+    second.load_state_dict(weights, strict=True)
+    with pytest.raises(ValueError, match="Conflicting"):
+        remap_vit_adamw_state(second, saved, saved_param_names=legacy_names)
+    resumed = torch.optim.AdamW(second.parameters())
+    resumed.load_state_dict(remap_vit_adamw_state(second, saved))
+
+    for old, new in zip(reference.parameters(), second.parameters(), strict=True):
+        for key in ("exp_avg", "exp_avg_sq", "step"):
+            assert torch.equal(source.state[old][key], resumed.state[new][key])
+    step(reference, source)
+    step(second, resumed)
+    assert_same_weights(second, reference.state_dict())
+
+
 def test_adamw_resume_rejects_ambiguous_or_incompatible_state():
     model = Wrapper(0)
     saved = torch.optim.AdamW(model.parameters()).state_dict()
