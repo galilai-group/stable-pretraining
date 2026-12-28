@@ -155,13 +155,14 @@ def sinkhorn_knopp(
     # Track row/column scaling in 1-D vectors so each iteration uses read-only
     # GEMVs instead of mutating the full [B, K] matrix in place.
     u = torch.ones(B, device=Q.device, dtype=Q.dtype)
-    for _ in range(n_iterations):
-        col_sum = u @ Q if B > 0 else torch.zeros(K, device=Q.device, dtype=Q.dtype)
-        if is_dist:
-            dist.all_reduce(col_sum)
-        v = col_sum.mul_(K).reciprocal_()
-        if B > 0:
-            u = (Q @ v).mul_(num_samples).reciprocal_()
+    with torch.autocast(device_type=Q.device.type, enabled=False):
+        for _ in range(n_iterations):
+            col_sum = u @ Q if B > 0 else torch.zeros(K, device=Q.device, dtype=Q.dtype)
+            if is_dist:
+                dist.all_reduce(col_sum)
+            v = col_sum.mul_(K).reciprocal_()
+            if B > 0:
+                u = (Q @ v).mul_(num_samples).reciprocal_()
 
     if B > 0:
         Q.mul_(u.mul_(num_samples).unsqueeze(1))

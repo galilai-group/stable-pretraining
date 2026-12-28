@@ -61,15 +61,18 @@ def test_barlow_twins_matches_reference_value_and_grad(device):
 @pytest.mark.unit
 @pytest.mark.parametrize("device", DEVICES)
 @pytest.mark.parametrize("n_iterations", [0, 3])
-def test_sinkhorn_knopp_matches_reference(device, n_iterations):
+@pytest.mark.parametrize("use_autocast", [False, True])
+def test_sinkhorn_knopp_matches_reference(device, n_iterations, use_autocast):
     torch.manual_seed(2)
     logits = torch.randn(16, 64, device=device) * 0.5
-    out_opt = sinkhorn_knopp(
-        logits, teacher_temp=0.1, num_samples=16, n_iterations=n_iterations
-    )
+    with torch.autocast(device_type=device, dtype=torch.bfloat16, enabled=use_autocast):
+        out_opt = sinkhorn_knopp(
+            logits, teacher_temp=0.1, num_samples=16, n_iterations=n_iterations
+        )
     out_ref = _ref_sinkhorn(
         logits, teacher_temp=0.1, num_samples=16, n_iterations=n_iterations
     )
+    assert out_opt.dtype == torch.float32
     torch.testing.assert_close(out_opt, out_ref, rtol=1e-5, atol=1e-6)
 
 
@@ -121,7 +124,9 @@ def test_sinkhorn_knopp_empty_input_single_process(device, n_iterations):
     assert out_tensor.shape == (0, 64)
 
 
-def _check_sinkhorn_ddp_empty_rank(rank: int, rendezvous: str, n_iterations: int):
+def _check_sinkhorn_ddp_empty_rank(
+    rank: int, rendezvous: str, n_iterations: int, use_autocast: bool
+):
     torch.set_num_threads(1)
     torch.manual_seed(7)
     full_logits = torch.randn(16, 64) * 0.5
@@ -140,13 +145,17 @@ def _check_sinkhorn_ddp_empty_rank(rank: int, rendezvous: str, n_iterations: int
         timeout=timedelta(seconds=60),
     )
     try:
-        out = sinkhorn_knopp(
-            local_logits,
-            teacher_temp=0.04,
-            num_samples=local_n,
-            n_iterations=n_iterations,
-        )
+        with torch.autocast(
+            device_type="cpu", dtype=torch.bfloat16, enabled=use_autocast
+        ):
+            out = sinkhorn_knopp(
+                local_logits,
+                teacher_temp=0.04,
+                num_samples=local_n,
+                n_iterations=n_iterations,
+            )
         if rank == 0:
+            assert out.dtype == torch.float32
             torch.testing.assert_close(out, expected, rtol=1e-5, atol=1e-6)
         else:
             assert out.shape == (0, 64)
@@ -157,23 +166,31 @@ def _check_sinkhorn_ddp_empty_rank(rank: int, rendezvous: str, n_iterations: int
 @pytest.mark.unit
 @pytest.mark.skipif(not dist.is_gloo_available(), reason="Gloo unavailable")
 @pytest.mark.parametrize("n_iterations", [0, 3])
-def test_sinkhorn_knopp_ddp_empty_rank(tmp_path, n_iterations):
+@pytest.mark.parametrize("use_autocast", [False, True])
+def test_sinkhorn_knopp_ddp_empty_rank(tmp_path, n_iterations, use_autocast):
     torch.multiprocessing.spawn(
         _check_sinkhorn_ddp_empty_rank,
-        args=((tmp_path / f"gloo_{n_iterations}").as_uri(), n_iterations),
+        args=(
+            (tmp_path / f"gloo_{n_iterations}_{use_autocast}").as_uri(),
+            n_iterations,
+            use_autocast,
+        ),
         nprocs=2,
     )
 
 
 @pytest.mark.unit
 @pytest.mark.parametrize("device", DEVICES)
-def test_swav_sinkhorn_matches_reference(device):
+@pytest.mark.parametrize("use_autocast", [False, True])
+def test_swav_sinkhorn_matches_reference(device, use_autocast):
     torch.manual_seed(4)
     scores = torch.randn(16, 32, device=device) * 0.1
     snapshot = scores.clone()
     loss_fn = SwAVLoss(sinkhorn_iterations=3, epsilon=0.05)
-    out_opt = loss_fn.sinkhorn(scores)
+    with torch.autocast(device_type=device, dtype=torch.bfloat16, enabled=use_autocast):
+        out_opt = loss_fn.sinkhorn(scores)
     out_ref = _ref_sinkhorn(scores, teacher_temp=0.05, num_samples=16, n_iterations=3)
+    assert out_opt.dtype == torch.float32
     assert torch.equal(scores, snapshot)
     torch.testing.assert_close(out_opt, out_ref, rtol=1e-5, atol=1e-6)
     assert loss_fn.sinkhorn(torch.empty(0, 32, device=device)).shape == (0, 32)

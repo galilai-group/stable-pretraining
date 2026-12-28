@@ -283,9 +283,10 @@ class SwAVLoss(torch.nn.Module):
             Q.div_(Q.sum(dim=1, keepdim=True))
             return Q
         u = torch.ones(B, device=Q.device, dtype=Q.dtype)
-        for _ in range(self.sinkhorn_iterations):
-            v = (u @ Q).mul_(K).reciprocal_()
-            u = (Q @ v).mul_(B).reciprocal_()
+        with torch.autocast(device_type=Q.device.type, enabled=False):
+            for _ in range(self.sinkhorn_iterations):
+                v = (u @ Q).mul_(K).reciprocal_()
+                u = (Q @ v).mul_(B).reciprocal_()
         Q.mul_(u.mul_(B).unsqueeze(1))
         Q.mul_(v.unsqueeze(0))
         return Q
