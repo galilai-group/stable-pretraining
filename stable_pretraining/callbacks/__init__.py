@@ -16,6 +16,7 @@ from .queues import OrderedQueue, UnsortedQueue
 from .image_decoder import OnlineImageDecoder
 from .recon_viz import ReconViz
 from .hardware_monitor import HardwareMonitor
+from .mfu_monitor import MFUMonitor
 from .rankme import RankMe
 from .sparsity import Sparsity
 from .teacher_student import TeacherStudentCallback
@@ -37,6 +38,7 @@ __all__ = [
     OnlineImageDecoder,
     ReconViz,
     HardwareMonitor,
+    MFUMonitor,
     SklearnCheckpoint,
     WandbCheckpoint,
     OnlineKNN,

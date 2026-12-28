@@ -5,7 +5,7 @@ from typing import Any
 import torch
 
 from stable_pretraining.callbacks.queue import find_or_create_queue_callback
-from stable_pretraining.methods._common import _get_views_list
+from stable_pretraining.methods._common import _embed_views, _get_views_list
 
 __all__ = ["densecl"]
 
@@ -79,7 +79,7 @@ def densecl(
         return feature_maps[inverse_permutation]
 
     # Online/query encoder.
-    q_maps = [self.backbone(image) for image in images]
+    q_maps = _embed_views(self.backbone, images)
 
     out["embedding"] = torch.cat(
         [pool(feature_map) for feature_map in q_maps], dim=0

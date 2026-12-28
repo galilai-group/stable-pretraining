@@ -1,5 +1,7 @@
 """Unit tests for nn_modules split between backbone and callbacks."""
 
+import copy
+
 import pytest
 import torch
 
@@ -432,3 +434,45 @@ class TestImageToVideoEncoder:
         features = video_encoder(video)
 
         assert features.shape == (4, 1, 16)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("cls", [UnsortedQueue, OrderedQueue])
+class TestQueueStateCache:
+    """Queues remember their position; any outside write must still be seen."""
+
+    def test_append_does_not_read_the_buffers_again(self, cls, monkeypatch):
+        queue = cls(7, shape=2)
+        queue.append(torch.ones(3, 2))
+        reads = []
+        stack = torch.stack
+        monkeypatch.setattr(torch, "stack", lambda *a: reads.append(1) or stack(*a))
+        for _ in range(4):
+            queue.append(torch.ones(3, 2))
+        assert not reads
+        assert queue.pointer.item() == (5 * 3) % 7 and queue.filled.item()
+
+    def test_in_place_write_is_seen(self, cls):
+        # What DDP's buffer broadcast does.
+        queue = cls(8, shape=1)
+        queue.append(torch.ones(5, 1))
+        with torch.no_grad():
+            queue.pointer.copy_(torch.tensor(2))
+        assert len(queue.get()) == 2
+
+    def test_load_and_copy_are_seen(self, cls):
+        source, target = cls(8, shape=1), cls(8, shape=1)
+        source.append(torch.arange(5.0)[:, None])
+        target.append(torch.zeros(1, 1))
+        target.load_state_dict(source.state_dict())
+        torch.testing.assert_close(target.get(), source.get())
+        clone = copy.deepcopy(source)
+        clone.append(torch.full((2, 1), 9.0))
+        assert len(clone.get()) == 7 and len(source.get()) == 5
+
+    def test_buffers_created_in_inference_mode(self, cls):
+        with torch.inference_mode():
+            queue = cls(8, shape=1)
+            queue.append(torch.ones(3, 1))
+            queue.append(torch.ones(3, 1))
+            assert len(queue.get()) == 6

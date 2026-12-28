@@ -27,6 +27,8 @@ Training Utilities
    :template: myclass_template.rst
 
    EarlyStopping
+   MFUMonitor
+   HardwareMonitor
    TrainerInfo
    LoggingCallback
    ModuleSummary

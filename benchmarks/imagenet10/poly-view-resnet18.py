@@ -283,6 +283,7 @@ def build_callbacks(module: PolyView) -> list:
             k=20,
         ),
         pl.pytorch.callbacks.LearningRateMonitor(logging_interval="step"),
+        spt.callbacks.MFUMonitor(),
     ]
 
 
@@ -295,7 +296,7 @@ def build_trainer(cfg: Config, callbacks: list) -> pl.Trainer:
         logger=pl.pytorch.loggers.CSVLogger(
             save_dir=cfg.log_dir, name=cfg.run_name, version=f"seed{cfg.seed}"
         ),
-        precision="16-mixed",
+        precision="bf16-mixed",
         enable_checkpointing=False,
         devices=1,
         accelerator="gpu",

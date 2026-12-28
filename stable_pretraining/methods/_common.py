@@ -2,13 +2,22 @@
 
 from __future__ import annotations
 
-from typing import Sequence
+import weakref
+from itertools import groupby
+from typing import Callable, List, Optional, Sequence
 
+import torch
 import torch.nn as nn
+from loguru import logger as logging
 
 from stable_pretraining.backbone import BatchNorm1dNoBias
 
-__all__ = ["_build_projector", "_get_views_by_prefix", "_get_views_list"]
+__all__ = [
+    "_build_projector",
+    "_embed_views",
+    "_get_views_by_prefix",
+    "_get_views_list",
+]
 
 
 def _get_views_list(batch: dict):
@@ -80,6 +89,82 @@ def _get_views_by_prefix(
 
     all_views = global_views + local_views
     return global_views, local_views, all_views
+
+
+# Layers of these libraries treat the images of a batch independently, unless they keep
+# batch statistics. Nothing is known about layers from elsewhere.
+_KNOWN_LIBRARIES = {
+    "torch",
+    "timm",
+    "torchvision",
+    "transformers",
+    "stable_pretraining",
+}
+
+
+def _why_views_stay_apart(module) -> Optional[str]:
+    """Why embedding all views in one batch could change the result, or ``None``."""
+    from stable_pretraining._config import get_config
+
+    if not get_config().auto_speedup:
+        return "auto_speedup=False"
+    if not isinstance(module, nn.Module):
+        return "the backbone is not a module"
+    if getattr(module, "_embed_views_apart", False):
+        return "the backbone does not return one row per image"
+    for m in module.modules():
+        name = type(m).__name__
+        if type(m).__module__.split(".")[0] not in _KNOWN_LIBRARIES:
+            return f"{name} is a custom layer, which could mix images"
+        if (
+            isinstance(m, nn.modules.batchnorm._BatchNorm)
+            or "running_var" in m._buffers
+        ):
+            return f"{name} uses batch statistics"
+        if m._forward_hooks or m._forward_pre_hooks:
+            return f"{name} has a forward hook, which expects single views"
+    return None
+
+
+# What was logged for each backbone, to say it once and again if it changes.
+_LOGGED = weakref.WeakKeyDictionary()
+
+
+def _embed_views(backbone: Callable, images: Sequence) -> List:
+    """Return ``[backbone(x) for x in images]``, calling the backbone once if possible.
+
+    Views of one size go through the backbone as one batch, which keeps the GPU busy
+    with half the Python work for two views. The backbone is called view by view when
+    that could change the result: batch normalization, forward hooks, custom layers.
+    The choice and its reason are logged.
+
+    Args:
+        backbone: A module, or a method of one such as ``backbone.forward_student``.
+        images: One batch of images per view.
+    """
+    if len(images) < 2:
+        return [backbone(x) for x in images]
+    module = getattr(backbone, "__self__", backbone)
+    reason = _why_views_stay_apart(module)
+    if isinstance(module, nn.Module) and _LOGGED.get(module, "") != reason:
+        _LOGGED[module] = reason
+        how = f"one by one, as {reason}" if reason else "in one batch"
+        logging.info(f"  {type(module).__name__}: embedding the views {how}")
+    if reason is not None:
+        return [backbone(x) for x in images]
+
+    embeddings = []
+    for _, group in groupby(images, key=lambda x: x.shape[1:]):
+        group = list(group)
+        out = backbone(torch.cat(group)) if len(group) > 1 else None
+        sizes = [len(x) for x in group]
+        if torch.is_tensor(out) and out.ndim and len(out) == sum(sizes):
+            embeddings.extend(out.split(sizes))
+        else:
+            if out is not None:
+                module._embed_views_apart = True
+            embeddings.extend(backbone(x) for x in group)
+    return embeddings
 
 
 def _build_projector(

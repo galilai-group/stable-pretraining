@@ -15,9 +15,7 @@ def main():
     batch_size = 128
     max_epochs = int(__import__("os").environ.get("MAX_EPOCHS", 20))
 
-    data = make_imagenette_data(
-        batch_size=batch_size, num_workers=8, n_global=2, n_local=6
-    )
+    data = make_imagenette_data(batch_size=batch_size, n_global=2, n_local=6)
 
     module = DINO(
         encoder_name="vit_small_patch16_224",

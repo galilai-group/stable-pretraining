@@ -65,10 +65,19 @@ class DatasetMixin:
         self.transform = transform
         self.gpu_transform = gpu_transform
         self._trainer = None
+        self._progress = None
 
     def set_pl_trainer(self, trainer: pl.Trainer):
         """Attach a Lightning trainer so its state is injected into samples."""
         self._trainer = trainer
+        # Data workers hold a frozen copy of the trainer, but share this memory.
+        self._progress = torch.zeros(2, dtype=torch.int64).share_memory_()
+
+    def share_progress(self):
+        """Show the current step and epoch to the data workers (training process)."""
+        if self._trainer is not None and self._progress is not None:
+            self._progress[0] = self._trainer.global_step
+            self._progress[1] = self._trainer.current_epoch
 
     def __getstate__(self):
         # Drop the trainer back-reference AND the gpu_transform reference.
@@ -101,8 +110,12 @@ class DatasetMixin:
                 raise ValueError("'global_step' is a reserved key")
             if "current_epoch" in sample:
                 raise ValueError("'current_epoch' is a reserved key")
-            sample["global_step"] = self._trainer.global_step
-            sample["current_epoch"] = self._trainer.current_epoch
+            if torch.utils.data.get_worker_info() is None:
+                step, epoch = self._trainer.global_step, self._trainer.current_epoch
+            else:
+                step, epoch = self._progress.tolist()
+            sample["global_step"] = step
+            sample["current_epoch"] = epoch
         if self.transform:
             sample = self.transform(sample)
         return sample

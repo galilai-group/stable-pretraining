@@ -185,7 +185,8 @@ class TeacherStudentCallback(Callback):
                 if self.verbose and hasattr(module, "ema_coefficient"):
                     _spt_log(
                         f"teacher_student/{getattr(module, 'name', 'ema')}_coefficient",
-                        float(module.ema_coefficient),
+                        # A copy: the log may be buffered while the coefficient moves.
+                        torch.as_tensor(module.ema_coefficient).detach().clone(),
                         on_step=True,
                         on_epoch=False,
                     )

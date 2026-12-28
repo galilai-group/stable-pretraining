@@ -235,6 +235,22 @@ def _do_deferred_init() -> None:
     except Exception:  # pragma: no cover - defensive
         pass
 
+    # Lets ``Manager`` tell ``pl.Trainer()`` from ``pl.Trainer(precision="32-true")``.
+    try:
+        from .utils.auto_precision import record_trainer_arguments
+
+        record_trainer_arguments()
+    except Exception:  # pragma: no cover - defensive
+        pass
+
+    # Private Lightning API: without it, logging is only slower.
+    try:
+        from .utils.fast_logging import install_fast_logging
+
+        install_fast_logging()
+    except Exception:  # pragma: no cover - defensive
+        pass
+
     # Register the ``"fsdp2"`` strategy in Lightning's StrategyRegistry so
     # ``Trainer(strategy="fsdp2")`` works without any explicit import. Requires
     # torch>=2.4 (fully_shard); a no-op/guarded fallback on older stacks.
@@ -328,9 +344,9 @@ def make_it_fast(
     - the fused CUDA optimizer kernel (AdamW/SGD/Adam/…).
 
     Because precision and the DDP strategy are fixed when the Trainer is
-    constructed, this must be called **before** you run the ``Manager``. If you
-    pass an already-built ``pl.Trainer``, the Manager can't retrofit those and
-    will warn.
+    constructed, this must be called **before** you run the ``Manager``, which
+    already does all of this by default on CUDA (``spt.set(auto_speedup=False)`` to
+    disable). Call it yourself in scripts without a ``Manager``.
 
     Trade-offs to be aware of: TF32 and ``cudnn.benchmark`` both break
     bit-exact reproducibility, and ``cudnn.benchmark`` can *hurt* when input

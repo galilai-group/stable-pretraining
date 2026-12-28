@@ -10,7 +10,7 @@ from stable_pretraining.callbacks.queue import (
     find_or_create_queue_callback,
 )
 from stable_pretraining.callbacks.queues import UnsortedQueue
-from stable_pretraining.methods._common import _get_views_list
+from stable_pretraining.methods._common import _embed_views, _get_views_list
 
 __all__ = ["nnclr"]
 
@@ -92,7 +92,7 @@ def nnclr(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tensor]:
                 "For other configurations, please implement a custom forward function."
             )
 
-        embeddings = [self.backbone(view["image"]) for view in views]
+        embeddings = _embed_views(self.backbone, [view["image"] for view in views])
         out["embedding"] = torch.cat(embeddings, dim=0)
 
         # Concatenate labels for callbacks

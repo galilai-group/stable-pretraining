@@ -4,6 +4,8 @@ from typing import Any
 
 import torch
 
+from stable_pretraining.methods._common import _embed_views
+
 __all__ = ["adnce"]
 
 
@@ -76,7 +78,7 @@ def adnce(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tensor]:
             "ADNCE labels must be present and batch-aligned for every view."
         )
 
-    embeddings = [self.backbone(image) for image in images]
+    embeddings = _embed_views(self.backbone, images)
     if any(
         not isinstance(embedding, torch.Tensor)
         or embedding.ndim != 2

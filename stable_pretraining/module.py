@@ -13,6 +13,7 @@ from prettytable import PrettyTable
 from lightning.pytorch.core.optimizer import LightningOptimizer
 from lightning.pytorch.plugins.precision import Precision
 from .optim import create_optimizer, create_scheduler
+from stable_pretraining.utils.auto_precision import forward_or_fall_back
 from stable_pretraining.utils.error_handling import catch_errors_class
 from stable_pretraining.callbacks.registry import log as _spt_log
 from stable_pretraining.callbacks.utils import log_header
@@ -460,6 +461,17 @@ class Module(pl.LightningModule):
             return "predict"
         return None
 
+    def _forward_or_fall_back(self, batch, stage):
+        """Call ``forward``; leave automatic bf16 if the model does not support it."""
+        return forward_or_fall_back(self, getattr(self, "_trainer", None), batch, stage)
+
+    def _share_progress(self):
+        """Let the data workers see the current step and epoch."""
+        loader = getattr(getattr(self, "_trainer", None), "train_dataloader", None)
+        share = getattr(getattr(loader, "dataset", None), "share_progress", None)
+        if share is not None:
+            share()
+
     def training_step(self, batch, batch_idx):
         """Run one training step with manual optimization across all configured optimizers.
 
@@ -486,7 +498,8 @@ class Module(pl.LightningModule):
             logging.warning(msg)
             raise ValueError(msg)
         batch["batch_idx"] = batch_idx
-        state = self(batch, stage="fit")
+        self._share_progress()
+        state = self._forward_or_fall_back(batch, "fit")
         if not isinstance(state, dict):
             raise ValueError(
                 f"forward(batch, stage='fit') must return a dict, got {type(state).__name__}"
@@ -635,6 +648,8 @@ class Module(pl.LightningModule):
                 if isinstance(opt, LightningOptimizer)
                 else opt.param_groups[0]["lr"]
             )
+            # A CPU tensor: Lightning copies a float to the GPU, which waits for it.
+            lr = torch.as_tensor(lr)
             _spt_log(f"hparams/lr_{name}", lr, on_step=True, on_epoch=False)
 
         # zero grad what's needed
@@ -758,7 +773,7 @@ class Module(pl.LightningModule):
         # Route through ``__call__`` (not ``.forward``) so FSDP2's all-gather
         # pre-forward hooks fire — a direct ``.forward()`` would leave sharded
         # DTensor params un-gathered. Harmless under DDP/single-device.
-        return self(batch, stage="validate")
+        return self._forward_or_fall_back(batch, "validate")
 
     def test_step(self, batch, batch_idx):
         """Run the forward pass for a single test batch.
@@ -775,7 +790,7 @@ class Module(pl.LightningModule):
             dict: Output dict returned by ``forward``.
         """
         batch["batch_idx"] = batch_idx
-        return self(batch, stage="test")
+        return self._forward_or_fall_back(batch, "test")
 
     def predict_step(self, batch, batch_idx):
         """Run the forward pass for a single prediction batch.
@@ -792,7 +807,7 @@ class Module(pl.LightningModule):
             dict: Output dict returned by ``forward``.
         """
         batch["batch_idx"] = batch_idx
-        return self(batch, stage="predict")
+        return self._forward_or_fall_back(batch, "predict")
 
     def _get_scheduler_name(self, scheduler_config, scheduler_instance=None):
         """Extract scheduler name from various config formats.

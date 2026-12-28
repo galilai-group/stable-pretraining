@@ -4,7 +4,7 @@ from typing import Any
 
 import torch
 
-from stable_pretraining.methods._common import _get_views_list
+from stable_pretraining.methods._common import _embed_views, _get_views_list
 
 __all__ = ["lpjepa"]
 
@@ -63,7 +63,7 @@ def lpjepa(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tensor]:
             f"LpJEPA requires 1 or 2 views in evaluation, got {len(views)}."
         )
 
-    embeddings = [self.backbone(view["image"]) for view in views]
+    embeddings = _embed_views(self.backbone, [view["image"] for view in views])
     projections = [self.projector(embedding).relu() for embedding in embeddings]
     out = {
         "embedding": torch.cat(embeddings, dim=0),

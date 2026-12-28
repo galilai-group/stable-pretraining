@@ -10,6 +10,8 @@ from torch import nn
 from dataclasses import dataclass
 from transformers.utils import ModelOutput
 
+from stable_pretraining.utils.host_state import HostStateMixin
+
 # Try to import optional dependencies
 try:
     from timm.layers.classifier import ClassifierHead
@@ -394,7 +396,77 @@ class HiddenStateExtractor(nn.Module):
         self._hooks.clear()
 
 
-class TeacherStudentWrapper(nn.Module):
+def compile_blocks(module: nn.Module, **compile_kwargs) -> int:
+    """Compile the repeated blocks of a model in place with ``torch.compile``.
+
+    A repeated block is a child of a ``ModuleList`` or ``Sequential`` whose children
+    share one class: transformer blocks, residual blocks, stages. Compiling them one by one
+    gives nearly the speed of compiling the whole model, but takes seconds, works
+    whichever method of the backbone is called (``forward``, ``forward_features``,
+    ...), and keeps parameter names, so checkpoints do not change.
+
+    Convolutional blocks are the exception: they are much faster compiled together,
+    as the compiler then picks one memory layout for all of them. The module that
+    holds them (e.g. the whole ResNet) is compiled instead, and only its ``forward``
+    is then faster.
+
+    Args:
+        module: Any module, e.g. a backbone or a whole :class:`~stable_pretraining.Module`.
+        **compile_kwargs: Forwarded to ``torch.compile``.
+
+    Returns:
+        Number of compiled modules.
+
+    Note:
+        If compiling fails, the blocks run uncompiled and a warning is logged.
+    """
+    from ..utils.safe_compile import compile_or_fall_back
+
+    containers = (nn.ModuleList, nn.Sequential)
+
+    # By default, a hook added to a layer after its first compiled call is ignored
+    # without any error. Checking for new hooks costs a few microseconds per block.
+    torch._dynamo.config.skip_nnmodule_hook_guards = False
+
+    def compile_all(modules):
+        state = {}  # shared: if one block does not compile, neither do the others
+        for m in modules:
+            m._compiled_call_impl = compile_or_fall_back(
+                m._call_impl, type(m).__name__, state, **compile_kwargs
+            )
+
+    def visit(m):
+        """Compile the blocks in ``m``; return their number and the convnets found."""
+        if isinstance(m, containers) and len(m) > 1:
+            is_layer = any(True for _ in m[0].children())
+            same = len({type(child) for child in m}) == 1
+            if same and is_layer and not isinstance(m[0], nn.Sequential):
+                if any(isinstance(layer, nn.Conv2d) for layer in m[0].modules()):
+                    return 0, [m]
+                compile_all(m)
+                return len(m), []
+        results = [visit(child) for child in m.children()]
+        count = sum(n for n, _ in results)
+        convnets = [c for _, found in results for c in found]
+        if not isinstance(m, containers):
+            # The convnet is the outermost module from the file that defines its parts.
+            parts = [
+                c
+                for c in convnets
+                if isinstance(c, containers) or type(c).__module__ == type(m).__module__
+            ]
+            if parts:
+                convnets = [c for c in convnets if c not in parts] + [m]
+        return count, convnets
+
+    count, convnets = visit(module)
+    convnets = [c for c in convnets if not isinstance(c, nn.ModuleList)]
+    for convnet in convnets:
+        compile_all([convnet])
+    return count + len(convnets)
+
+
+class TeacherStudentWrapper(HostStateMixin, nn.Module):
     """Backbone wrapper that implements teacher-student distillation via EMA.
 
     This is a wrapper for backbones that creates a teacher model as an exponential moving average (EMA) of the student model.
@@ -444,6 +516,8 @@ class TeacherStudentWrapper(nn.Module):
         ``ema_schedule`` settings when loading a state dict. These configuration
         options add no checkpoint keys; existing checkpoints remain compatible.
     """
+
+    _state_names = ("base_ema_coefficient", "final_ema_coefficient", "ema_coefficient")
 
     def __init__(
         self,
@@ -522,20 +596,28 @@ class TeacherStudentWrapper(nn.Module):
             return  # We don't update in eval
         elif self.teacher is self.student:
             return  # Nothing to update when the teacher is the student.
-        elif self.ema_coefficient.item() == 1.0:
+        decay = self._read_state()["ema_coefficient"]
+        if decay == 1.0:
             return  # No need to update when the teacher is fixed.
 
         groups = [(self.teacher.parameters(), self.student.parameters())]
         if self.update_buffers:
             groups.append((self.teacher.buffers(), self.student.buffers()))
+        plain = (torch.Tensor, nn.Parameter)
+        teachers, students = [], []
         for teacher_group, student_group in groups:
             for t, s in zip(teacher_group, student_group):
-                if t.is_floating_point() or t.is_complex():
-                    t.mul_(self.ema_coefficient.to(dtype=t.dtype))
-                    t.add_((1.0 - self.ema_coefficient).to(dtype=t.dtype) * s)
-                else:
+                if not (t.is_floating_point() or t.is_complex()):
                     # Counters and boolean state have no fractional EMA value.
                     t.copy_(s)
+                elif type(t) in plain and type(s) in plain:
+                    teachers.append(t)
+                    students.append(s)
+                else:  # e.g. sharded DTensors
+                    t.mul_(decay).add_(s, alpha=1.0 - decay)
+        if teachers:
+            torch._foreach_mul_(teachers, decay)
+            torch._foreach_add_(teachers, students, alpha=1.0 - decay)
 
     @torch.no_grad
     def update_ema_coefficient(self, epoch: int, total_epochs: int) -> None:
@@ -552,11 +634,13 @@ class TeacherStudentWrapper(nn.Module):
                 compatibility with existing callers.
             total_epochs: Total epochs, or total optimizer steps in step mode.
         """
-        new_value = self.final_ema_coefficient - 0.5 * (
-            self.final_ema_coefficient - self.base_ema_coefficient
-        ) * (1 + math.cos(epoch / total_epochs * math.pi))
+        state = self._read_state()
+        base, final = state["base_ema_coefficient"], state["final_ema_coefficient"]
+        new_value = final - 0.5 * (final - base) * (
+            1 + math.cos(epoch / total_epochs * math.pi)
+        )
         # Update the buffer in-place to maintain persistence
-        self.ema_coefficient.copy_(new_value)
+        self._write_state(ema_coefficient=new_value)
 
     def forward_student(self, *args, **kwargs):
         """Forward pass through the student network. Gradients will flow normally."""
