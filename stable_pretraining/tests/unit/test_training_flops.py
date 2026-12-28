@@ -181,11 +181,15 @@ def flash_attn(monkeypatch):
     lens = "Tensor cu_seqlens_q, Tensor cu_seqlens_k"
     for name, args, result in (
         ("forward", f"{qkv}, float dropout_p", lambda q, *_: q * 1),
-        ("backward", f"Tensor dout, {qkv}, {grads}", lambda dout, *_: dout * 1),
+        (
+            "backward",
+            f"Tensor grad_out, {qkv}, {grads}",
+            lambda grad_out, *_: grad_out * 1,
+        ),
         ("varlen_forward", f"{qkv}, {lens}", lambda q, *_: q * 1),
         (
             "varlen_backward",
-            f"Tensor dout, {qkv}, {grads}, {lens}",
+            f"Tensor grad_out, {qkv}, {grads}, {lens}",
             lambda d, *_: d * 1,
         ),
     ):

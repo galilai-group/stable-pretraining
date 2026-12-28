@@ -117,7 +117,7 @@ def _flash_attn(q, k, v, *args, out_shape=None, **kwargs):
     return _attention_flops(batch * heads, q_len, k[1], dim, backward=False)
 
 
-def _flash_attn_backward(dout, q, k, v, *args, out_shape=None, **kwargs):
+def _flash_attn_backward(grad_out, q, k, v, *args, out_shape=None, **kwargs):
     batch, q_len, heads, dim = q
     return _attention_flops(batch * heads, q_len, k[1], dim, backward=True)
 
@@ -132,7 +132,9 @@ def _flash_attn_varlen(q, k, v, cu_seqlens_q, cu_seqlens_k, *args, **kwargs):
     return _packed_flops(q, cu_seqlens_q, cu_seqlens_k, backward=False)
 
 
-def _flash_attn_varlen_backward(dout, q, k, v, out, lse, dq, dk, dv, *args, **kwargs):
+def _flash_attn_varlen_backward(
+    grad_out, q, k, v, out, lse, dq, dk, dv, *args, **kwargs
+):
     seqlens = [kwargs.get("cu_seqlens_q"), kwargs.get("cu_seqlens_k")]
     if seqlens[0] is None:
         seqlens = args[:2]
