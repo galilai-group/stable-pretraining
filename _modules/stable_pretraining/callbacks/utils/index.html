@@ -7,7 +7,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>stable_pretraining.callbacks.utils &#8212; stable-pretraining 0.1.dev1+g8abeb81a6 documentation</title>
+    <title>stable_pretraining.callbacks.utils &#8212; stable-pretraining 0.1.dev1+g3a31556be documentation</title>
   
   
   
@@ -42,7 +42,7 @@
   <link rel="preload" as="script" href="../../../../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../../../../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../../../../_static/documentation_options.js?v=fe055825"></script>
+    <script src="../../../../_static/documentation_options.js?v=b45d2802"></script>
     <script src="../../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -176,7 +176,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g8abeb81a6 documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+g3a31556be documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -962,6 +962,9 @@
         <span class="k">def</span><span class="w"> </span><span class="nf">new_configure_model</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">callback</span><span class="o">=</span><span class="bp">self</span><span class="p">,</span> <span class="n">fn</span><span class="o">=</span><span class="n">fn</span><span class="p">):</span>
             <span class="c1"># Initialize module</span>
             <span class="n">fn</span><span class="p">()</span>
+            <span class="c1"># Lightning calls this again on every fit, validate, test and predict</span>
+            <span class="k">if</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">callback</span><span class="p">,</span> <span class="s2">"_configured_module"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span> <span class="ow">is</span> <span class="bp">self</span><span class="p">:</span>
+                <span class="k">return</span>
             <span class="n">module</span> <span class="o">=</span> <span class="n">callback</span><span class="o">.</span><span class="n">configure_model</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span>
             <span class="c1"># Store module in pl_module.callbacks_modules</span>
             <span class="n">logging</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="s2">"  storing module in callbacks_modules"</span><span class="p">)</span>
@@ -974,6 +977,7 @@
                 <span class="n">logging</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="s2">"  setting up metrics"</span><span class="p">)</span>
                 <span class="k">assert</span> <span class="n">callback</span><span class="o">.</span><span class="n">name</span> <span class="ow">not</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">callbacks_metrics</span>
                 <span class="bp">self</span><span class="o">.</span><span class="n">callbacks_metrics</span><span class="p">[</span><span class="n">callback</span><span class="o">.</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="n">format_metrics_as_dict</span><span class="p">(</span><span class="n">metrics</span><span class="p">)</span>
+            <span class="n">callback</span><span class="o">.</span><span class="n">_configured_module</span> <span class="o">=</span> <span class="bp">self</span>
 
         <span class="c1"># Bind the new method to the instance</span>
         <span class="n">logging</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="s2">"  wrapping configure_model"</span><span class="p">)</span>

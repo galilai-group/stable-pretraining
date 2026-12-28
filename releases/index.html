@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Releases &#8212; stable-pretraining 0.1.dev1+g8abeb81a6 documentation</title>
+    <title>Releases &#8212; stable-pretraining 0.1.dev1+g3a31556be documentation</title>
   
   
   
@@ -43,7 +43,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../_static/documentation_options.js?v=fe055825"></script>
+    <script src="../_static/documentation_options.js?v=b45d2802"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -181,7 +181,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g8abeb81a6 documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+g3a31556be documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -1286,6 +1286,9 @@ already registered an OmegaConf <code class="docutils literal notranslate"><span
 <li><p><code class="docutils literal notranslate"><span class="pre">Module</span></code> with <code class="docutils literal notranslate"><span class="pre">precision=&quot;16-mixed&quot;</span></code>: gradients were clipped while still
 loss-scaled, so the effective limit was divided by the loss scale. The limit now
 applies to the true gradients, and value clipping no longer hides an overflow.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">OnlineProbe</span></code>: with <code class="docutils literal notranslate"><span class="pre">metrics</span></code>, <code class="docutils literal notranslate"><span class="pre">validate()</span></code>, <code class="docutils literal notranslate"><span class="pre">test()</span></code> or <code class="docutils literal notranslate"><span class="pre">predict()</span></code> after
+<code class="docutils literal notranslate"><span class="pre">fit()</span></code> raised an <code class="docutils literal notranslate"><span class="pre">AssertionError</span></code>. With a <code class="docutils literal notranslate"><span class="pre">loss</span></code> but no <code class="docutils literal notranslate"><span class="pre">metrics</span></code>, <code class="docutils literal notranslate"><span class="pre">fit()</span></code>
+raised a <code class="docutils literal notranslate"><span class="pre">KeyError</span></code>. Both now run.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">Manager</span></code> and <code class="docutils literal notranslate"><span class="pre">EnvironmentDumpCallback</span></code> Windows and <code class="docutils literal notranslate"><span class="pre">uv</span></code> compatibility
 (#503, #506): guard POSIX-only <code class="docutils literal notranslate"><span class="pre">SIGUSR1</span></code>, <code class="docutils literal notranslate"><span class="pre">SIGUSR2</span></code>, <code class="docutils literal notranslate"><span class="pre">SIGCONT</span></code>,
 unsupported integer SLURM preemption signals, and missing <code class="docutils literal notranslate"><span class="pre">os.getpgid</span></code> on
