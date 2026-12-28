@@ -449,16 +449,12 @@ Unreleased
   top-1 over 3 seeds after 1000 epochs; solo-learn reference 91.18%), which
   also runs the VICReg baseline and the IterNorm ablation.
 
-**Losses and callbacks**
+**Losses**
 
-- ``ControllabilityGramRegLoss`` and ``ControllabilityRank``: pure-PyTorch
-  ``O(D)``-invariant Controllability-Gramian covariance regulariser
-  (``stable_pretraining.losses.ControllabilityGramRegLoss``) with exact
-  Ledoit-Wolf shrinkage, Wishart + action-permutation calibrated SNR rank
-  inference (``infer_controllable_subspace``), slow-feature collapse diagnostic
-  (``temporal_variance_fraction``), ``OnlineQueue``-backed
-  ``ControllabilityRank`` monitoring callback, and 5-seed world-model benchmark
-  against ``VCRegLoss`` and ``SIGReg``
+- ``ControllabilityGramRegLoss``: pre-projector Controllability-Gramian
+  regularizer (``stable_pretraining.losses.ControllabilityGramRegLoss``) for
+  action-conditioned world models, with 5-seed weight-tuned benchmark against
+  ``pred + IDM``, ``VCRegLoss``, and ``SIGReg``
   (``benchmarks/world_model/controllability_gramreg_vs_vcreg_sigreg.py``).
 
 **Online evaluation**

@@ -18,7 +18,6 @@ Online Monitoring
    RankMe
    Sparsity
    LiDAR
-   ControllabilityRank
 
 Training Utilities
 ------------------

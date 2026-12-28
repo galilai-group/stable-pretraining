@@ -173,7 +173,6 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "OnlineProbe": ("stable_pretraining.callbacks", "OnlineProbe"),
     "OnlineWriter": ("stable_pretraining.callbacks", "OnlineWriter"),
     "RankMe": ("stable_pretraining.callbacks", "RankMe"),
-    "ControllabilityRank": ("stable_pretraining.callbacks", "ControllabilityRank"),
     "TeacherStudentCallback": (
         "stable_pretraining.callbacks",
         "TeacherStudentCallback",
@@ -491,7 +490,6 @@ _STATIC_ALL = [
     "EarlyStopping",
     "OnlineWriter",
     "RankMe",
-    "ControllabilityRank",
     "LiDAR",
     "ImageRetrieval",
     "TeacherStudentCallback",
