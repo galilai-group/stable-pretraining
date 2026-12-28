@@ -4,8 +4,10 @@ from typing import Iterable, Union
 
 import torch
 
+from ..utils.host_state import HostStateMixin
 
-class UnsortedQueue(torch.nn.Module):
+
+class UnsortedQueue(HostStateMixin, torch.nn.Module):
     """A queue data structure that stores tensors with a maximum length.
 
     This module implements a circular buffer that stores tensors up to a
@@ -16,6 +18,8 @@ class UnsortedQueue(torch.nn.Module):
         shape: Shape of each element (excluding batch dimension). Can be int or tuple
         dtype: Data type of the tensors to store
     """
+
+    _state_names = ("pointer", "filled", "initialized")
 
     def __init__(
         self, max_length: int, shape: Union[int, Iterable[int]] = None, dtype=None
@@ -49,31 +53,31 @@ class UnsortedQueue(torch.nn.Module):
             return item
 
         # Initialize buffer with correct shape on first use
-        if not self.initialized:
+        state = self._read_state()
+        if not state["initialized"]:
             shape = (self.max_length,) + item.shape[1:]
             new_out = torch.zeros(shape, dtype=item.dtype, device=item.device)
             self.out.resize_(shape)
             self.out.copy_(new_out)
-            self.initialized.fill_(True)
+            self._write_state(initialized=True)
 
         batch_size = item.size(0)
+        pointer = state["pointer"]
 
         # Handle case where batch is larger than queue capacity
         if batch_size >= self.max_length:
             # Keep only the last max_length items from the batch
             self.out[:] = item[-self.max_length :]
-            self.pointer.fill_(0)
-            self.filled.fill_(True)
-        elif self.pointer + batch_size < self.max_length:
-            self.out[self.pointer : self.pointer + batch_size] = item
-            self.pointer.add_(batch_size)
+            self._write_state(pointer=0, filled=True)
+        elif pointer + batch_size < self.max_length:
+            self.out[pointer : pointer + batch_size] = item
+            self._write_state(pointer=pointer + batch_size)
         else:
-            remaining = self.max_length - self.pointer
+            remaining = self.max_length - pointer
             self.out[-remaining:] = item[:remaining]
             self.out[: batch_size - remaining] = item[remaining:]
-            self.pointer.copy_(batch_size - remaining)
-            self.filled.copy_(True)
-        return self.out if self.filled else self.out[: self.pointer]
+            self._write_state(pointer=batch_size - remaining, filled=True)
+        return self.get()
 
     def get(self):
         """Get current contents of the queue.
@@ -81,7 +85,8 @@ class UnsortedQueue(torch.nn.Module):
         Returns:
             Tensor containing all items currently in the queue
         """
-        return self.out if self.filled else self.out[: self.pointer]
+        state = self._read_state()
+        return self.out if state["filled"] else self.out[: state["pointer"]]
 
     def _load_from_state_dict(
         self,
@@ -141,7 +146,7 @@ class UnsortedQueue(torch.nn.Module):
         return True
 
 
-class OrderedQueue(torch.nn.Module):
+class OrderedQueue(HostStateMixin, torch.nn.Module):
     """A queue that maintains insertion order of elements.
 
     Similar to UnsortedQueue but tracks the order in which items were inserted,
@@ -152,6 +157,8 @@ class OrderedQueue(torch.nn.Module):
         shape: Shape of each element (excluding batch dimension). Can be int or tuple
         dtype: Data type of the tensors to store
     """
+
+    _state_names = ("pointer", "filled", "initialized", "global_counter")
 
     def __init__(
         self, max_length: int, shape: Union[int, Iterable[int]] = None, dtype=None
@@ -193,59 +200,63 @@ class OrderedQueue(torch.nn.Module):
             return item
 
         # Initialize buffer with correct shape on first use
-        if not self.initialized:
+        state = self._read_state()
+        if not state["initialized"]:
             shape = (self.max_length,) + item.shape[1:]
             new_out = torch.zeros(shape, dtype=item.dtype, device=item.device)
             self.out.resize_(shape)
             self.out.copy_(new_out)
-            self.initialized.fill_(True)
+            self._write_state(initialized=True)
 
         batch_size = item.size(0)
+        pointer = state["pointer"]
+        count = state["global_counter"]
 
         # Handle case where batch is larger than queue capacity
         if batch_size >= self.max_length:
             # Keep only the last max_length items from the batch
             self.out[:] = item[-self.max_length :]
             self.order_indices[:] = torch.arange(
-                self.global_counter + batch_size - self.max_length,
-                self.global_counter + batch_size,
+                count + batch_size - self.max_length,
+                count + batch_size,
                 device=self.order_indices.device,
             )
-            self.pointer.fill_(0)
-            self.filled.fill_(True)
-            self.global_counter.add_(batch_size)
-        elif self.pointer + batch_size < self.max_length:
+            self._write_state(pointer=0, filled=True, global_counter=count + batch_size)
+        elif pointer + batch_size < self.max_length:
             # Simple case: no wraparound
-            self.out[self.pointer : self.pointer + batch_size] = item
+            self.out[pointer : pointer + batch_size] = item
             # Assign sequential order indices
-            self.order_indices[self.pointer : self.pointer + batch_size] = torch.arange(
-                self.global_counter,
-                self.global_counter + batch_size,
+            self.order_indices[pointer : pointer + batch_size] = torch.arange(
+                count,
+                count + batch_size,
                 device=self.order_indices.device,
             )
-            self.pointer.add_(batch_size)
-            self.global_counter.add_(batch_size)
+            self._write_state(
+                pointer=pointer + batch_size, global_counter=count + batch_size
+            )
         else:
             # Wraparound case
-            remaining = self.max_length - self.pointer
+            remaining = self.max_length - pointer
             self.out[-remaining:] = item[:remaining]
             self.out[: batch_size - remaining] = item[remaining:]
 
             # Update order indices for wraparound
             self.order_indices[-remaining:] = torch.arange(
-                self.global_counter,
-                self.global_counter + remaining,
+                count,
+                count + remaining,
                 device=self.order_indices.device,
             )
             self.order_indices[: batch_size - remaining] = torch.arange(
-                self.global_counter + remaining,
-                self.global_counter + batch_size,
+                count + remaining,
+                count + batch_size,
                 device=self.order_indices.device,
             )
 
-            self.pointer.copy_(batch_size - remaining)
-            self.filled.copy_(True)
-            self.global_counter.add_(batch_size)
+            self._write_state(
+                pointer=batch_size - remaining,
+                filled=True,
+                global_counter=count + batch_size,
+            )
 
         return self.get()
 
@@ -255,14 +266,16 @@ class OrderedQueue(torch.nn.Module):
         Returns:
             Tensor containing items sorted by their original insertion order
         """
-        if self.filled:
+        state = self._read_state()
+        if state["filled"]:
             # Sort by order indices and return corresponding data
             sorted_idx = torch.argsort(self.order_indices)
             return self.out[sorted_idx]
         else:
             # Only sort the filled portion
-            sorted_idx = torch.argsort(self.order_indices[: self.pointer])
-            return self.out[: self.pointer][sorted_idx]
+            pointer = state["pointer"]
+            sorted_idx = torch.argsort(self.order_indices[:pointer])
+            return self.out[:pointer][sorted_idx]
 
     def get_unsorted(self):
         """Get current contents without sorting (like UnsortedQueue).
@@ -270,7 +283,8 @@ class OrderedQueue(torch.nn.Module):
         Returns:
             Tensor containing items in buffer order
         """
-        return self.out if self.filled else self.out[: self.pointer]
+        state = self._read_state()
+        return self.out if state["filled"] else self.out[: state["pointer"]]
 
     @staticmethod
     def _test():

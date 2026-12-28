@@ -23,6 +23,7 @@
 |----------|------|-------------|
 | `TeacherStudentCallback` | [teacher_student.py](teacher_student.py) | Automatically discovers `TeacherStudentWrapper` instances and performs EMA (exponential moving average) teacher updates at configurable frequency - after backward or after optimizer step. |
 | `WeightDecayUpdater` | [wd_schedule.py](wd_schedule.py) | Updates the optimizer's weight decay on a per-batch schedule. Supports constant, linear, cosine, and exponential schedules with per-param-group targeting. |
+| `MFUMonitor` | [mfu_monitor.py](mfu_monitor.py) | Logs model FLOPs utilization (MFU), achieved TFLOP/s, samples/s, step time and how often the GPU runs out of work. Counts FLOPs on one step, then never waits for the GPU. A high `perf/gpu_starved_pct` means that data loading or Python is the bottleneck; the log says which. |
 | `EmbeddingCache` | [embedding_cache.py](embedding_cache.py) | Registers forward hooks on named submodules to cache their intermediate outputs, optionally merging them into the model's forward output dict. |
 
 

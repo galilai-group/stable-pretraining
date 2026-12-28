@@ -14,7 +14,11 @@ from stable_pretraining.callbacks.queue import (
     OnlineQueue,
     find_or_create_queue_callback,
 )
-from stable_pretraining.methods._common import _get_views_by_prefix, _get_views_list
+from stable_pretraining.methods._common import (
+    _embed_views,
+    _get_views_by_prefix,
+    _get_views_list,
+)
 
 __all__ = ["swav", "swav_joint"]
 
@@ -75,7 +79,7 @@ def swav(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tensor]:
         out["label"] = torch.cat([view["label"] for view in global_views], dim=0)
 
     # Encode + project every view.
-    hs = [self.backbone(v) for v in views]
+    hs = _embed_views(self.backbone, views)
     out["embedding"] = torch.cat([hs[i] for i in range(n_global)], dim=0).detach()
     if not self.training:
         return out
@@ -151,7 +155,7 @@ def swav_joint(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tenso
     views = _get_views_list(batch)
 
     if views is not None:
-        embeddings = [self.backbone(view["image"]) for view in views]
+        embeddings = _embed_views(self.backbone, [view["image"] for view in views])
         out["embedding"] = torch.cat(embeddings, dim=0)
 
         if "label" in views[0]:

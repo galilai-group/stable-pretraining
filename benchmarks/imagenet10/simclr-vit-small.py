@@ -25,7 +25,6 @@ def main():
 
     num_gpus = torch.cuda.device_count() or 1
     batch_size = 256
-    num_workers = 8
     max_epochs = int(__import__("os").environ.get("MAX_EPOCHS", 20))
 
     train_transform = transforms.MultiViewTransform(
@@ -70,9 +69,7 @@ def main():
                 transform=train_transform,
             ),
             batch_size=batch_size,
-            num_workers=num_workers,
             drop_last=True,
-            persistent_workers=num_workers > 0,
             shuffle=True,
         ),
         val=torch.utils.data.DataLoader(
@@ -81,8 +78,6 @@ def main():
                 transform=val_transform,
             ),
             batch_size=batch_size,
-            num_workers=num_workers,
-            persistent_workers=num_workers > 0,
         ),
     )
 
@@ -168,12 +163,13 @@ def main():
                 k=20,
             ),
             pl.pytorch.callbacks.LearningRateMonitor(logging_interval="step"),
+            spt.callbacks.MFUMonitor(),
         ],
         logger=pl.pytorch.loggers.CSVLogger(
             save_dir=str(Path(__file__).parent / "logs"),
             name="simclr-vits-inet10",
         ),
-        precision="16-mixed",
+        precision="bf16-mixed",
         enable_checkpointing=False,
         devices=num_gpus,
         accelerator="gpu",

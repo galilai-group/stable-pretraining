@@ -55,9 +55,7 @@ def val_transform():
     )
 
 
-def make_imagenette_data(
-    batch_size: int = 128, num_workers: int = 8, n_global: int = 2, n_local: int = 6
-):
+def make_imagenette_data(batch_size: int = 128, n_global: int = 2, n_local: int = 6):
     train_t = transforms.MultiViewTransform(
         {
             **{f"global_{i}": _global_t() for i in range(n_global)},
@@ -71,9 +69,7 @@ def make_imagenette_data(
                 transform=train_t,
             ),
             batch_size=batch_size,
-            num_workers=num_workers,
             drop_last=True,
-            persistent_workers=num_workers > 0,
             shuffle=True,
         ),
         val=torch.utils.data.DataLoader(
@@ -82,8 +78,6 @@ def make_imagenette_data(
                 transform=val_transform(),
             ),
             batch_size=batch_size,
-            num_workers=num_workers,
-            persistent_workers=num_workers > 0,
         ),
     )
 
@@ -185,6 +179,7 @@ def standard_callbacks(module, embed_dim, num_classes=10):
             k=20,
         ),
         pl.pytorch.callbacks.LearningRateMonitor(logging_interval="step"),
+        spt.callbacks.MFUMonitor(),
     ]
 
 
@@ -197,7 +192,7 @@ def standard_trainer(callbacks, max_epochs, log_name):
             save_dir=str(Path(__file__).parent / "logs"),
             name=log_name,
         ),
-        precision="16-mixed",
+        precision="bf16-mixed",
         enable_checkpointing=False,
         devices=torch.cuda.device_count() or 1,
         accelerator="gpu",

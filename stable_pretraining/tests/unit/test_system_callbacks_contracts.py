@@ -160,3 +160,31 @@ def test_default_sharding_excludes_callback_parameters_and_delegates_ema(monkeyp
 @pytest.mark.parametrize("mesh", [None, {}, []])
 def test_unnamed_mesh_is_preserved(mesh):
     assert fsdp2._data_parallel_mesh(mesh) is mesh
+
+
+def test_hardware_metrics_are_only_logged_when_lightning_logs():
+    monitor = HardwareMonitor()
+    monitor._latest = {"hardware/cpu_percent": 5.0}
+    module = SimpleNamespace(log_dict=Mock())
+    connector = SimpleNamespace(should_update_logs=False)
+    trainer = SimpleNamespace(global_rank=0, _logger_connector=connector)
+    monitor.on_train_batch_end(trainer, module, None, None, 0)
+    assert not module.log_dict.called
+    connector.should_update_logs = True
+    monitor.on_train_batch_end(trainer, module, None, None, 1)
+    value = module.log_dict.call_args.args[0]["hardware/cpu_percent"]
+    # A CPU tensor: Lightning moves plain numbers to the GPU.
+    assert value.device.type == "cpu" and value.item() == 5.0
+
+
+def test_every_default_callback_can_be_switched_off():
+    import stable_pretraining as spt
+    from stable_pretraining.callbacks import factories
+
+    before = spt.get_config().default_callbacks
+    try:
+        spt.set(default_callbacks={"hardware_monitor": False})
+        assert spt.get_config().default_callbacks["hardware_monitor"] is False
+        assert not any(isinstance(c, HardwareMonitor) for c in factories.default())
+    finally:
+        spt.get_config()._default_callbacks = before

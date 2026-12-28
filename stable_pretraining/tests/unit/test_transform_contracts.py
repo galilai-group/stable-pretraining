@@ -227,3 +227,36 @@ def test_uniform_sampler_rejects_empty_video_and_zero_samples():
         t.UniformTemporalSubsample(2, temporal_dim=0)(
             {"video": torch.empty(0, 3, 4, 4)}
         )
+
+
+@pytest.mark.parametrize("kernel", [23, (7, 11), 3])
+@pytest.mark.parametrize("kind", ["rgb", "gray", "tensor", "float", "small"])
+def test_gaussian_blur_matches_torchvision(kernel, kind):
+    torch.manual_seed(0)
+    height, width = (9, 40) if kind == "small" else (48, 64)
+    pixels = torch.randint(
+        0, 256, (1 if kind == "gray" else 3, height, width), dtype=torch.uint8
+    )
+    if kind == "small" and kernel == 23:
+        pixels = pixels[:, :, :12]  # too small for reflect padding with either
+    image = pixels if kind == "tensor" else v2.functional.to_pil_image(pixels)
+    if kind == "float":
+        image = pixels / 255
+    ours = t.GaussianBlur(kernel_size=kernel, sigma=(0.1, 2.0))
+    reference = v2.GaussianBlur(kernel_size=kernel, sigma=(0.1, 2.0))
+    if kind == "small" and kernel == 23:
+        with pytest.raises(RuntimeError):
+            ours({"image": image})
+        return
+    for seed in range(5):
+        torch.manual_seed(seed)
+        out = ours({"image": image})["image"]
+        torch.manual_seed(seed)
+        expected = reference(image)
+        assert type(out) is type(expected)
+        if not torch.is_tensor(out):
+            assert out.mode == expected.mode
+            out, expected = map(v2.functional.pil_to_tensor, (out, expected))
+        # Rounding to uint8 may differ by one level.
+        tolerance = 1e-6 if kind == "float" else 1
+        assert (out.float() - expected.float()).abs().max() <= tolerance

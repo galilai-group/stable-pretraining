@@ -116,6 +116,8 @@ class ToImage(Transform):
         if mean is not None and std is not None:
             t.append(v2.Normalize(mean=mean, std=std))
         self.t = v2.Compose(t)
+        self.dtype, self.scale, self.rgb = dtype, scale, rgb
+        self.mean, self.std = mean, std
         self.source = source
         self.target = target
 
@@ -141,16 +143,14 @@ class RandomGrayscale(Transform, v2.RandomGrayscale):
             x[self.get_name(x)] = False
             self.nested_set(x, self.nested_get(x, self.source), self.target)
             return x
-        channels, *_ = query_chw([self.nested_get(x, self.source)])
-        self.nested_set(
-            x,
-            F.rgb_to_grayscale(
-                self.nested_get(x, self.source), num_output_channels=channels
-            ),
-            self.target,
-        )
+        self.nested_set(x, self._pixels(self.nested_get(x, self.source)), self.target)
         x[self.get_name(x)] = True
         return x
+
+    @staticmethod
+    def _pixels(image):
+        channels, *_ = query_chw([image])
+        return F.rgb_to_grayscale(image, num_output_channels=channels)
 
 
 class Lambda(Transform):
@@ -211,11 +211,12 @@ class RandomSolarize(Transform, v2.RandomSolarize):
         if self.p < 1 and torch.rand(1) >= self.p:
             x[self.get_name(x)] = False
             return x
-        self.nested_set(
-            x, F.solarize(self.nested_get(x, self.source), self.threshold), self.target
-        )
+        self.nested_set(x, self._pixels(self.nested_get(x, self.source)), self.target)
         x[self.get_name(x)] = True
         return x
+
+    def _pixels(self, image):
+        return F.solarize(image, self.threshold)
 
 
 class RandomAutocontrast(Transform, v2.RandomAutocontrast):
@@ -456,8 +457,39 @@ class GaussianNoise(Transform, v2.GaussianNoise):
         return x
 
 
+def _blur_matrix(size: int, kernel_size: int, sigma: float) -> torch.Tensor:
+    """Matrix applying a 1D Gaussian blur with reflect padding to ``size`` pixels."""
+    half = kernel_size // 2
+    offsets = torch.arange(-half, half + 1)
+    weights = torch.exp(-0.5 * (offsets / sigma) ** 2)
+    weights = weights / weights.sum()
+    index = (torch.arange(size)[:, None] + offsets).abs()
+    index = torch.where(index >= size, 2 * (size - 1) - index, index)
+    matrix = torch.zeros(size, size)
+    return matrix.scatter_add_(1, index, weights.expand_as(index).contiguous())
+
+
+def _separable_gaussian_blur(image, kernel_size, sigma):
+    """Blur rows, then columns, of a uint8 image: same result, far less work.
+
+    torchvision convolves with the full 2D kernel, i.e. 529 products per pixel for
+    a 23x23 kernel. Results agree up to float rounding (at most 1/255).
+    """
+    is_pil = isinstance(image, Image.Image)
+    pixels = F.pil_to_tensor(image) if is_pil else image
+    height, width = pixels.shape[-2:]
+    rows = _blur_matrix(height, kernel_size[1], sigma[1])
+    columns = _blur_matrix(width, kernel_size[0], sigma[0])
+    blurred = rows @ (pixels.float() @ columns.T)
+    blurred = blurred.round_().clamp_(0, 255).to(torch.uint8)
+    return F.to_pil_image(blurred, mode=image.mode) if is_pil else blurred
+
+
 class GaussianBlur(Transform, v2.GaussianBlur):
     """Apply Gaussian blur to image with random sigma values."""
+
+    # Below this, torchvision's 2D convolution is as fast.
+    _MIN_SEPARABLE_KERNEL = 7
 
     _NAMES = ["sigma_x", "sigma_y"]
 
@@ -473,6 +505,20 @@ class GaussianBlur(Transform, v2.GaussianBlur):
         self.p = p
         self.source = source
         self.target = target
+
+    def transform(self, image, params):
+        kernel = self.kernel_size
+        if min(kernel) >= self._MIN_SEPARABLE_KERNEL:
+            if isinstance(image, Image.Image) and image.mode in ("RGB", "L"):
+                size = image.size
+            elif type(image) is torch.Tensor and image.dtype == torch.uint8:
+                size = image.shape[:-3:-1] if image.device.type == "cpu" else (0, 0)
+            else:
+                size = (0, 0)
+            # Reflect padding needs an image larger than half the kernel.
+            if size[0] > kernel[0] // 2 and size[1] > kernel[1] // 2:
+                return _separable_gaussian_blur(image, kernel, params["sigma"])
+        return super().transform(image, params)
 
     def __call__(self, x) -> Any:
         if self.p < 1 and torch.rand(1) >= self.p:
@@ -523,14 +569,13 @@ class PILGaussianBlur(Transform):
             return x
         sigma = torch.rand((1,)) * (self.sigma[1] - self.sigma[0]) + self.sigma[0]
         x[self.get_name(x)] = sigma
-        self.nested_set(
-            x,
-            self.nested_get(x, self.source).filter(
-                ImageFilter.GaussianBlur(radius=sigma.item())
-            ),
-            self.target,
-        )
+        image = self._pixels(self.nested_get(x, self.source), sigma)
+        self.nested_set(x, image, self.target)
         return x
+
+    @staticmethod
+    def _pixels(image, sigma):
+        return image.filter(ImageFilter.GaussianBlur(radius=sigma.item()))
 
 
 class UniformTemporalSubsample(Transform):
@@ -767,15 +812,19 @@ class RandomHorizontalFlip(Transform, v2.RandomHorizontalFlip):
         if self.p > 0 and torch.rand(1) < self.p:
             candidates = self.nested_get(x, self.source)
             if type(candidates) in [tuple, list]:
-                out = [F.horizontal_flip(c) for c in candidates]
+                out = [self._pixels(c) for c in candidates]
                 self.nested_set(x, out, self.target)
             else:
-                self.nested_set(x, F.horizontal_flip(candidates), self.target)
+                self.nested_set(x, self._pixels(candidates), self.target)
             x[self.get_name(x)] = True
         else:
             self.nested_set(x, self.nested_get(x, self.source), self.target)
             x[self.get_name(x)] = False
         return x
+
+    @staticmethod
+    def _pixels(image):
+        return F.horizontal_flip(image)
 
 
 class RandomResizedCrop(Transform, v2.RandomResizedCrop):

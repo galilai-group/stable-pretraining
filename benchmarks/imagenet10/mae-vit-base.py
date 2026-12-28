@@ -42,9 +42,7 @@ def main():
                 ),
             ),
             batch_size=batch_size,
-            num_workers=(num_workers := 16),
             drop_last=True,
-            persistent_workers=num_workers > 0,
             shuffle=True,
         ),
         val=torch.utils.data.DataLoader(
@@ -58,8 +56,6 @@ def main():
                 ),
             ),
             batch_size=batch_size,
-            num_workers=(num_workers := 16),
-            persistent_workers=num_workers > 0,
         ),
     )
 
@@ -133,6 +129,7 @@ def main():
                 save_last=True,
             ),
             pl.pytorch.callbacks.LearningRateMonitor(logging_interval="step"),
+            spt.callbacks.MFUMonitor(),
         ],
         logger=pl.pytorch.loggers.WandbLogger(
             entity="stable-ssl",
@@ -140,7 +137,7 @@ def main():
             name="mae-vitb-inet10",
             log_model=False,
         ),
-        precision="16-mixed",
+        precision="bf16-mixed",
         devices=num_gpus,
         accelerator="gpu",
         strategy="ddp_find_unused_parameters_true" if num_gpus > 1 else "auto",

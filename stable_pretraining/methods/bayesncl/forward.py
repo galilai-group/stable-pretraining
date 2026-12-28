@@ -5,7 +5,7 @@ from typing import Any
 import torch
 import torch.nn.functional as F
 
-from stable_pretraining.methods._common import _get_views_list
+from stable_pretraining.methods._common import _embed_views, _get_views_list
 
 from .loss import straight_through_gate
 
@@ -117,7 +117,9 @@ def bayesncl(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tensor]
     if views[0]["image"].size(0) != views[1]["image"].size(0):
         raise ValueError("BayesNCL views must have matching batch sizes")
 
-    embeddings = torch.cat([self.backbone(view["image"]) for view in views], dim=0)
+    embeddings = torch.cat(
+        _embed_views(self.backbone, [view["image"] for view in views]), dim=0
+    )
     out["embedding"] = embeddings
     if "label" in views[0]:
         out["label"] = torch.cat([view["label"] for view in views], dim=0)

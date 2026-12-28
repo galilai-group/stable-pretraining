@@ -11,6 +11,68 @@ Unreleased
   unit tests now run against the locked versions too. ``pip install -e ".[dev]"``
   is unchanged.
 
+**Training speed**
+
+- Speedups are now automatic, for the settings that you leave out. Turn them all off
+  with ``spt.set(auto_speedup=False)`` or ``SPT_AUTO_SPEEDUP=0``:
+
+  - ``DataModule`` chooses the number of data workers and pins memory, also for
+    ready-made ``DataLoader`` objects. ``num_workers=0`` is respected. With workers, a
+    seeded run draws other augmentations and shuffles than without. Data stays in the
+    training process, with a warning, if the dataset holds open files or other
+    objects that workers cannot share, or if a test sample fails to load in a worker.
+    With several GPUs, workers get back the CPUs that NCCL can take from the training
+    process (8 of 24 were left in one test).
+  - ``Manager`` compiles the repeated blocks of the model, or whole convnets, on CUDA
+    (``Manager(compile=False)`` for one run). It is skipped for sharded strategies
+    and for runs known to be shorter than 500 steps. If ``torch.compile`` fails, the
+    blocks run uncompiled and one warning says why; GPU transforms do the same.
+  - The slow end of an augmentation pipeline (jitter, grayscale, blur, solarize, flips,
+    normalization) runs on the GPU. Data workers still draw every random choice, so
+    the recipe does not change. This is compared with the CPU version on a few of
+    your samples first (at most 0.02 apart on average, for pixels in [0, 1]).
+    Pipelines with custom transforms at the end, your own ``collate_fn`` or transfer
+    hooks stay in the workers.
+  - ``Manager`` trains in ``bf16-mixed`` on CUDA when the ``Trainer`` was given no
+    ``precision``, and goes back to float32, with a warning, if the model does not
+    support it. It also turns on what ``make_it_fast()`` does.
+  - ``Manager`` lets float32 matrix products use TF32 on CUDA, as convolutions already do
+    in PyTorch, unless you changed ``torch.set_float32_matmul_precision``.
+  - A ``Speed`` section in the log lists what was chosen, and the reason.
+
+- New callback ``MFUMonitor``: logs model FLOPs utilization, samples/s, step time and
+  how often the GPU runs out of work, and warns whether data or Python is the
+  cause. FLOPs are counted once; after that it never waits for the GPU.
+- ``benchmarks/mfu_bound.py`` compares any training script with a bare PyTorch loop on the
+  same model, batch and optimizer.
+- ``global_step`` and ``current_epoch`` in the samples now advance in data workers too;
+  they used to keep the value from the start of the workers.
+- ``LARS`` and the ``TeacherStudentWrapper`` EMA update all parameters together,
+  and ``GPURandomResizedCrop`` crops a whole batch at once instead of looping over
+  the images. ``GPUGaussianBlur`` is two matrix products, and ``GPUCompose``
+  compiles the crop, the blur and the color jitter. Same results up to float rounding.
+- GPU transforms draw their random parameters on one CPU thread and send them to the
+  GPU without waiting. Drawing them could stall training for 100 ms per step when
+  the data workers kept all cores busy. A given seed therefore gives other
+  augmentations than before.
+- ``GPURandomResizedCrop`` now resizes like ``torchvision``. Kornia aligns the corners
+  and does not antialias.
+- ``GPUColorJitter`` draws one order of brightness, contrast, saturation and hue per
+  image, like ``torchvision``, instead of one per batch.
+- Two-view methods call the backbone once for all views when that cannot change the
+  result (no batch normalization, forward hook or custom layer).
+- ``transforms.GaussianBlur`` blurs rows then columns for kernels of 7 and more
+  (8 times faster for a 23x23 kernel; pixels differ by at most 1/255).
+- ``OnlineProbe``, ``OnlineQueue``, ``HardwareMonitor``, ``TeacherStudentCallback``,
+  the queues and the learning rate log no longer make the CPU wait for the GPU at
+  every step. ``HardwareMonitor`` now logs only on the steps that Lightning sends to
+  the loggers.
+- New GPU transform ``GPUToFloat``, to send uint8 batches to the GPU.
+- ``spt.set(default_callbacks={"hardware_monitor": False})`` works; the key used
+  to be rejected.
+- The benchmarks and the supervised example leave the data workers to spt, train in
+  ``bf16-mixed`` and log their MFU.
+
 **TPU support (experimental)**
 
 - ``accelerator: tpu`` in a trainer config now runs on Google TPUs through

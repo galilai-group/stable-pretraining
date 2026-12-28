@@ -4,7 +4,7 @@ from typing import Any
 
 import torch
 
-from stable_pretraining.methods._common import _get_views_list
+from stable_pretraining.methods._common import _embed_views, _get_views_list
 
 __all__ = ["msf"]
 
@@ -93,7 +93,7 @@ def msf(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tensor]:
             out["label"] = torch.cat([view["label"] for view in views], dim=0)
 
         with torch.no_grad():
-            target_features = [self.backbone.forward_teacher(img) for img in images]
+            target_features = _embed_views(self.backbone.forward_teacher, images)
         out["embedding"] = torch.cat(target_features, dim=0).detach()
 
         if not self.training:

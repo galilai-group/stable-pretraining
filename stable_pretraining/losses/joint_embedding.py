@@ -385,8 +385,8 @@ def _gather_paired_views(z_i: torch.Tensor, z_j: torch.Tensor):
 
     # Exclude only the anchor's own copy (global index ``offset + a``) — not
     # its positive.
-    self_mask = torch.zeros(two_n, candidates.size(0), dtype=torch.bool, device=device)
-    self_mask[local_idx, offset + local_idx] = True
+    own_idx = offset + local_idx
+    self_mask = own_idx[:, None] == torch.arange(candidates.size(0), device=device)
     return anchors, candidates, positives, self_mask
 
 

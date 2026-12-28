@@ -61,9 +61,7 @@ def val_transform():
     )
 
 
-def make_imagenette_data(
-    batch_size: int = 256, num_workers: int = 8, train_transform=None
-):
+def make_imagenette_data(batch_size: int = 256, train_transform=None, **loader_options):
     return spt.data.DataModule(
         train=torch.utils.data.DataLoader(
             dataset=imagenette(
@@ -71,9 +69,8 @@ def make_imagenette_data(
                 transform=train_transform or two_view_train_transform(),
             ),
             batch_size=batch_size,
-            num_workers=num_workers,
+            **loader_options,
             drop_last=True,
-            persistent_workers=num_workers > 0,
             shuffle=True,
         ),
         val=torch.utils.data.DataLoader(
@@ -82,8 +79,7 @@ def make_imagenette_data(
                 transform=val_transform(),
             ),
             batch_size=batch_size,
-            num_workers=num_workers,
-            persistent_workers=num_workers > 0,
+            **loader_options,
         ),
     )
 
@@ -163,6 +159,7 @@ def standard_callbacks(module, embed_dim, num_classes=10):
             k=20,
         ),
         pl.pytorch.callbacks.LearningRateMonitor(logging_interval="step"),
+        spt.callbacks.MFUMonitor(),
     ]
 
 
@@ -175,7 +172,7 @@ def standard_trainer(callbacks, max_epochs, log_name):
             save_dir=str(Path(__file__).parent / "logs"),
             name=log_name,
         ),
-        precision="16-mixed",
+        precision="bf16-mixed",
         enable_checkpointing=False,
         devices=torch.cuda.device_count() or 1,
         accelerator="gpu",

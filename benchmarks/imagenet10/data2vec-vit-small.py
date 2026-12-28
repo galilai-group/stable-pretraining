@@ -15,7 +15,7 @@ def main():
     batch_size = 128
     max_epochs = int(__import__("os").environ.get("MAX_EPOCHS", 20))
 
-    data = make_imagenette_data(batch_size=batch_size, num_workers=8)
+    data = make_imagenette_data(batch_size=batch_size)
 
     # data2vec paper (vision, ViT-B/16, ImageNet-1k): AdamW lr 1.5e-3,
     # weight decay 0.05, betas (0.9, 0.98), top_k = ALL blocks averaged,

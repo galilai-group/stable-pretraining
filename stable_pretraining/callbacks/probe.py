@@ -224,7 +224,7 @@ class OnlineProbe(TrainableCallback):
                 if "loss" not in outputs:
                     outputs["loss"] = 0
                 outputs["loss"] = outputs["loss"] + loss
-                scalar_logs[f"train/{callback.name}_loss"] = loss.item()
+                scalar_logs[f"train/{callback.name}_loss"] = loss.detach()
 
                 my_metrics = self.callbacks_metrics[callback.name]["_train"]
                 for metric_name, metric in my_metrics.items():

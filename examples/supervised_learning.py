@@ -50,7 +50,6 @@ def get_data_loaders(cfg):
             train_dataset, n_views=cfg.get("n_views", 1)
         ),
         batch_size=cfg.get("batch_size", 256),
-        num_workers=cfg.get("num_workers", 10),
         drop_last=True,
         pin_memory=True,
     )
@@ -65,7 +64,6 @@ def get_data_loaders(cfg):
             path=path, name=name, split="validation", transform=val_transform
         ),
         batch_size=256,
-        num_workers=cfg.get("num_workers", 10),
     )
     return train_loader, val_loader, num_classes
 
@@ -155,8 +153,13 @@ def main(cfg: dict):
     trainer = pl.Trainer(
         max_epochs=cfg.get("max_epochs", 100),
         num_sanity_val_steps=1,
-        callbacks=[lr_monitor, linear_probe, linear_probe_proj],
-        precision="16-mixed",
+        callbacks=[
+            lr_monitor,
+            linear_probe,
+            linear_probe_proj,
+            spt.callbacks.MFUMonitor(),
+        ],
+        precision="bf16-mixed",
         logger=logger,
         sync_batchnorm=True,
         enable_checkpointing=False,

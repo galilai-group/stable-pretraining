@@ -4,7 +4,7 @@ from typing import Any
 
 import torch
 
-from stable_pretraining.methods._common import _get_views_list
+from stable_pretraining.methods._common import _embed_views, _get_views_list
 
 __all__ = ["all4one"]
 
@@ -57,7 +57,9 @@ def all4one(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tensor]:
         else {}
     )
     if not training:
-        embeddings = [self.backbone.forward_student(view["image"]) for view in views]
+        embeddings = _embed_views(
+            self.backbone.forward_student, [view["image"] for view in views]
+        )
         return {"embedding": torch.cat(embeddings).detach(), **labels}
 
     out = _all4one_train_step(self, views[0]["image"], views[1]["image"])
@@ -97,7 +99,7 @@ def _all4one_train_step(
             "All4One training requires equal view batch sizes of at least two"
         )
     images = (image1, image2)
-    embeddings = [self.backbone.forward_student(image) for image in images]
+    embeddings = _embed_views(self.backbone.forward_student, images)
     out = {"embedding": torch.cat(embeddings).detach()}
     projections = tuple(self.projector.forward_student(value) for value in embeddings)
     predictions = tuple(self.predictor(value) for value in projections)

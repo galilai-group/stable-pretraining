@@ -4,7 +4,7 @@ from typing import Any
 
 import torch
 
-from stable_pretraining.methods._common import _get_views_list
+from stable_pretraining.methods._common import _embed_views, _get_views_list
 
 __all__ = ["ssley"]
 
@@ -38,7 +38,7 @@ def ssley(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tensor]:
         views = list(views.values())
     if len(views) != 2:
         raise ValueError("SSL-EY requires exactly two views")
-    embeddings = [self.backbone(view["image"]) for view in views]
+    embeddings = _embed_views(self.backbone, [view["image"] for view in views])
     out = {"embedding": torch.cat(embeddings, dim=0)}
     if all("label" in view for view in views):
         out["label"] = torch.cat([view["label"] for view in views], dim=0)

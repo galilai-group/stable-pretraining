@@ -4,7 +4,7 @@ from typing import Any
 
 import torch
 
-from stable_pretraining.methods._common import _get_views_list
+from stable_pretraining.methods._common import _embed_views, _get_views_list
 
 __all__ = ["vibcreg"]
 
@@ -68,7 +68,7 @@ def vibcreg(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tensor]:
                 "For other configurations, please implement a custom forward function."
             )
 
-        embeddings = [self.backbone(view["image"]) for view in views]
+        embeddings = _embed_views(self.backbone, [view["image"] for view in views])
         out["embedding"] = torch.cat(embeddings, dim=0)
 
         if "label" in views[0]:

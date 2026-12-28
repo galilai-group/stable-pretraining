@@ -15,7 +15,7 @@ def main():
     batch_size = 256
     max_epochs = int(__import__("os").environ.get("MAX_EPOCHS", 20))
 
-    data = make_imagenette_data(batch_size=batch_size, num_workers=8)
+    data = make_imagenette_data(batch_size=batch_size)
     # W-MSE paper (ResNet50, ImageNet-1k, 200 ep): AdamW lr 2e-3, weight
     # decay 1e-6, very small whitening dim (4-128 depending on sub-batch).
     module = WMSE(
