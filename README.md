@@ -434,7 +434,7 @@ Monitor and evaluate your models in real-time during training. Callbacks are key
 |----------|-------------|
 | `LoggingCallback` | Displays validation metrics in a color-coded formatted table after each epoch. |
 | `ModuleSummary` | Logs detailed parameter statistics (trainable, frozen, per-layer) at the start of training. |
-| `MFUMonitor` | Logs model FLOPs utilization (MFU), samples/s, step time and how often the GPU runs out of work, without slowing training down, and warns about the cause. Add it with `spt.callbacks.MFUMonitor()`. |
+| `MFUMonitor` | Logs model FLOPs utilization (MFU), the utilization that the GPU itself measures, samples/s and step time, without slowing training down, and says whether data, Python or the network holds it back. Add it with `spt.callbacks.MFUMonitor()`. |
 | `HardwareMonitor` | Logs CPU, RAM, disk, network and GPU usage in the background (on by default). |
 | `TrainerInfo` | Links trainer to DataModule and logs trainer configuration. |
 | `SLURMInfo` | Extracts and logs SLURM environment information (job ID, partition, resources). |
