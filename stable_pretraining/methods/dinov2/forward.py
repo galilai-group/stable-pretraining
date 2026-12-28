@@ -5,9 +5,11 @@
 ``spt.Module(forward=...)`` users.
 """
 
+import math
 from typing import Any
 
 import torch
+import torch.nn.functional as F
 
 from stable_pretraining.methods._common import _get_views_by_prefix
 
@@ -36,6 +38,9 @@ def dinov2(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tensor]:
             - mask_ratio (float): Fraction of patches masked for the student
             - patch_loss_weight (float): Weight on the patch term
             - temperature_teacher (float): Teacher temperature
+            - koleo_weight (float, optional): Weight on the KoLeo penalty on
+              the first global view's student CLS embeddings (defaults to
+              ``0.0`` when unset)
         batch: A dict of named views whose keys start with ``"global"`` or
             ``"local"`` (e.g. from MultiViewTransform) for training, or a
             single-view dict with ``"image"`` for validation.
@@ -47,8 +52,12 @@ def dinov2(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tensor]:
 
             - 'embedding': Teacher backbone CLS features (``[n_global * B, D]``
               for multi-view batches, ``[B, D]`` for single-view batches)
-            - 'loss': ``loss_cls + patch_loss_weight * loss_patch`` (training only)
+            - 'loss': ``loss_cls + patch_loss_weight * loss_patch`` plus
+              ``koleo_weight * loss_koleo`` when ``koleo_weight > 0``
+              (training only)
             - 'loss_cls', 'loss_patch': Detached loss terms (training only)
+            - 'loss_koleo': Detached KoLeo term (training only, when
+              ``koleo_weight > 0``)
             - 'label': Labels if present, repeated to match 'embedding'
 
     Note:
@@ -143,6 +152,17 @@ def dinov2(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tensor]:
     loss_patch = self.dinov2_loss.ibot_loss(s_patch_flat, teacher_patch_probs)
 
     loss = loss_cls + self.patch_loss_weight * loss_patch
+    koleo_weight = getattr(self, "koleo_weight", 0.0)
+    if not math.isfinite(koleo_weight) or koleo_weight < 0:
+        raise ValueError(
+            f"koleo_weight must be a finite value >= 0, got {koleo_weight}"
+        )
+    if koleo_weight > 0:
+        # Match DINOv3: apply KoLeo to the first global view's student CLS tokens.
+        s_cls_first_global = s_cls_g.view(n_global, B, -1)[0]
+        loss_koleo = _koleo_loss(s_cls_first_global)
+        loss = loss + koleo_weight * loss_koleo
+        out["loss_koleo"] = loss_koleo.detach()
     out["loss"] = loss
     out["loss_cls"] = loss_cls.detach()
     out["loss_patch"] = loss_patch.detach()
@@ -478,6 +498,20 @@ def dinov2_hf(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tensor
     )
 
     return out
+
+
+def _koleo_loss(z: torch.Tensor, eps: float = 1e-8) -> torch.Tensor:
+    """KoLeo: -E[log(min_{j!=i} ||z_i - z_j||)]. Encourages spread."""
+    if z.shape[0] < 2:
+        return z.new_zeros((), dtype=torch.float32)
+    # Compute in float32 with autocast off so eps=1e-8 does not underflow in fp16.
+    with torch.amp.autocast(device_type=z.device.type, enabled=False):
+        z = F.normalize(z.float(), dim=-1)
+        sim = z @ z.T
+        diag = torch.eye(z.shape[0], dtype=torch.bool, device=z.device)
+        nn_sim = sim.masked_fill(diag, -1.0).max(dim=-1).values
+        nn_dist = (2.0 - 2.0 * nn_sim).clamp(min=eps).sqrt()
+        return -nn_dist.log().mean()
 
 
 def _split_cls_patches(features: torch.Tensor, has_cls: bool):

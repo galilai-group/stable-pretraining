@@ -449,6 +449,16 @@ Unreleased
   top-1 over 3 seeds after 1000 epochs; solo-learn reference 91.18%), which
   also runs the VICReg baseline and the IterNorm ablation.
 
+**Methods**
+
+- ``DINOv2`` now accepts an optional ``koleo_weight`` argument (default ``0.0``
+  for backward compatibility; the DINOv2 paper uses ``0.1``) that applies the
+  same first-global-view student CLS KoLeo spreading penalty as ``DINOv3``,
+  computed in ``float32`` with autocast disabled so ``eps=1e-8`` does not
+  underflow in ``float16``. When ``koleo_weight > 0``, ``out["loss_koleo"]``
+  is returned detached; negative and non-finite weights raise ``ValueError``
+  (#433).
+
 **Online evaluation**
 
 - ``OnlineKNN(multi_label=True, num_classes=C)`` supports multi-hot targets of
