@@ -2128,12 +2128,10 @@ class PositionalEncoding2D(nn.Module):
     def _build_rope_freqs(
         self, dim: int, max_seq_len: int, base: float = 10000.0
     ) -> torch.Tensor:
-        """Build RoPE frequency tensor."""
-        inv_freq = 1.0 / (base ** (torch.arange(0, dim, 2).float() / dim))
+        """Build RoPE angles of shape [seq_len, dim], one frequency per pair."""
+        inv_freq = 1.0 / (base ** (torch.arange(dim).float() / dim))
         pos = torch.arange(max_seq_len)
-        freqs = torch.einsum("i,j->ij", pos, inv_freq)  # [seq_len, dim/2]
-        freqs = torch.cat([freqs, freqs], dim=-1)  # [seq_len, dim]
-        return freqs
+        return torch.einsum("i,j->ij", pos, inv_freq)
 
     def _apply_rope_2d(self, x: torch.Tensor, grid_h: int, grid_w: int) -> torch.Tensor:
         """Apply 2D RoPE to patch tokens."""

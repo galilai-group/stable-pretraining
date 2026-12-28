@@ -428,10 +428,8 @@ class RotaryPositionEmbedding2D(nn.Module):
         self.head_dim = head_dim
         self.max_grid_size = max_grid_size
         self.base = base
-        # Each 2D axis contributes head_dim // 4 frequencies per pair; two
-        # pairs per axis (sin/cos duplicate) and two axes (h, w) → total
-        # head_dim dims in the final cos/sin table, matching what
-        # apply_rotary_emb consumes.
+        # Each 2D axis has head_dim // 4 frequencies, one per rotary pair of
+        # channels: 2 axes × (head_dim // 4) pairs × 2 channels = head_dim.
         dim_per_axis = head_dim // 4
         if dim_per_axis <= 0:
             raise ValueError(f"head_dim must be >= 4, got {head_dim}")
@@ -460,19 +458,13 @@ class RotaryPositionEmbedding2D(nn.Module):
         # Expand to full grid [H, W, dim_per_axis]
         freqs_h = freqs_h.unsqueeze(1).expand(-1, grid_w, -1)  # [H, W, dim//4]
         freqs_w = freqs_w.unsqueeze(0).expand(grid_h, -1, -1)  # [H, W, dim//4]
-        # Flatten to [H*W, dim_per_axis] and duplicate for sin/cos pairs
+        # Flatten to [H*W, dim_per_axis]
         freqs_h = freqs_h.reshape(-1, freqs_h.shape[-1])  # [H*W, dim//4]
         freqs_w = freqs_w.reshape(-1, freqs_w.shape[-1])  # [H*W, dim//4]
-        # Combine: [H*W, head_dim] with interleaved h/w frequencies
-        freqs = torch.cat(
-            [
-                freqs_h,
-                freqs_h,  # height (for sin/cos pairs)
-                freqs_w,
-                freqs_w,  # width (for sin/cos pairs)
-            ],
-            dim=-1,
-        )
+        # Height pairs first, then width pairs. Interleave (as in 1D) so that
+        # apply_rotary_emb's stride-2 indexing hits every frequency once:
+        # freqs[:, 2k] = freqs[:, 2k+1].
+        freqs = torch.cat([freqs_h, freqs_w], dim=-1).repeat_interleave(2, dim=-1)
         self.register_buffer("cos_cached", freqs.cos(), persistent=False)
         self.register_buffer("sin_cached", freqs.sin(), persistent=False)
         self._cached_grid_h = grid_h
@@ -544,8 +536,8 @@ class RotaryPositionEmbedding3D(nn.Module):
         base: float = 10000.0,
     ):
         super().__init__()
-        # Each 3D axis gets head_dim // 6 frequencies, duplicated for the
-        # sin/cos pair → 6 blocks × (head_dim // 6) = head_dim total dims.
+        # Each 3D axis has head_dim // 6 frequencies, one per rotary pair of
+        # channels: 3 axes × (head_dim // 6) pairs × 2 channels = head_dim.
         dim_per_axis = head_dim // 6
         if dim_per_axis <= 0 or head_dim % 6 != 0:
             raise ValueError(
@@ -585,10 +577,9 @@ class RotaryPositionEmbedding3D(nn.Module):
         freqs_t = freqs_t.reshape(-1, d)
         freqs_h = freqs_h.reshape(-1, d)
         freqs_w = freqs_w.reshape(-1, d)
-        # 6 blocks × dim_per_axis = head_dim, duplicated for sin/cos pairs.
-        freqs = torch.cat(
-            [freqs_t, freqs_t, freqs_h, freqs_h, freqs_w, freqs_w], dim=-1
-        )
+        # Time pairs, then height, then width; interleaved as in 1D and 2D.
+        freqs = torch.cat([freqs_t, freqs_h, freqs_w], dim=-1)
+        freqs = freqs.repeat_interleave(2, dim=-1)
         self.register_buffer("cos_cached", freqs.cos(), persistent=False)
         self.register_buffer("sin_cached", freqs.sin(), persistent=False)
         self._cached_grid_t = grid_t
