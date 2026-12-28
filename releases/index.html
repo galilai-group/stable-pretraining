@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Releases &#8212; stable-pretraining 0.1.dev1+g4b656717a documentation</title>
+    <title>Releases &#8212; stable-pretraining 0.1.dev1+g8abeb81a6 documentation</title>
   
   
   
@@ -43,7 +43,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../_static/documentation_options.js?v=c4d655d4"></script>
+    <script src="../_static/documentation_options.js?v=fe055825"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -181,7 +181,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g4b656717a documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+g8abeb81a6 documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -412,6 +412,8 @@
 <li class="toctree-l2"><a class="reference internal" href="../api/gen_modules/stable_pretraining.callbacks.Sparsity/">Sparsity</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../api/gen_modules/stable_pretraining.callbacks.LiDAR/">LiDAR</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../api/gen_modules/stable_pretraining.callbacks.EarlyStopping/">EarlyStopping</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../api/gen_modules/stable_pretraining.callbacks.MFUMonitor/">MFUMonitor</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../api/gen_modules/stable_pretraining.callbacks.HardwareMonitor/">HardwareMonitor</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../api/gen_modules/stable_pretraining.callbacks.TrainerInfo/">TrainerInfo</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../api/gen_modules/stable_pretraining.callbacks.LoggingCallback/">LoggingCallback</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../api/gen_modules/stable_pretraining.callbacks.ModuleSummary/">ModuleSummary</a></li>
@@ -621,6 +623,69 @@ dev environment) and <code class="docutils literal notranslate"><span class="pre
 <code class="docutils literal notranslate"><span class="pre">requirements-ci.txt</span></code> moved to <code class="docutils literal notranslate"><span class="pre">[tool.uv]</span> <span class="pre">constraint-dependencies</span></code>, so
 unit tests now run against the locked versions too. <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">-e</span> <span class="pre">&quot;.[dev]&quot;</span></code>
 is unchanged.</p></li>
+</ul>
+<p><strong>Training speed</strong></p>
+<ul class="simple">
+<li><p>Speedups are now automatic, for the settings that you leave out. Turn them all off
+with <code class="docutils literal notranslate"><span class="pre">spt.set(auto_speedup=False)</span></code> or <code class="docutils literal notranslate"><span class="pre">SPT_AUTO_SPEEDUP=0</span></code>:</p>
+<ul>
+<li><p><code class="docutils literal notranslate"><span class="pre">DataModule</span></code> chooses the number of data workers and pins memory, also for
+ready-made <code class="docutils literal notranslate"><span class="pre">DataLoader</span></code> objects. <code class="docutils literal notranslate"><span class="pre">num_workers=0</span></code> is respected. With workers, a
+seeded run draws other augmentations and shuffles than without. Data stays in the
+training process, with a warning, if the dataset holds open files or other
+objects that workers cannot share, or if a test sample fails to load in a worker.
+With several GPUs, workers get back the CPUs that NCCL can take from the training
+process (8 of 24 were left in one test).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Manager</span></code> compiles the repeated blocks of the model, or whole convnets, on CUDA
+(<code class="docutils literal notranslate"><span class="pre">Manager(compile=False)</span></code> for one run). It is skipped for sharded strategies
+and for runs known to be shorter than 500 steps. If <code class="docutils literal notranslate"><span class="pre">torch.compile</span></code> fails, the
+blocks run uncompiled and one warning says why; GPU transforms do the same.</p></li>
+<li><p>The slow end of an augmentation pipeline (jitter, grayscale, blur, solarize, flips,
+normalization) runs on the GPU. Data workers still draw every random choice, so
+the recipe does not change. This is compared with the CPU version on a few of
+your samples first (at most 0.02 apart on average, for pixels in [0, 1]).
+Pipelines with custom transforms at the end, your own <code class="docutils literal notranslate"><span class="pre">collate_fn</span></code> or transfer
+hooks stay in the workers.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Manager</span></code> trains in <code class="docutils literal notranslate"><span class="pre">bf16-mixed</span></code> on CUDA when the <code class="docutils literal notranslate"><span class="pre">Trainer</span></code> was given no
+<code class="docutils literal notranslate"><span class="pre">precision</span></code>, and goes back to float32, with a warning, if the model does not
+support it. It also turns on what <code class="docutils literal notranslate"><span class="pre">make_it_fast()</span></code> does.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Manager</span></code> lets float32 matrix products use TF32 on CUDA, as convolutions already do
+in PyTorch, unless you changed <code class="docutils literal notranslate"><span class="pre">torch.set_float32_matmul_precision</span></code>.</p></li>
+<li><p>A <code class="docutils literal notranslate"><span class="pre">Speed</span></code> section in the log lists what was chosen, and the reason.</p></li>
+</ul>
+</li>
+<li><p>New callback <code class="docutils literal notranslate"><span class="pre">MFUMonitor</span></code>: logs model FLOPs utilization, samples/s, step time and
+how often the GPU runs out of work, and warns whether data or Python is the
+cause. FLOPs are counted once; after that it never waits for the GPU.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">benchmarks/mfu_bound.py</span></code> compares any training script with a bare PyTorch loop on the
+same model, batch and optimizer.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">global_step</span></code> and <code class="docutils literal notranslate"><span class="pre">current_epoch</span></code> in the samples now advance in data workers too;
+they used to keep the value from the start of the workers.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">LARS</span></code> and the <code class="docutils literal notranslate"><span class="pre">TeacherStudentWrapper</span></code> EMA update all parameters together,
+and <code class="docutils literal notranslate"><span class="pre">GPURandomResizedCrop</span></code> crops a whole batch at once instead of looping over
+the images. <code class="docutils literal notranslate"><span class="pre">GPUGaussianBlur</span></code> is two matrix products, and <code class="docutils literal notranslate"><span class="pre">GPUCompose</span></code>
+compiles the crop, the blur and the color jitter. Same results up to float rounding.</p></li>
+<li><p>GPU transforms draw their random parameters on one CPU thread and send them to the
+GPU without waiting. Drawing them could stall training for 100 ms per step when
+the data workers kept all cores busy. A given seed therefore gives other
+augmentations than before.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">GPURandomResizedCrop</span></code> now resizes like <code class="docutils literal notranslate"><span class="pre">torchvision</span></code>. Kornia aligns the corners
+and does not antialias.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">GPUColorJitter</span></code> draws one order of brightness, contrast, saturation and hue per
+image, like <code class="docutils literal notranslate"><span class="pre">torchvision</span></code>, instead of one per batch.</p></li>
+<li><p>Two-view methods call the backbone once for all views when that cannot change the
+result (no batch normalization, forward hook or custom layer).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">transforms.GaussianBlur</span></code> blurs rows then columns for kernels of 7 and more
+(8 times faster for a 23x23 kernel; pixels differ by at most 1/255).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">OnlineProbe</span></code>, <code class="docutils literal notranslate"><span class="pre">OnlineQueue</span></code>, <code class="docutils literal notranslate"><span class="pre">HardwareMonitor</span></code>, <code class="docutils literal notranslate"><span class="pre">TeacherStudentCallback</span></code>,
+the queues and the learning rate log no longer make the CPU wait for the GPU at
+every step. <code class="docutils literal notranslate"><span class="pre">HardwareMonitor</span></code> now logs only on the steps that Lightning sends to
+the loggers.</p></li>
+<li><p>New GPU transform <code class="docutils literal notranslate"><span class="pre">GPUToFloat</span></code>, to send uint8 batches to the GPU.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">spt.set(default_callbacks={&quot;hardware_monitor&quot;:</span> <span class="pre">False})</span></code> works; the key used
+to be rejected.</p></li>
+<li><p>The benchmarks and the supervised example leave the data workers to spt, train in
+<code class="docutils literal notranslate"><span class="pre">bf16-mixed</span></code> and log their MFU.</p></li>
 </ul>
 <p><strong>TPU support (experimental)</strong></p>
 <ul class="simple">

@@ -7,7 +7,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>stable_pretraining.methods.byol.forward &#8212; stable-pretraining 0.1.dev1+g4b656717a documentation</title>
+    <title>stable_pretraining.methods.byol.forward &#8212; stable-pretraining 0.1.dev1+g8abeb81a6 documentation</title>
   
   
   
@@ -42,7 +42,7 @@
   <link rel="preload" as="script" href="../../../../../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../../../../../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../../../../../_static/documentation_options.js?v=c4d655d4"></script>
+    <script src="../../../../../_static/documentation_options.js?v=fe055825"></script>
     <script src="../../../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../../../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -176,7 +176,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g4b656717a documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+g8abeb81a6 documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -407,6 +407,8 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../../../api/gen_modules/stable_pretraining.callbacks.Sparsity/">Sparsity</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../../../api/gen_modules/stable_pretraining.callbacks.LiDAR/">LiDAR</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../../../api/gen_modules/stable_pretraining.callbacks.EarlyStopping/">EarlyStopping</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../../api/gen_modules/stable_pretraining.callbacks.MFUMonitor/">MFUMonitor</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../../api/gen_modules/stable_pretraining.callbacks.HardwareMonitor/">HardwareMonitor</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../../../api/gen_modules/stable_pretraining.callbacks.TrainerInfo/">TrainerInfo</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../../../api/gen_modules/stable_pretraining.callbacks.LoggingCallback/">LoggingCallback</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../../../api/gen_modules/stable_pretraining.callbacks.ModuleSummary/">ModuleSummary</a></li>
@@ -552,7 +554,7 @@
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">torch</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">stable_pretraining.methods._common</span><span class="w"> </span><span class="kn">import</span> <span class="n">_get_views_list</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">stable_pretraining.methods._common</span><span class="w"> </span><span class="kn">import</span> <span class="n">_embed_views</span><span class="p">,</span> <span class="n">_get_views_list</span>
 
 <span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"byol"</span><span class="p">]</span>
 
@@ -622,7 +624,7 @@
             <span class="n">out</span><span class="p">[</span><span class="s2">"label"</span><span class="p">]</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">([</span><span class="n">view</span><span class="p">[</span><span class="s2">"label"</span><span class="p">]</span> <span class="k">for</span> <span class="n">view</span> <span class="ow">in</span> <span class="n">views</span><span class="p">],</span> <span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
 
         <span class="c1"># Get online embeddings for both views</span>
-        <span class="n">online_features</span> <span class="o">=</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">backbone</span><span class="o">.</span><span class="n">forward_student</span><span class="p">(</span><span class="n">img</span><span class="p">)</span> <span class="k">for</span> <span class="n">img</span> <span class="ow">in</span> <span class="n">images</span><span class="p">]</span>
+        <span class="n">online_features</span> <span class="o">=</span> <span class="n">_embed_views</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">backbone</span><span class="o">.</span><span class="n">forward_student</span><span class="p">,</span> <span class="n">images</span><span class="p">)</span>
 
         <span class="c1"># Return early if not training</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">training</span><span class="p">:</span>
@@ -637,7 +639,7 @@
 
         <span class="c1"># Process target network</span>
         <span class="k">with</span> <span class="n">torch</span><span class="o">.</span><span class="n">no_grad</span><span class="p">():</span>
-            <span class="n">target_features</span> <span class="o">=</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">backbone</span><span class="o">.</span><span class="n">forward_teacher</span><span class="p">(</span><span class="n">img</span><span class="p">)</span> <span class="k">for</span> <span class="n">img</span> <span class="ow">in</span> <span class="n">images</span><span class="p">]</span>
+            <span class="n">target_features</span> <span class="o">=</span> <span class="n">_embed_views</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">backbone</span><span class="o">.</span><span class="n">forward_teacher</span><span class="p">,</span> <span class="n">images</span><span class="p">)</span>
             <span class="n">target_proj</span> <span class="o">=</span> <span class="p">[</span>
                 <span class="bp">self</span><span class="o">.</span><span class="n">projector</span><span class="o">.</span><span class="n">forward_teacher</span><span class="p">(</span><span class="n">feat</span><span class="p">)</span> <span class="k">for</span> <span class="n">feat</span> <span class="ow">in</span> <span class="n">target_features</span>
             <span class="p">]</span>

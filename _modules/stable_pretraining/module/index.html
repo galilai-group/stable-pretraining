@@ -7,7 +7,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>stable_pretraining.module &#8212; stable-pretraining 0.1.dev1+g4b656717a documentation</title>
+    <title>stable_pretraining.module &#8212; stable-pretraining 0.1.dev1+g8abeb81a6 documentation</title>
   
   
   
@@ -42,7 +42,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../../../_static/documentation_options.js?v=c4d655d4"></script>
+    <script src="../../../_static/documentation_options.js?v=fe055825"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -176,7 +176,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g4b656717a documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+g8abeb81a6 documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -407,6 +407,8 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../api/gen_modules/stable_pretraining.callbacks.Sparsity/">Sparsity</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../api/gen_modules/stable_pretraining.callbacks.LiDAR/">LiDAR</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../api/gen_modules/stable_pretraining.callbacks.EarlyStopping/">EarlyStopping</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../api/gen_modules/stable_pretraining.callbacks.MFUMonitor/">MFUMonitor</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../api/gen_modules/stable_pretraining.callbacks.HardwareMonitor/">HardwareMonitor</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../api/gen_modules/stable_pretraining.callbacks.TrainerInfo/">TrainerInfo</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../api/gen_modules/stable_pretraining.callbacks.LoggingCallback/">LoggingCallback</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../api/gen_modules/stable_pretraining.callbacks.ModuleSummary/">ModuleSummary</a></li>
@@ -561,6 +563,7 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">lightning.pytorch.core.optimizer</span><span class="w"> </span><span class="kn">import</span> <span class="n">LightningOptimizer</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">lightning.pytorch.plugins.precision</span><span class="w"> </span><span class="kn">import</span> <span class="n">Precision</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">.optim</span><span class="w"> </span><span class="kn">import</span> <span class="n">create_optimizer</span><span class="p">,</span> <span class="n">create_scheduler</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">stable_pretraining.utils.auto_precision</span><span class="w"> </span><span class="kn">import</span> <span class="n">forward_or_fall_back</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">stable_pretraining.utils.error_handling</span><span class="w"> </span><span class="kn">import</span> <span class="n">catch_errors_class</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">stable_pretraining.callbacks.registry</span><span class="w"> </span><span class="kn">import</span> <span class="n">log</span> <span class="k">as</span> <span class="n">_spt_log</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">stable_pretraining.callbacks.utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">log_header</span>
@@ -1031,6 +1034,17 @@
             <span class="k">return</span> <span class="s2">"predict"</span>
         <span class="k">return</span> <span class="kc">None</span>
 
+    <span class="k">def</span><span class="w"> </span><span class="nf">_forward_or_fall_back</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">batch</span><span class="p">,</span> <span class="n">stage</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Call ``forward``; leave automatic bf16 if the model does not support it."""</span>
+        <span class="k">return</span> <span class="n">forward_or_fall_back</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"_trainer"</span><span class="p">,</span> <span class="kc">None</span><span class="p">),</span> <span class="n">batch</span><span class="p">,</span> <span class="n">stage</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_share_progress</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Let the data workers see the current step and epoch."""</span>
+        <span class="n">loader</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"_trainer"</span><span class="p">,</span> <span class="kc">None</span><span class="p">),</span> <span class="s2">"train_dataloader"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+        <span class="n">share</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="n">loader</span><span class="p">,</span> <span class="s2">"dataset"</span><span class="p">,</span> <span class="kc">None</span><span class="p">),</span> <span class="s2">"share_progress"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">share</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">share</span><span class="p">()</span>
+
 <div class="viewcode-block" id="Module.training_step">
 <a class="viewcode-back" href="../../../api/gen_modules/stable_pretraining.module.Module/#stable_pretraining.module.Module.training_step">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">training_step</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">batch</span><span class="p">,</span> <span class="n">batch_idx</span><span class="p">):</span>
@@ -1059,7 +1073,8 @@
             <span class="n">logging</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span><span class="n">msg</span><span class="p">)</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="n">msg</span><span class="p">)</span>
         <span class="n">batch</span><span class="p">[</span><span class="s2">"batch_idx"</span><span class="p">]</span> <span class="o">=</span> <span class="n">batch_idx</span>
-        <span class="n">state</span> <span class="o">=</span> <span class="bp">self</span><span class="p">(</span><span class="n">batch</span><span class="p">,</span> <span class="n">stage</span><span class="o">=</span><span class="s2">"fit"</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_share_progress</span><span class="p">()</span>
+        <span class="n">state</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_forward_or_fall_back</span><span class="p">(</span><span class="n">batch</span><span class="p">,</span> <span class="s2">"fit"</span><span class="p">)</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">state</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
                 <span class="sa">f</span><span class="s2">"forward(batch, stage='fit') must return a dict, got </span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">state</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">"</span>
@@ -1208,6 +1223,8 @@
                 <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">opt</span><span class="p">,</span> <span class="n">LightningOptimizer</span><span class="p">)</span>
                 <span class="k">else</span> <span class="n">opt</span><span class="o">.</span><span class="n">param_groups</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="s2">"lr"</span><span class="p">]</span>
             <span class="p">)</span>
+            <span class="c1"># A CPU tensor: Lightning copies a float to the GPU, which waits for it.</span>
+            <span class="n">lr</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">as_tensor</span><span class="p">(</span><span class="n">lr</span><span class="p">)</span>
             <span class="n">_spt_log</span><span class="p">(</span><span class="sa">f</span><span class="s2">"hparams/lr_</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">lr</span><span class="p">,</span> <span class="n">on_step</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">on_epoch</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
 
         <span class="c1"># zero grad what's needed</span>
@@ -1337,7 +1354,7 @@
         <span class="c1"># Route through ``__call__`` (not ``.forward``) so FSDP2's all-gather</span>
         <span class="c1"># pre-forward hooks fire — a direct ``.forward()`` would leave sharded</span>
         <span class="c1"># DTensor params un-gathered. Harmless under DDP/single-device.</span>
-        <span class="k">return</span> <span class="bp">self</span><span class="p">(</span><span class="n">batch</span><span class="p">,</span> <span class="n">stage</span><span class="o">=</span><span class="s2">"validate"</span><span class="p">)</span></div>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_forward_or_fall_back</span><span class="p">(</span><span class="n">batch</span><span class="p">,</span> <span class="s2">"validate"</span><span class="p">)</span></div>
 
 
 <div class="viewcode-block" id="Module.test_step">
@@ -1357,7 +1374,7 @@
 <span class="sd">            dict: Output dict returned by ``forward``.</span>
 <span class="sd">        """</span>
         <span class="n">batch</span><span class="p">[</span><span class="s2">"batch_idx"</span><span class="p">]</span> <span class="o">=</span> <span class="n">batch_idx</span>
-        <span class="k">return</span> <span class="bp">self</span><span class="p">(</span><span class="n">batch</span><span class="p">,</span> <span class="n">stage</span><span class="o">=</span><span class="s2">"test"</span><span class="p">)</span></div>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_forward_or_fall_back</span><span class="p">(</span><span class="n">batch</span><span class="p">,</span> <span class="s2">"test"</span><span class="p">)</span></div>
 
 
 <div class="viewcode-block" id="Module.predict_step">
@@ -1377,7 +1394,7 @@
 <span class="sd">            dict: Output dict returned by ``forward``.</span>
 <span class="sd">        """</span>
         <span class="n">batch</span><span class="p">[</span><span class="s2">"batch_idx"</span><span class="p">]</span> <span class="o">=</span> <span class="n">batch_idx</span>
-        <span class="k">return</span> <span class="bp">self</span><span class="p">(</span><span class="n">batch</span><span class="p">,</span> <span class="n">stage</span><span class="o">=</span><span class="s2">"predict"</span><span class="p">)</span></div>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_forward_or_fall_back</span><span class="p">(</span><span class="n">batch</span><span class="p">,</span> <span class="s2">"predict"</span><span class="p">)</span></div>
 
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_get_scheduler_name</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">scheduler_config</span><span class="p">,</span> <span class="n">scheduler_instance</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>

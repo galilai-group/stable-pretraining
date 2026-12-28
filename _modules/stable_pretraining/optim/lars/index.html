@@ -7,7 +7,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>stable_pretraining.optim.lars &#8212; stable-pretraining 0.1.dev1+g4b656717a documentation</title>
+    <title>stable_pretraining.optim.lars &#8212; stable-pretraining 0.1.dev1+g8abeb81a6 documentation</title>
   
   
   
@@ -42,7 +42,7 @@
   <link rel="preload" as="script" href="../../../../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../../../../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../../../../_static/documentation_options.js?v=c4d655d4"></script>
+    <script src="../../../../_static/documentation_options.js?v=fe055825"></script>
     <script src="../../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -176,7 +176,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g4b656717a documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+g8abeb81a6 documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -407,6 +407,8 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.callbacks.Sparsity/">Sparsity</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.callbacks.LiDAR/">LiDAR</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.callbacks.EarlyStopping/">EarlyStopping</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.callbacks.MFUMonitor/">MFUMonitor</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.callbacks.HardwareMonitor/">HardwareMonitor</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.callbacks.TrainerInfo/">TrainerInfo</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.callbacks.LoggingCallback/">LoggingCallback</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.callbacks.ModuleSummary/">ModuleSummary</a></li>
@@ -552,6 +554,8 @@
 <span class="kn">import</span><span class="w"> </span><span class="nn">torch</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">torch.optim.optimizer</span><span class="w"> </span><span class="kn">import</span> <span class="n">Optimizer</span><span class="p">,</span> <span class="n">required</span>
 
+<span class="n">_FOREACH_TYPES</span> <span class="o">=</span> <span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span> <span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">Parameter</span><span class="p">)</span>
+
 
 <div class="viewcode-block" id="LARS">
 <a class="viewcode-back" href="../../../../api/gen_modules/stable_pretraining.optim.LARS/#stable_pretraining.optim.LARS">[docs]</a>
@@ -664,55 +668,119 @@
             <span class="k">with</span> <span class="n">torch</span><span class="o">.</span><span class="n">enable_grad</span><span class="p">():</span>
                 <span class="n">loss</span> <span class="o">=</span> <span class="n">closure</span><span class="p">()</span>
 
-        <span class="c1"># exclude scaling for params with 0 weight decay</span>
         <span class="k">for</span> <span class="n">group</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">param_groups</span><span class="p">:</span>
-            <span class="n">weight_decay</span> <span class="o">=</span> <span class="n">group</span><span class="p">[</span><span class="s2">"weight_decay"</span><span class="p">]</span>
-            <span class="n">momentum</span> <span class="o">=</span> <span class="n">group</span><span class="p">[</span><span class="s2">"momentum"</span><span class="p">]</span>
-            <span class="n">dampening</span> <span class="o">=</span> <span class="n">group</span><span class="p">[</span><span class="s2">"dampening"</span><span class="p">]</span>
-            <span class="n">nesterov</span> <span class="o">=</span> <span class="n">group</span><span class="p">[</span><span class="s2">"nesterov"</span><span class="p">]</span>
-
+            <span class="c1"># Tensor subclasses (e.g. sharded DTensors) need the per-tensor loop.</span>
+            <span class="n">batches</span> <span class="o">=</span> <span class="p">{}</span>
+            <span class="n">single</span> <span class="o">=</span> <span class="p">[]</span>
             <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">group</span><span class="p">[</span><span class="s2">"params"</span><span class="p">]:</span>
                 <span class="k">if</span> <span class="n">p</span><span class="o">.</span><span class="n">grad</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
                     <span class="k">continue</span>
-
-                <span class="n">d_p</span> <span class="o">=</span> <span class="n">p</span><span class="o">.</span><span class="n">grad</span>
-                <span class="n">p_norm</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="n">p</span><span class="o">.</span><span class="n">data</span><span class="p">)</span>
-                <span class="n">g_norm</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="n">p</span><span class="o">.</span><span class="n">grad</span><span class="o">.</span><span class="n">data</span><span class="p">)</span>
-
-                <span class="c1"># lars scaling + weight decay part</span>
-                <span class="k">if</span> <span class="n">weight_decay</span> <span class="o">!=</span> <span class="mi">0</span> <span class="ow">and</span> <span class="p">(</span>
-                    <span class="n">p</span><span class="o">.</span><span class="n">ndim</span> <span class="o">!=</span> <span class="mi">1</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">group</span><span class="p">[</span><span class="s2">"exclude_bias_n_norm"</span><span class="p">]</span>
-                <span class="p">):</span>
-                    <span class="k">if</span> <span class="n">p_norm</span> <span class="o">!=</span> <span class="mi">0</span> <span class="ow">and</span> <span class="n">g_norm</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">:</span>
-                        <span class="n">lars_lr</span> <span class="o">=</span> <span class="n">p_norm</span> <span class="o">/</span> <span class="p">(</span>
-                            <span class="n">g_norm</span> <span class="o">+</span> <span class="n">p_norm</span> <span class="o">*</span> <span class="n">weight_decay</span> <span class="o">+</span> <span class="n">group</span><span class="p">[</span><span class="s2">"eps"</span><span class="p">]</span>
-                        <span class="p">)</span>
-                        <span class="n">lars_lr</span> <span class="o">*=</span> <span class="n">group</span><span class="p">[</span><span class="s2">"eta"</span><span class="p">]</span>
-
-                        <span class="c1"># clip lr</span>
-                        <span class="k">if</span> <span class="n">group</span><span class="p">[</span><span class="s2">"clip_lr"</span><span class="p">]:</span>
-                            <span class="n">lars_lr</span> <span class="o">=</span> <span class="nb">min</span><span class="p">(</span><span class="n">lars_lr</span> <span class="o">/</span> <span class="n">group</span><span class="p">[</span><span class="s2">"lr"</span><span class="p">],</span> <span class="mi">1</span><span class="p">)</span>
-
-                        <span class="n">d_p</span> <span class="o">=</span> <span class="n">d_p</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">alpha</span><span class="o">=</span><span class="n">weight_decay</span><span class="p">)</span>
-                        <span class="n">d_p</span> <span class="o">*=</span> <span class="n">lars_lr</span>
-
-                <span class="c1"># sgd part</span>
-                <span class="k">if</span> <span class="n">momentum</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">:</span>
-                    <span class="n">param_state</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">state</span><span class="p">[</span><span class="n">p</span><span class="p">]</span>
-                    <span class="k">if</span> <span class="s2">"momentum_buffer"</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">param_state</span><span class="p">:</span>
-                        <span class="n">buf</span> <span class="o">=</span> <span class="n">param_state</span><span class="p">[</span><span class="s2">"momentum_buffer"</span><span class="p">]</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">clone</span><span class="p">(</span><span class="n">d_p</span><span class="p">)</span><span class="o">.</span><span class="n">detach</span><span class="p">()</span>
-                    <span class="k">else</span><span class="p">:</span>
-                        <span class="n">buf</span> <span class="o">=</span> <span class="n">param_state</span><span class="p">[</span><span class="s2">"momentum_buffer"</span><span class="p">]</span>
-                        <span class="n">buf</span><span class="o">.</span><span class="n">mul_</span><span class="p">(</span><span class="n">momentum</span><span class="p">)</span><span class="o">.</span><span class="n">add_</span><span class="p">(</span><span class="n">d_p</span><span class="p">,</span> <span class="n">alpha</span><span class="o">=</span><span class="mi">1</span> <span class="o">-</span> <span class="n">dampening</span><span class="p">)</span>
-                    <span class="k">if</span> <span class="n">nesterov</span><span class="p">:</span>
-                        <span class="n">d_p</span> <span class="o">=</span> <span class="n">d_p</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">buf</span><span class="p">,</span> <span class="n">alpha</span><span class="o">=</span><span class="n">momentum</span><span class="p">)</span>
-                    <span class="k">else</span><span class="p">:</span>
-                        <span class="n">d_p</span> <span class="o">=</span> <span class="n">buf</span>
-
-                <span class="n">p</span><span class="o">.</span><span class="n">add_</span><span class="p">(</span><span class="n">d_p</span><span class="p">,</span> <span class="n">alpha</span><span class="o">=-</span><span class="n">group</span><span class="p">[</span><span class="s2">"lr"</span><span class="p">])</span>
+                <span class="k">if</span> <span class="nb">type</span><span class="p">(</span><span class="n">p</span><span class="p">)</span> <span class="ow">in</span> <span class="n">_FOREACH_TYPES</span> <span class="ow">and</span> <span class="nb">type</span><span class="p">(</span><span class="n">p</span><span class="o">.</span><span class="n">grad</span><span class="p">)</span> <span class="ow">in</span> <span class="n">_FOREACH_TYPES</span><span class="p">:</span>
+                    <span class="n">batches</span><span class="o">.</span><span class="n">setdefault</span><span class="p">((</span><span class="n">p</span><span class="o">.</span><span class="n">device</span><span class="p">,</span> <span class="n">p</span><span class="o">.</span><span class="n">dtype</span><span class="p">),</span> <span class="p">[])</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">p</span><span class="p">)</span>
+                <span class="k">else</span><span class="p">:</span>
+                    <span class="n">single</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">p</span><span class="p">)</span>
+            <span class="k">for</span> <span class="n">params</span> <span class="ow">in</span> <span class="n">batches</span><span class="o">.</span><span class="n">values</span><span class="p">():</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">_step_foreach</span><span class="p">(</span><span class="n">group</span><span class="p">,</span> <span class="n">params</span><span class="p">)</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_step_single</span><span class="p">(</span><span class="n">group</span><span class="p">,</span> <span class="n">single</span><span class="p">)</span>
 
         <span class="k">return</span> <span class="n">loss</span></div>
-</div>
+
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_step_foreach</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">group</span><span class="p">,</span> <span class="n">params</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Update plain tensors of one device and dtype together.</span>
+
+<span class="sd">        Same update as :meth:`_step_single`, with fewer and larger kernels, and</span>
+<span class="sd">        without reading any value back from the device.</span>
+<span class="sd">        """</span>
+        <span class="n">weight_decay</span> <span class="o">=</span> <span class="n">group</span><span class="p">[</span><span class="s2">"weight_decay"</span><span class="p">]</span>
+        <span class="n">momentum</span> <span class="o">=</span> <span class="n">group</span><span class="p">[</span><span class="s2">"momentum"</span><span class="p">]</span>
+        <span class="n">d_ps</span> <span class="o">=</span> <span class="p">[</span><span class="n">p</span><span class="o">.</span><span class="n">grad</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">params</span><span class="p">]</span>
+
+        <span class="c1"># lars scaling + weight decay part</span>
+        <span class="n">scaled</span> <span class="o">=</span> <span class="p">[</span>
+            <span class="n">i</span>
+            <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">p</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">params</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">weight_decay</span> <span class="o">!=</span> <span class="mi">0</span> <span class="ow">and</span> <span class="p">(</span><span class="n">p</span><span class="o">.</span><span class="n">ndim</span> <span class="o">!=</span> <span class="mi">1</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">group</span><span class="p">[</span><span class="s2">"exclude_bias_n_norm"</span><span class="p">])</span>
+        <span class="p">]</span>
+        <span class="k">if</span> <span class="n">scaled</span><span class="p">:</span>
+            <span class="n">weights</span> <span class="o">=</span> <span class="p">[</span><span class="n">params</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">scaled</span><span class="p">]</span>
+            <span class="n">grads</span> <span class="o">=</span> <span class="p">[</span><span class="n">d_ps</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">scaled</span><span class="p">]</span>
+            <span class="n">p_norm</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">stack</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">_foreach_norm</span><span class="p">(</span><span class="n">weights</span><span class="p">))</span>
+            <span class="n">g_norm</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">stack</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">_foreach_norm</span><span class="p">(</span><span class="n">grads</span><span class="p">))</span>
+            <span class="n">lars_lr</span> <span class="o">=</span> <span class="n">p_norm</span> <span class="o">/</span> <span class="p">(</span><span class="n">g_norm</span> <span class="o">+</span> <span class="n">p_norm</span> <span class="o">*</span> <span class="n">weight_decay</span> <span class="o">+</span> <span class="n">group</span><span class="p">[</span><span class="s2">"eps"</span><span class="p">])</span>
+            <span class="n">lars_lr</span> <span class="o">*=</span> <span class="n">group</span><span class="p">[</span><span class="s2">"eta"</span><span class="p">]</span>
+            <span class="k">if</span> <span class="n">group</span><span class="p">[</span><span class="s2">"clip_lr"</span><span class="p">]:</span>
+                <span class="n">lars_lr</span> <span class="o">=</span> <span class="p">(</span><span class="n">lars_lr</span> <span class="o">/</span> <span class="n">group</span><span class="p">[</span><span class="s2">"lr"</span><span class="p">])</span><span class="o">.</span><span class="n">clamp</span><span class="p">(</span><span class="nb">max</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+            <span class="c1"># A zero parameter takes the plain gradient step, a zero gradient none.</span>
+            <span class="n">lars_lr</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">p_norm</span> <span class="o">==</span> <span class="mi">0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="n">lars_lr</span><span class="p">)</span>
+            <span class="n">lars_lr</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">g_norm</span> <span class="o">==</span> <span class="mi">0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="n">lars_lr</span><span class="p">)</span>
+            <span class="n">updates</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">_foreach_add</span><span class="p">(</span><span class="n">grads</span><span class="p">,</span> <span class="n">weights</span><span class="p">,</span> <span class="n">alpha</span><span class="o">=</span><span class="n">weight_decay</span><span class="p">)</span>
+            <span class="n">torch</span><span class="o">.</span><span class="n">_foreach_mul_</span><span class="p">(</span><span class="n">updates</span><span class="p">,</span> <span class="nb">list</span><span class="p">(</span><span class="n">lars_lr</span><span class="o">.</span><span class="n">unbind</span><span class="p">()))</span>
+            <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">update</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">scaled</span><span class="p">,</span> <span class="n">updates</span><span class="p">):</span>
+                <span class="n">d_ps</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="o">=</span> <span class="n">update</span>
+
+        <span class="c1"># sgd part</span>
+        <span class="k">if</span> <span class="n">momentum</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="n">seen</span> <span class="o">=</span> <span class="p">[</span>
+                <span class="n">i</span> <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">p</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">params</span><span class="p">)</span> <span class="k">if</span> <span class="s2">"momentum_buffer"</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">state</span><span class="p">[</span><span class="n">p</span><span class="p">]</span>
+            <span class="p">]</span>
+            <span class="k">if</span> <span class="n">seen</span><span class="p">:</span>
+                <span class="n">bufs</span> <span class="o">=</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">state</span><span class="p">[</span><span class="n">params</span><span class="p">[</span><span class="n">i</span><span class="p">]][</span><span class="s2">"momentum_buffer"</span><span class="p">]</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">seen</span><span class="p">]</span>
+                <span class="n">torch</span><span class="o">.</span><span class="n">_foreach_mul_</span><span class="p">(</span><span class="n">bufs</span><span class="p">,</span> <span class="n">momentum</span><span class="p">)</span>
+                <span class="n">torch</span><span class="o">.</span><span class="n">_foreach_add_</span><span class="p">(</span>
+                    <span class="n">bufs</span><span class="p">,</span> <span class="p">[</span><span class="n">d_ps</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">seen</span><span class="p">],</span> <span class="n">alpha</span><span class="o">=</span><span class="mi">1</span> <span class="o">-</span> <span class="n">group</span><span class="p">[</span><span class="s2">"dampening"</span><span class="p">]</span>
+                <span class="p">)</span>
+            <span class="k">for</span> <span class="n">p</span><span class="p">,</span> <span class="n">d_p</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">params</span><span class="p">,</span> <span class="n">d_ps</span><span class="p">):</span>
+                <span class="k">if</span> <span class="s2">"momentum_buffer"</span> <span class="ow">not</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">state</span><span class="p">[</span><span class="n">p</span><span class="p">]:</span>
+                    <span class="bp">self</span><span class="o">.</span><span class="n">state</span><span class="p">[</span><span class="n">p</span><span class="p">][</span><span class="s2">"momentum_buffer"</span><span class="p">]</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">clone</span><span class="p">(</span><span class="n">d_p</span><span class="p">)</span><span class="o">.</span><span class="n">detach</span><span class="p">()</span>
+            <span class="n">bufs</span> <span class="o">=</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">state</span><span class="p">[</span><span class="n">p</span><span class="p">][</span><span class="s2">"momentum_buffer"</span><span class="p">]</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">params</span><span class="p">]</span>
+            <span class="k">if</span> <span class="n">group</span><span class="p">[</span><span class="s2">"nesterov"</span><span class="p">]:</span>
+                <span class="n">d_ps</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">_foreach_add</span><span class="p">(</span><span class="n">d_ps</span><span class="p">,</span> <span class="n">bufs</span><span class="p">,</span> <span class="n">alpha</span><span class="o">=</span><span class="n">momentum</span><span class="p">)</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="n">d_ps</span> <span class="o">=</span> <span class="n">bufs</span>
+
+        <span class="n">torch</span><span class="o">.</span><span class="n">_foreach_add_</span><span class="p">(</span><span class="n">params</span><span class="p">,</span> <span class="n">d_ps</span><span class="p">,</span> <span class="n">alpha</span><span class="o">=-</span><span class="n">group</span><span class="p">[</span><span class="s2">"lr"</span><span class="p">])</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_step_single</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">group</span><span class="p">,</span> <span class="n">params</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Update parameters one at a time."""</span>
+        <span class="n">weight_decay</span> <span class="o">=</span> <span class="n">group</span><span class="p">[</span><span class="s2">"weight_decay"</span><span class="p">]</span>
+        <span class="n">momentum</span> <span class="o">=</span> <span class="n">group</span><span class="p">[</span><span class="s2">"momentum"</span><span class="p">]</span>
+        <span class="n">dampening</span> <span class="o">=</span> <span class="n">group</span><span class="p">[</span><span class="s2">"dampening"</span><span class="p">]</span>
+        <span class="n">nesterov</span> <span class="o">=</span> <span class="n">group</span><span class="p">[</span><span class="s2">"nesterov"</span><span class="p">]</span>
+
+        <span class="c1"># exclude scaling for params with 0 weight decay</span>
+        <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">params</span><span class="p">:</span>
+            <span class="n">d_p</span> <span class="o">=</span> <span class="n">p</span><span class="o">.</span><span class="n">grad</span>
+            <span class="n">p_norm</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="n">p</span><span class="o">.</span><span class="n">data</span><span class="p">)</span>
+            <span class="n">g_norm</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="n">p</span><span class="o">.</span><span class="n">grad</span><span class="o">.</span><span class="n">data</span><span class="p">)</span>
+
+            <span class="c1"># lars scaling + weight decay part</span>
+            <span class="k">if</span> <span class="n">weight_decay</span> <span class="o">!=</span> <span class="mi">0</span> <span class="ow">and</span> <span class="p">(</span><span class="n">p</span><span class="o">.</span><span class="n">ndim</span> <span class="o">!=</span> <span class="mi">1</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">group</span><span class="p">[</span><span class="s2">"exclude_bias_n_norm"</span><span class="p">]):</span>
+                <span class="k">if</span> <span class="n">p_norm</span> <span class="o">!=</span> <span class="mi">0</span> <span class="ow">and</span> <span class="n">g_norm</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">:</span>
+                    <span class="n">lars_lr</span> <span class="o">=</span> <span class="n">p_norm</span> <span class="o">/</span> <span class="p">(</span><span class="n">g_norm</span> <span class="o">+</span> <span class="n">p_norm</span> <span class="o">*</span> <span class="n">weight_decay</span> <span class="o">+</span> <span class="n">group</span><span class="p">[</span><span class="s2">"eps"</span><span class="p">])</span>
+                    <span class="n">lars_lr</span> <span class="o">*=</span> <span class="n">group</span><span class="p">[</span><span class="s2">"eta"</span><span class="p">]</span>
+
+                    <span class="c1"># clip lr</span>
+                    <span class="k">if</span> <span class="n">group</span><span class="p">[</span><span class="s2">"clip_lr"</span><span class="p">]:</span>
+                        <span class="n">lars_lr</span> <span class="o">=</span> <span class="nb">min</span><span class="p">(</span><span class="n">lars_lr</span> <span class="o">/</span> <span class="n">group</span><span class="p">[</span><span class="s2">"lr"</span><span class="p">],</span> <span class="mi">1</span><span class="p">)</span>
+
+                    <span class="n">d_p</span> <span class="o">=</span> <span class="n">d_p</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">alpha</span><span class="o">=</span><span class="n">weight_decay</span><span class="p">)</span>
+                    <span class="n">d_p</span> <span class="o">*=</span> <span class="n">lars_lr</span>
+
+            <span class="c1"># sgd part</span>
+            <span class="k">if</span> <span class="n">momentum</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">:</span>
+                <span class="n">param_state</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">state</span><span class="p">[</span><span class="n">p</span><span class="p">]</span>
+                <span class="k">if</span> <span class="s2">"momentum_buffer"</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">param_state</span><span class="p">:</span>
+                    <span class="n">buf</span> <span class="o">=</span> <span class="n">param_state</span><span class="p">[</span><span class="s2">"momentum_buffer"</span><span class="p">]</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">clone</span><span class="p">(</span><span class="n">d_p</span><span class="p">)</span><span class="o">.</span><span class="n">detach</span><span class="p">()</span>
+                <span class="k">else</span><span class="p">:</span>
+                    <span class="n">buf</span> <span class="o">=</span> <span class="n">param_state</span><span class="p">[</span><span class="s2">"momentum_buffer"</span><span class="p">]</span>
+                    <span class="n">buf</span><span class="o">.</span><span class="n">mul_</span><span class="p">(</span><span class="n">momentum</span><span class="p">)</span><span class="o">.</span><span class="n">add_</span><span class="p">(</span><span class="n">d_p</span><span class="p">,</span> <span class="n">alpha</span><span class="o">=</span><span class="mi">1</span> <span class="o">-</span> <span class="n">dampening</span><span class="p">)</span>
+                <span class="k">if</span> <span class="n">nesterov</span><span class="p">:</span>
+                    <span class="n">d_p</span> <span class="o">=</span> <span class="n">d_p</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">buf</span><span class="p">,</span> <span class="n">alpha</span><span class="o">=</span><span class="n">momentum</span><span class="p">)</span>
+                <span class="k">else</span><span class="p">:</span>
+                    <span class="n">d_p</span> <span class="o">=</span> <span class="n">buf</span>
+
+            <span class="n">p</span><span class="o">.</span><span class="n">add_</span><span class="p">(</span><span class="n">d_p</span><span class="p">,</span> <span class="n">alpha</span><span class="o">=-</span><span class="n">group</span><span class="p">[</span><span class="s2">"lr"</span><span class="p">])</span></div>
 
 </pre></div>
 

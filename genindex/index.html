@@ -7,7 +7,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Index &#8212; stable-pretraining 0.1.dev1+g4b656717a documentation</title>
+    <title>Index &#8212; stable-pretraining 0.1.dev1+g8abeb81a6 documentation</title>
   
   
   
@@ -42,7 +42,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../_static/documentation_options.js?v=c4d655d4"></script>
+    <script src="../_static/documentation_options.js?v=fe055825"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -176,7 +176,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g4b656717a documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+g8abeb81a6 documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -407,6 +407,8 @@
 <li class="toctree-l2"><a class="reference internal" href="../api/gen_modules/stable_pretraining.callbacks.Sparsity/">Sparsity</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../api/gen_modules/stable_pretraining.callbacks.LiDAR/">LiDAR</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../api/gen_modules/stable_pretraining.callbacks.EarlyStopping/">EarlyStopping</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../api/gen_modules/stable_pretraining.callbacks.MFUMonitor/">MFUMonitor</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../api/gen_modules/stable_pretraining.callbacks.HardwareMonitor/">HardwareMonitor</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../api/gen_modules/stable_pretraining.callbacks.TrainerInfo/">TrainerInfo</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../api/gen_modules/stable_pretraining.callbacks.LoggingCallback/">LoggingCallback</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../api/gen_modules/stable_pretraining.callbacks.ModuleSummary/">ModuleSummary</a></li>
@@ -1088,6 +1090,8 @@
 <h2 id="H">H</h2>
 <table style="width: 100%" class="indextable genindextable"><tr>
   <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="../api/gen_modules/stable_pretraining.callbacks.HardwareMonitor/#stable_pretraining.callbacks.HardwareMonitor">HardwareMonitor (class in stable_pretraining.callbacks)</a>
+</li>
       <li><a href="../api/methods/hcl/#stable_pretraining.methods.HCL">HCL (class in stable_pretraining.methods)</a>
 </li>
   </ul></td>
@@ -1284,6 +1288,8 @@
 </li>
       <li><a href="../api/gen_modules/stable_pretraining.web.scan.RunScanner/#stable_pretraining.web.scan.RunScanner.metrics_stream">metrics_stream() (stable_pretraining.web.scan.RunScanner method)</a>
 </li>
+      <li><a href="../api/gen_modules/stable_pretraining.callbacks.MFUMonitor/#stable_pretraining.callbacks.MFUMonitor">MFUMonitor (class in stable_pretraining.callbacks)</a>
+</li>
       <li><a href="../api/methods/mim_refiner/#stable_pretraining.methods.MIMRefiner">MIMRefiner (class in stable_pretraining.methods)</a>
 </li>
       <li><a href="../api/gen_modules/stable_pretraining.data.MinariEpisodeDataset/#stable_pretraining.data.MinariEpisodeDataset">MinariEpisodeDataset (class in stable_pretraining.data)</a>
@@ -1393,8 +1399,14 @@
   <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="../api/gen_modules/stable_pretraining.module.Module/#stable_pretraining.module.Module.on_after_batch_transfer">on_after_batch_transfer() (stable_pretraining.module.Module method)</a>
 </li>
-      <li><a href="../api/methods/ts2vec/#stable_pretraining.methods.ts2vec.TS2VecAveraging.on_fit_end">on_fit_end() (stable_pretraining.methods.ts2vec.TS2VecAveraging method)</a>
+      <li><a href="../api/gen_modules/stable_pretraining.callbacks.MFUMonitor/#stable_pretraining.callbacks.MFUMonitor.on_exception">on_exception() (stable_pretraining.callbacks.MFUMonitor method)</a>
 </li>
+      <li><a href="../api/gen_modules/stable_pretraining.callbacks.MFUMonitor/#stable_pretraining.callbacks.MFUMonitor.on_fit_end">on_fit_end() (stable_pretraining.callbacks.MFUMonitor method)</a>
+
+      <ul>
+        <li><a href="../api/methods/ts2vec/#stable_pretraining.methods.ts2vec.TS2VecAveraging.on_fit_end">(stable_pretraining.methods.ts2vec.TS2VecAveraging method)</a>
+</li>
+      </ul></li>
       <li><a href="../api/methods/capi/#stable_pretraining.methods.capi.CAPIEMA.on_fit_start">on_fit_start() (stable_pretraining.methods.capi.CAPIEMA method)</a>
 
       <ul>
@@ -1422,6 +1434,10 @@
       <li><a href="../api/gen_modules/stable_pretraining.callbacks.AttentionVisualizer/#stable_pretraining.callbacks.AttentionVisualizer.on_train_batch_end">on_train_batch_end() (stable_pretraining.callbacks.AttentionVisualizer method)</a>
 
       <ul>
+        <li><a href="../api/gen_modules/stable_pretraining.callbacks.HardwareMonitor/#stable_pretraining.callbacks.HardwareMonitor.on_train_batch_end">(stable_pretraining.callbacks.HardwareMonitor method)</a>
+</li>
+        <li><a href="../api/gen_modules/stable_pretraining.callbacks.MFUMonitor/#stable_pretraining.callbacks.MFUMonitor.on_train_batch_end">(stable_pretraining.callbacks.MFUMonitor method)</a>
+</li>
         <li><a href="../api/gen_modules/stable_pretraining.callbacks.OnlineWriter/#stable_pretraining.callbacks.OnlineWriter.on_train_batch_end">(stable_pretraining.callbacks.OnlineWriter method)</a>
 </li>
         <li><a href="../api/gen_modules/stable_pretraining.callbacks.PCATokenVisualizer/#stable_pretraining.callbacks.PCATokenVisualizer.on_train_batch_end">(stable_pretraining.callbacks.PCATokenVisualizer method)</a>
@@ -1431,9 +1447,11 @@
         <li><a href="../api/methods/lfr/#stable_pretraining.methods.LFR.on_train_batch_end">(stable_pretraining.methods.LFR method)</a>
 </li>
       </ul></li>
-      <li><a href="../api/gen_modules/stable_pretraining.callbacks.Sparsity/#stable_pretraining.callbacks.Sparsity.on_train_batch_start">on_train_batch_start() (stable_pretraining.callbacks.Sparsity method)</a>
+      <li><a href="../api/gen_modules/stable_pretraining.callbacks.MFUMonitor/#stable_pretraining.callbacks.MFUMonitor.on_train_batch_start">on_train_batch_start() (stable_pretraining.callbacks.MFUMonitor method)</a>
 
       <ul>
+        <li><a href="../api/gen_modules/stable_pretraining.callbacks.Sparsity/#stable_pretraining.callbacks.Sparsity.on_train_batch_start">(stable_pretraining.callbacks.Sparsity method)</a>
+</li>
         <li><a href="../api/methods/lfr/#stable_pretraining.methods.LFR.on_train_batch_start">(stable_pretraining.methods.LFR method)</a>
 </li>
       </ul></li>
@@ -1450,6 +1468,8 @@
       <li><a href="../api/gen_modules/stable_pretraining.callbacks.AttentionVisualizer/#stable_pretraining.callbacks.AttentionVisualizer.on_validation_batch_end">on_validation_batch_end() (stable_pretraining.callbacks.AttentionVisualizer method)</a>
 
       <ul>
+        <li><a href="../api/gen_modules/stable_pretraining.callbacks.HardwareMonitor/#stable_pretraining.callbacks.HardwareMonitor.on_validation_batch_end">(stable_pretraining.callbacks.HardwareMonitor method)</a>
+</li>
         <li><a href="../api/gen_modules/stable_pretraining.callbacks.LiDAR/#stable_pretraining.callbacks.LiDAR.on_validation_batch_end">(stable_pretraining.callbacks.LiDAR method)</a>
 </li>
         <li><a href="../api/gen_modules/stable_pretraining.callbacks.OnlineKNN/#stable_pretraining.callbacks.OnlineKNN.on_validation_batch_end">(stable_pretraining.callbacks.OnlineKNN method)</a>
@@ -1466,7 +1486,11 @@
 </li>
       </ul></li>
       <li><a href="../api/gen_modules/stable_pretraining.callbacks.LoggingCallback/#stable_pretraining.callbacks.LoggingCallback.on_validation_end">on_validation_end() (stable_pretraining.callbacks.LoggingCallback method)</a>
+
+      <ul>
+        <li><a href="../api/gen_modules/stable_pretraining.callbacks.MFUMonitor/#stable_pretraining.callbacks.MFUMonitor.on_validation_end">(stable_pretraining.callbacks.MFUMonitor method)</a>
 </li>
+      </ul></li>
       <li><a href="../api/gen_modules/stable_pretraining.callbacks.ImageRetrieval/#stable_pretraining.callbacks.ImageRetrieval.on_validation_epoch_end">on_validation_epoch_end() (stable_pretraining.callbacks.ImageRetrieval method)</a>
 
       <ul>
@@ -1474,6 +1498,8 @@
 </li>
       </ul></li>
       <li><a href="../api/gen_modules/stable_pretraining.callbacks.ImageRetrieval/#stable_pretraining.callbacks.ImageRetrieval.on_validation_epoch_start">on_validation_epoch_start() (stable_pretraining.callbacks.ImageRetrieval method)</a>
+</li>
+      <li><a href="../api/gen_modules/stable_pretraining.callbacks.MFUMonitor/#stable_pretraining.callbacks.MFUMonitor.on_validation_start">on_validation_start() (stable_pretraining.callbacks.MFUMonitor method)</a>
 </li>
       <li><a href="../api/gen_modules/stable_pretraining.callbacks.OnlineImageDecoder/#stable_pretraining.callbacks.OnlineImageDecoder">OnlineImageDecoder (class in stable_pretraining.callbacks)</a>
 </li>
@@ -1655,9 +1681,13 @@
 </li>
       <li><a href="../api/gen_modules/stable_pretraining.backbone.Jet/#stable_pretraining.backbone.Jet.set_extra_state">set_extra_state() (stable_pretraining.backbone.Jet method)</a>
 </li>
-      <li><a href="../api/gen_modules/stable_pretraining.callbacks.LiDAR/#stable_pretraining.callbacks.LiDAR.setup">setup() (stable_pretraining.callbacks.LiDAR method)</a>
+      <li><a href="../api/gen_modules/stable_pretraining.callbacks.HardwareMonitor/#stable_pretraining.callbacks.HardwareMonitor.setup">setup() (stable_pretraining.callbacks.HardwareMonitor method)</a>
 
       <ul>
+        <li><a href="../api/gen_modules/stable_pretraining.callbacks.LiDAR/#stable_pretraining.callbacks.LiDAR.setup">(stable_pretraining.callbacks.LiDAR method)</a>
+</li>
+        <li><a href="../api/gen_modules/stable_pretraining.callbacks.MFUMonitor/#stable_pretraining.callbacks.MFUMonitor.setup">(stable_pretraining.callbacks.MFUMonitor method)</a>
+</li>
         <li><a href="../api/gen_modules/stable_pretraining.callbacks.ModuleSummary/#stable_pretraining.callbacks.ModuleSummary.setup">(stable_pretraining.callbacks.ModuleSummary method)</a>
 </li>
         <li><a href="../api/gen_modules/stable_pretraining.callbacks.OnlineKNN/#stable_pretraining.callbacks.OnlineKNN.setup">(stable_pretraining.callbacks.OnlineKNN method)</a>
@@ -1729,10 +1759,10 @@
 </li>
       <li><a href="../api/methods/spectral_cl/#stable_pretraining.methods.SpectralCL">SpectralCL (class in stable_pretraining.methods)</a>
 </li>
-      <li><a href="../api/gen_modules/stable_pretraining.losses.SpectralContrastiveLoss/#stable_pretraining.losses.SpectralContrastiveLoss">SpectralContrastiveLoss (class in stable_pretraining.losses)</a>
-</li>
   </ul></td>
   <td style="width: 33%; vertical-align: top;"><ul>
+      <li><a href="../api/gen_modules/stable_pretraining.losses.SpectralContrastiveLoss/#stable_pretraining.losses.SpectralContrastiveLoss">SpectralContrastiveLoss (class in stable_pretraining.losses)</a>
+</li>
       <li><a href="../api/methods/ssley/#stable_pretraining.methods.SSLEY">SSLEY (class in stable_pretraining.methods)</a>
 </li>
       <li><a href="../api/methods/ssley/#stable_pretraining.forward.ssley">ssley() (in module stable_pretraining.forward)</a>
@@ -1889,9 +1919,11 @@
   <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="../api/gen_modules/stable_pretraining.backbone.TeacherStudentWrapper/#stable_pretraining.backbone.TeacherStudentWrapper">TeacherStudentWrapper (class in stable_pretraining.backbone)</a>
 </li>
-      <li><a href="../api/gen_modules/stable_pretraining.data.DataModule/#stable_pretraining.data.DataModule.teardown">teardown() (stable_pretraining.data.DataModule method)</a>
+      <li><a href="../api/gen_modules/stable_pretraining.callbacks.HardwareMonitor/#stable_pretraining.callbacks.HardwareMonitor.teardown">teardown() (stable_pretraining.callbacks.HardwareMonitor method)</a>
 
       <ul>
+        <li><a href="../api/gen_modules/stable_pretraining.data.DataModule/#stable_pretraining.data.DataModule.teardown">(stable_pretraining.data.DataModule method)</a>
+</li>
         <li><a href="../api/methods/capi/#stable_pretraining.methods.capi.CAPIEMA.teardown">(stable_pretraining.methods.capi.CAPIEMA method)</a>
 </li>
         <li><a href="../api/methods/ts2vec/#stable_pretraining.methods.ts2vec.TS2VecAveraging.teardown">(stable_pretraining.methods.ts2vec.TS2VecAveraging method)</a>
@@ -1917,6 +1949,8 @@
 </li>
       <li><a href="../api/gen_modules/stable_pretraining.registry.Registry/#stable_pretraining.registry.Registry.to_dataframe">to_dataframe() (stable_pretraining.registry.Registry method)</a>
 </li>
+  </ul></td>
+  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="../api/gen_modules/stable_pretraining.backbone.EvalOnly/#stable_pretraining.backbone.EvalOnly.train">train() (stable_pretraining.backbone.EvalOnly method)</a>
 
       <ul>
@@ -1925,8 +1959,6 @@
         <li><a href="../api/methods/ts2vec/#stable_pretraining.methods.TS2Vec.train">(stable_pretraining.methods.TS2Vec method)</a>
 </li>
       </ul></li>
-  </ul></td>
-  <td style="width: 33%; vertical-align: top;"><ul>
       <li><a href="../api/gen_modules/stable_pretraining.data.DataModule/#stable_pretraining.data.DataModule.train_dataloader">train_dataloader() (stable_pretraining.data.DataModule method)</a>
 </li>
       <li><a href="../api/gen_modules/stable_pretraining.callbacks.TrainerInfo/#stable_pretraining.callbacks.TrainerInfo">TrainerInfo (class in stable_pretraining.callbacks)</a>

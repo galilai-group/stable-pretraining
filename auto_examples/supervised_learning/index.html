@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Supervised Learning Example &#8212; stable-pretraining 0.1.dev1+g4b656717a documentation</title>
+    <title>Supervised Learning Example &#8212; stable-pretraining 0.1.dev1+g8abeb81a6 documentation</title>
   
   
   
@@ -43,7 +43,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../../_static/documentation_options.js?v=c4d655d4"></script>
+    <script src="../../_static/documentation_options.js?v=fe055825"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -175,7 +175,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g4b656717a documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+g8abeb81a6 documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -406,6 +406,8 @@
 <li class="toctree-l2"><a class="reference internal" href="../../api/gen_modules/stable_pretraining.callbacks.Sparsity/">Sparsity</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../api/gen_modules/stable_pretraining.callbacks.LiDAR/">LiDAR</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../api/gen_modules/stable_pretraining.callbacks.EarlyStopping/">EarlyStopping</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../api/gen_modules/stable_pretraining.callbacks.MFUMonitor/">MFUMonitor</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../api/gen_modules/stable_pretraining.callbacks.HardwareMonitor/">HardwareMonitor</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../api/gen_modules/stable_pretraining.callbacks.TrainerInfo/">TrainerInfo</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../api/gen_modules/stable_pretraining.callbacks.LoggingCallback/">LoggingCallback</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../api/gen_modules/stable_pretraining.callbacks.ModuleSummary/">ModuleSummary</a></li>
@@ -645,7 +647,6 @@ ImageNet-10, ImageNet-100, and ImageNet-1k.</p>
 </span>            <span class="n">train_dataset</span><span class="p">,</span> <span class="n">n_views</span><span class="o">=</span><span class="n">cfg</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">&quot;</span><span class="s2">n_views</span><span class="s2">&quot;</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span><span class="w">
 </span>        <span class="p">)</span><span class="p">,</span><span class="w">
 </span>        <span class="n">batch_size</span><span class="o">=</span><span class="n">cfg</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">&quot;</span><span class="s2">batch_size</span><span class="s2">&quot;</span><span class="p">,</span> <span class="mi">256</span><span class="p">)</span><span class="p">,</span><span class="w">
-</span>        <span class="n">num_workers</span><span class="o">=</span><span class="n">cfg</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">&quot;</span><span class="s2">num_workers</span><span class="s2">&quot;</span><span class="p">,</span> <span class="mi">10</span><span class="p">)</span><span class="p">,</span><span class="w">
 </span>        <span class="n">drop_last</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span><span class="w">
 </span>        <span class="n">pin_memory</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span><span class="w">
 </span>    <span class="p">)</span><span class="w">
@@ -660,7 +661,6 @@ ImageNet-10, ImageNet-100, and ImageNet-1k.</p>
 </span>            <span class="n">path</span><span class="o">=</span><span class="n">path</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="n">name</span><span class="p">,</span> <span class="n">split</span><span class="o">=</span><span class="s2">&quot;</span><span class="s2">validation</span><span class="s2">&quot;</span><span class="p">,</span> <span class="n">transform</span><span class="o">=</span><span class="n">val_transform</span><span class="w">
 </span>        <span class="p">)</span><span class="p">,</span><span class="w">
 </span>        <span class="n">batch_size</span><span class="o">=</span><span class="mi">256</span><span class="p">,</span><span class="w">
-</span>        <span class="n">num_workers</span><span class="o">=</span><span class="n">cfg</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">&quot;</span><span class="s2">num_workers</span><span class="s2">&quot;</span><span class="p">,</span> <span class="mi">10</span><span class="p">)</span><span class="p">,</span><span class="w">
 </span>    <span class="p">)</span><span class="w">
 </span>    <span class="k">return</span> <span class="n">train_loader</span><span class="p">,</span> <span class="n">val_loader</span><span class="p">,</span> <span class="n">num_classes</span><span class="w">
 </span><span class="w">
@@ -750,8 +750,13 @@ ImageNet-10, ImageNet-100, and ImageNet-1k.</p>
 </span>    <span class="n">trainer</span> <span class="o">=</span> <span class="n">pl</span><span class="o">.</span><span class="n">Trainer</span><span class="p">(</span><span class="w">
 </span>        <span class="n">max_epochs</span><span class="o">=</span><span class="n">cfg</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">&quot;</span><span class="s2">max_epochs</span><span class="s2">&quot;</span><span class="p">,</span> <span class="mi">100</span><span class="p">)</span><span class="p">,</span><span class="w">
 </span>        <span class="n">num_sanity_val_steps</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span><span class="w">
-</span>        <span class="n">callbacks</span><span class="o">=</span><span class="p">[</span><span class="n">lr_monitor</span><span class="p">,</span> <span class="n">linear_probe</span><span class="p">,</span> <span class="n">linear_probe_proj</span><span class="p">]</span><span class="p">,</span><span class="w">
-</span>        <span class="n">precision</span><span class="o">=</span><span class="s2">&quot;</span><span class="s2">16-mixed</span><span class="s2">&quot;</span><span class="p">,</span><span class="w">
+</span>        <span class="n">callbacks</span><span class="o">=</span><span class="p">[</span><span class="w">
+</span>            <span class="n">lr_monitor</span><span class="p">,</span><span class="w">
+</span>            <span class="n">linear_probe</span><span class="p">,</span><span class="w">
+</span>            <span class="n">linear_probe_proj</span><span class="p">,</span><span class="w">
+</span>            <a class="sphx-glr-backref-module-stable_pretraining-callbacks sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../../api/gen_modules/stable_pretraining.callbacks.MFUMonitor/#stable_pretraining.callbacks.MFUMonitor" title="stable_pretraining.callbacks.MFUMonitor"><span class="n">spt</span><span class="o">.</span><span class="n">callbacks</span><span class="o">.</span><span class="n">MFUMonitor</span></a><span class="p">(</span><span class="p">)</span><span class="p">,</span><span class="w">
+</span>        <span class="p">]</span><span class="p">,</span><span class="w">
+</span>        <span class="n">precision</span><span class="o">=</span><span class="s2">&quot;</span><span class="s2">bf16-mixed</span><span class="s2">&quot;</span><span class="p">,</span><span class="w">
 </span>        <span class="n">logger</span><span class="o">=</span><span class="n">logger</span><span class="p">,</span><span class="w">
 </span>        <span class="n">sync_batchnorm</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span><span class="w">
 </span>        <span class="n">enable_checkpointing</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span><span class="w">

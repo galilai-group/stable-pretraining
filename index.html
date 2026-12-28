@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>stable-pretraining &#8212; stable-pretraining 0.1.dev1+g4b656717a documentation</title>
+    <title>stable-pretraining &#8212; stable-pretraining 0.1.dev1+g8abeb81a6 documentation</title>
   
   
   
@@ -43,7 +43,7 @@
   <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="_static/documentation_options.js?v=c4d655d4"></script>
+    <script src="_static/documentation_options.js?v=fe055825"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/sg-tags.js?v=d80f6fa4"></script>
@@ -182,7 +182,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g4b656717a documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+g8abeb81a6 documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -413,6 +413,8 @@
 <li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.callbacks.Sparsity/">Sparsity</a></li>
 <li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.callbacks.LiDAR/">LiDAR</a></li>
 <li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.callbacks.EarlyStopping/">EarlyStopping</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.callbacks.MFUMonitor/">MFUMonitor</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.callbacks.HardwareMonitor/">HardwareMonitor</a></li>
 <li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.callbacks.TrainerInfo/">TrainerInfo</a></li>
 <li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.callbacks.LoggingCallback/">LoggingCallback</a></li>
 <li class="toctree-l2"><a class="reference internal" href="api/gen_modules/stable_pretraining.callbacks.ModuleSummary/">ModuleSummary</a></li>
@@ -606,7 +608,8 @@
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#data">1 - Data</a><ul class="nav section-nav flex-column">
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#gpu-side-batched-augmentation-gpu-transform">GPU-side batched augmentation (<code class="docutils literal notranslate"><span class="pre">gpu_transform</span></code>)</a><ul class="nav section-nav flex-column">
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#before-torchvision-augmentation-in-cpu-workers">Before — torchvision augmentation in CPU workers</a></li>
-<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#after-same-augs-batched-on-the-gpu">After — same augs, batched on the GPU</a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#after-nothing-to-change">After — nothing to change</a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#your-own-gpu-pipeline">Your own GPU pipeline</a></li>
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#what-changed">What changed</a></li>
 </ul>
 </li>
@@ -926,24 +929,40 @@ views on the CPU side.</p>
 </pre></div>
 </div>
 </section>
-<section id="after-same-augs-batched-on-the-gpu">
-<h5>After — same augs, batched on the GPU<a class="headerlink" href="#after-same-augs-batched-on-the-gpu" title="Link to this heading">#</a></h5>
+<section id="after-nothing-to-change">
+<h5>After — nothing to change<a class="headerlink" href="#after-nothing-to-change" title="Link to this heading">#</a></h5>
+<p>On CUDA, stable-pretraining already does the slow part of this pipeline on the GPU. The
+data workers decode, crop and draw every random choice; jitter, grayscale, blur,
+solarize, flips and normalization are then applied to the whole batch. The images are the
+same up to rounding: this is checked on a few of your samples when training starts.</p>
+<p>Data workers, pinned memory, <code class="docutils literal notranslate"><span class="pre">bf16-mixed</span></code> and <code class="docutils literal notranslate"><span class="pre">torch.compile</span></code> are also chosen for you when
+you don’t set them. The <code class="docutils literal notranslate"><span class="pre">Speed</span></code> section of the log lists every choice and its reason, and
+whatever fails is dropped with a warning. Debug without them with
+<code class="docutils literal notranslate"><span class="pre">spt.set(auto_speedup=False)</span></code>.</p>
+<p>Add <code class="docutils literal notranslate"><span class="pre">spt.callbacks.MFUMonitor()</span></code> to see how busy the GPU is, and run
+<code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">benchmarks/mfu_bound.py</span> <span class="pre">your_script.py</span></code> to see how far you are from bare PyTorch.</p>
+</section>
+<section id="your-own-gpu-pipeline">
+<h5>Your own GPU pipeline<a class="headerlink" href="#your-own-gpu-pipeline" title="Link to this heading">#</a></h5>
 <p>The CPU transform shrinks to “decode + resize”. The augmentation chain
 runs on the GPU, and <code class="docutils literal notranslate"><span class="pre">StackedMultiView</span></code> produces N views from one
 source tensor in a single chain call (symmetric SSL — Barlow Twins,
 SimCLR, VICReg, NNCLR, LeJEPA).</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">stable_pretraining.data</span><span class="w"> </span><span class="kn">import</span> <span class="n">transforms</span><span class="p">,</span> <span class="n">gpu_transforms</span> <span class="k">as</span> <span class="n">gt</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">torch</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">stable_pretraining.data</span><span class="w"> </span><span class="kn">import</span> <span class="n">transforms</span><span class="p">,</span> <span class="n">gpu_transforms</span> <span class="k">as</span> <span class="n">gt</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">stable_pretraining</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">spt</span>
 
-<span class="c1"># CPU side: just decode + resize. rgb=True folds in the old RGB() call.</span>
+<span class="c1"># CPU side: just decode + resize. rgb=True folds in the old RGB() call, and</span>
+<span class="c1"># uint8 pixels make batches 4x smaller to collate and copy than float32.</span>
 <span class="n">cpu_transform</span> <span class="o">=</span> <span class="n">transforms</span><span class="o">.</span><span class="n">Compose</span><span class="p">(</span>
-    <span class="n">transforms</span><span class="o">.</span><span class="n">Resize</span><span class="p">((</span><span class="mi">256</span><span class="p">,</span> <span class="mi">256</span><span class="p">)),</span>
-    <span class="n">transforms</span><span class="o">.</span><span class="n">ToImage</span><span class="p">(</span><span class="n">rgb</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">scale</span><span class="o">=</span><span class="kc">True</span><span class="p">),</span>
+    <span class="n">transforms</span><span class="o">.</span><span class="n">ToImage</span><span class="p">(</span><span class="n">rgb</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">uint8</span><span class="p">,</span> <span class="n">scale</span><span class="o">=</span><span class="kc">False</span><span class="p">),</span>
+    <span class="n">transforms</span><span class="o">.</span><span class="n">Resize</span><span class="p">((</span><span class="mi">320</span><span class="p">,</span> <span class="mi">320</span><span class="p">)),</span>
 <span class="p">)</span>
 
 <span class="c1"># GPU side: same six augs, batched on device.</span>
 <span class="n">train_aug</span> <span class="o">=</span> <span class="n">gt</span><span class="o">.</span><span class="n">StackedMultiView</span><span class="p">(</span>
     <span class="n">gt</span><span class="o">.</span><span class="n">GPUCompose</span><span class="p">([</span>
+        <span class="n">gt</span><span class="o">.</span><span class="n">GPUToFloat</span><span class="p">(),</span>
         <span class="n">gt</span><span class="o">.</span><span class="n">GPURandomResizedCrop</span><span class="p">(</span><span class="n">size</span><span class="o">=</span><span class="mi">224</span><span class="p">,</span> <span class="n">scale</span><span class="o">=</span><span class="p">(</span><span class="mf">0.08</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">)),</span>
         <span class="n">gt</span><span class="o">.</span><span class="n">GPURandomHorizontalFlip</span><span class="p">(</span><span class="n">p</span><span class="o">=</span><span class="mf">0.5</span><span class="p">),</span>
         <span class="n">gt</span><span class="o">.</span><span class="n">GPUColorJitter</span><span class="p">(</span><span class="mf">0.4</span><span class="p">,</span> <span class="mf">0.4</span><span class="p">,</span> <span class="mf">0.2</span><span class="p">,</span> <span class="mf">0.1</span><span class="p">,</span> <span class="n">p</span><span class="o">=</span><span class="mf">0.8</span><span class="p">),</span>
@@ -951,7 +970,7 @@ SimCLR, VICReg, NNCLR, LeJEPA).</p>
         <span class="n">gt</span><span class="o">.</span><span class="n">GPUGaussianBlur</span><span class="p">(</span><span class="n">kernel_size</span><span class="o">=</span><span class="mi">23</span><span class="p">,</span> <span class="n">p</span><span class="o">=</span><span class="mf">0.5</span><span class="p">),</span>
         <span class="n">gt</span><span class="o">.</span><span class="n">GPUNormalize</span><span class="p">(</span><span class="n">mean</span><span class="o">=</span><span class="p">[</span><span class="mf">0.485</span><span class="p">,</span> <span class="mf">0.456</span><span class="p">,</span> <span class="mf">0.406</span><span class="p">],</span> <span class="n">std</span><span class="o">=</span><span class="p">[</span><span class="mf">0.229</span><span class="p">,</span> <span class="mf">0.224</span><span class="p">,</span> <span class="mf">0.225</span><span class="p">]),</span>
     <span class="p">]),</span>
-    <span class="n">n_views</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>        <span class="c1"># use 8 for LeJEPA multi-view; or use gt.MultiView([c1, c2, ...]) for asymmetric methods like BYOL / DINO</span>
+    <span class="n">n_views</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>        <span class="c1"># use 8 for LeJEPA multi-view; use gt.MultiView([c1, c2, ...]) for asymmetric views (BYOL)</span>
 <span class="p">)</span>
 
 <span class="n">train_ds</span> <span class="o">=</span> <span class="n">spt</span><span class="o">.</span><span class="n">data</span><span class="o">.</span><span class="n">HFDataset</span><span class="p">(</span>
@@ -1162,6 +1181,12 @@ DataLoader workers never serialise the nn.Module.</p>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">ModuleSummary</span></code></p></td>
 <td><p>Logs detailed parameter statistics (trainable, frozen, per-layer) at the start of training.</p></td>
 </tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">MFUMonitor</span></code></p></td>
+<td><p>Logs model FLOPs utilization (MFU), samples/s, step time and how often the GPU runs out of work, without slowing training down, and warns about the cause. Add it with <code class="docutils literal notranslate"><span class="pre">spt.callbacks.MFUMonitor()</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">HardwareMonitor</span></code></p></td>
+<td><p>Logs CPU, RAM, disk, network and GPU usage in the background (on by default).</p></td>
+</tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">TrainerInfo</span></code></p></td>
 <td><p>Links trainer to DataModule and logs trainer configuration.</p></td>
 </tr>
@@ -1359,22 +1384,27 @@ DataLoader workers never serialise the nn.Module.</p>
 <td><p><code class="docutils literal notranslate"><span class="pre">0</span></code></p></td>
 <td><p>Which distributed rank(s) may produce log output.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">default_callbacks</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">auto_speedup</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">bool</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">True</span></code></p></td>
+<td><p>Choose the speed settings you left out: data workers, pinned memory, augmentations on the GPU, <code class="docutils literal notranslate"><span class="pre">bf16-mixed</span></code> and <code class="docutils literal notranslate"><span class="pre">torch.compile</span></code>. Each choice is logged and falls back to plain behavior on failure. Set to <code class="docutils literal notranslate"><span class="pre">False</span></code> to debug.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">default_callbacks</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">dict</span></code></p></td>
 <td><p>all enabled</p></td>
-<td><p>Toggle individual default callbacks: <code class="docutils literal notranslate"><span class="pre">&quot;progress_bar&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;registry&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;logging&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;env_dump&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;trainer_info&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;sklearn_checkpoint&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;wandb_checkpoint&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;module_summary&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;slurm_info&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;unused_params&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;hf_checkpoint&quot;</span></code>.</p></td>
+<td><p>Toggle individual default callbacks: <code class="docutils literal notranslate"><span class="pre">&quot;progress_bar&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;registry&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;logging&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;env_dump&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;trainer_info&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;sklearn_checkpoint&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;wandb_checkpoint&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;module_summary&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;slurm_info&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;unused_params&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;hf_checkpoint&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;hardware_monitor&quot;</span></code>.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">default_loggers</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">default_loggers</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">dict</span></code></p></td>
 <td><p>all enabled</p></td>
 <td><p>Toggle default loggers: <code class="docutils literal notranslate"><span class="pre">&quot;registry&quot;</span></code> (SQLite run registry + per-step CSV logger, added as a pair).</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">cache_dir</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">cache_dir</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">str</span></code> or <code class="docutils literal notranslate"><span class="pre">None</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">None</span></code> (or <code class="docutils literal notranslate"><span class="pre">SPT_CACHE_DIR</span></code> env var)</p></td>
 <td><p>Root directory for all training outputs. See <a class="reference internal" href="#output-directory-cache-dir">Output Directory</a> below.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">requeue_checkpoint</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">requeue_checkpoint</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">bool</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">True</span></code></p></td>
 <td><p>Auto-add a <code class="docutils literal notranslate"><span class="pre">last.ckpt</span></code> checkpoint every epoch for SLURM requeue. Set to <code class="docutils literal notranslate"><span class="pre">False</span></code> to save time/disk when preemption is not a concern. Only applies when <code class="docutils literal notranslate"><span class="pre">cache_dir</span></code> is set.</p></td>
@@ -2280,7 +2310,8 @@ loading, <code class="docutils literal notranslate"><span class="pre">Module</sp
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#data">1 - Data</a><ul class="nav section-nav flex-column">
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#gpu-side-batched-augmentation-gpu-transform">GPU-side batched augmentation (<code class="docutils literal notranslate"><span class="pre">gpu_transform</span></code>)</a><ul class="nav section-nav flex-column">
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#before-torchvision-augmentation-in-cpu-workers">Before — torchvision augmentation in CPU workers</a></li>
-<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#after-same-augs-batched-on-the-gpu">After — same augs, batched on the GPU</a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#after-nothing-to-change">After — nothing to change</a></li>
+<li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#your-own-gpu-pipeline">Your own GPU pipeline</a></li>
 <li class="toc-h5 nav-item toc-entry"><a class="reference internal nav-link" href="#what-changed">What changed</a></li>
 </ul>
 </li>

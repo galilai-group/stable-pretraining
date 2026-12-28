@@ -25,7 +25,7 @@ This example demonstrates how to train models using supervised learning
 with stable-pretraining, including support for various datasets like
 ImageNet-10, ImageNet-100, and ImageNet-1k.
 
-.. GENERATED FROM PYTHON SOURCE LINES 9-175
+.. GENERATED FROM PYTHON SOURCE LINES 9-178
 
 .. code-block:: Python
 
@@ -73,7 +73,6 @@ ImageNet-10, ImageNet-100, and ImageNet-1k.
                 train_dataset, n_views=cfg.get("n_views", 1)
             ),
             batch_size=cfg.get("batch_size", 256),
-            num_workers=cfg.get("num_workers", 10),
             drop_last=True,
             pin_memory=True,
         )
@@ -88,7 +87,6 @@ ImageNet-10, ImageNet-100, and ImageNet-1k.
                 path=path, name=name, split="validation", transform=val_transform
             ),
             batch_size=256,
-            num_workers=cfg.get("num_workers", 10),
         )
         return train_loader, val_loader, num_classes
 
@@ -178,8 +176,13 @@ ImageNet-10, ImageNet-100, and ImageNet-1k.
         trainer = pl.Trainer(
             max_epochs=cfg.get("max_epochs", 100),
             num_sanity_val_steps=1,
-            callbacks=[lr_monitor, linear_probe, linear_probe_proj],
-            precision="16-mixed",
+            callbacks=[
+                lr_monitor,
+                linear_probe,
+                linear_probe_proj,
+                spt.callbacks.MFUMonitor(),
+            ],
+            precision="bf16-mixed",
             logger=logger,
             sync_batchnorm=True,
             enable_checkpointing=False,
