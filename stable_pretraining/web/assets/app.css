@@ -310,7 +310,9 @@ body {
   font-variant-numeric: tabular-nums;
   font-weight: 550; cursor: text;
 }
+.run-meta { display: flex; align-items: baseline; gap: 8px; }
 .run-id-hint {
+  flex: 1;
   font-size: var(--text-xs); color: var(--muted);
   overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
   font-variant-numeric: tabular-nums;
@@ -333,7 +335,7 @@ body {
 .run-status.completed { color: var(--good); }
 .run-status.failed    { color: var(--bad); }
 .run-status.running   { color: var(--accent); }
-.run-status.stale     { color: var(--warn, #f59e0b); }
+.run-status.stale     { color: var(--warn); }
 .run-dur {
   font-size: var(--text-xs); color: var(--muted-2);
   font-variant-numeric: tabular-nums;
@@ -947,7 +949,7 @@ body {
 .rt-run-label {
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 120px;
+  max-width: min(260px, 55vw);
 }
 
 /* ---- media panels --------------------------------------------------- */

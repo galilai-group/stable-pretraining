@@ -10,6 +10,8 @@
     runs: new Map(),         // run_id -> sidecar summary
     metrics: new Map(),      // run_id -> {metrics: {name: {step, epoch, y}}}
     media: new Map(),        // run_id -> [event, ...]  (parsed media.jsonl)
+    labels: new Map(),       // labels for the selected, filtered runs
+    listLabels: new Map(),   // labels for the sidebar, including unselected runs
     visible: new Set(),      // visible run_ids
     charts: new Map(),       // metric_name -> {panel, plot, configKey}
     mediaPanels: new Map(),  // tag -> {panel, type, step}
@@ -89,7 +91,6 @@
     // Force chart rebuild: configKey reset triggers fresh uPlot creation
     // which picks up the new themed colors via getComputedStyle.
     for (const e of state.charts.values()) e.configKey = '';
-    colorCache.clear();
     state._lastListKey = null;
     if (state.runs.size > 0) renderRunList();
     if (state.detailRunId) renderDetail();
@@ -222,8 +223,8 @@
       const r = state.runs.get(id);
       return r && r.has_media;
     });
-    await Promise.all([...needMetrics.map(fetchMetrics), ...needMedia.map(fetchMedia)]);
     renderRunList();
+    await Promise.all([...needMetrics.map(fetchMetrics), ...needMedia.map(fetchMedia)]);
     scheduleRerender();
     if (state.activeTab === 'out' || state.activeTab === 'err') {
       await refreshLogStreamsForVisibleRuns();
@@ -231,25 +232,32 @@
     }
   }
 
-  // ---- color: stable hash → HSL ----------------------------------------
+  function runTitle(id) {
+    const name = state.runs.get(id)?.display_name;
+    return name && name !== id ? `${name}\n${id}` : id;
+  }
 
-  const colorCache = new Map();
-  function runColor(id) {
-    let c = colorCache.get(id);
-    if (c) return c;
-    let h = 2166136261;
-    for (let i = 0; i < id.length; i++) {
-      h ^= id.charCodeAt(i);
-      h = Math.imul(h, 16777619);
+  // Keep each selected run's slot while other runs are added or removed.
+  const colorSlots = new Map();
+  const hues = [211, 28, 160, 331, 261, 49, 187, 4, 97, 296];
+  function assignRunColors() {
+    for (const id of colorSlots.keys()) {
+      if (!state.visible.has(id)) colorSlots.delete(id);
     }
-    const hue = ((h ^ (h >>> 16)) >>> 0) % 360;
-    // Brighter on dark, slightly darker/saturated on light for contrast.
-    const isLight = state.theme === 'light';
-    const sat = isLight ? '70%' : '75%';
-    const lum = isLight ? '36%' : '68%';
-    c = `hsl(${hue} ${sat} ${lum})`;
-    colorCache.set(id, c);
-    return c;
+    const used = new Set(colorSlots.values());
+    let slot = 0;
+    for (const id of state.visible) {
+      if (colorSlots.has(id)) continue;
+      while (used.has(slot)) slot++;
+      colorSlots.set(id, slot++);
+    }
+  }
+
+  function runColor(id) {
+    const slot = colorSlots.get(id);
+    if (slot == null) return 'var(--muted)';
+    const hue = (hues[slot % hues.length] + Math.floor(slot / hues.length) * 137.508) % 360;
+    return state.theme === 'light' ? `hsl(${hue} 76% 36%)` : `hsl(${hue} 80% 68%)`;
   }
 
   // ---- API --------------------------------------------------------------
@@ -393,6 +401,7 @@
     // the full id covers searching by the bare hash, by the date/time prefix,
     // or by any path fragment. Also search run_dir (absolute path), tags,
     // notes, hparams keys+values, and summary values.
+    if ((run.display_name || '').toLowerCase().includes(q)) return true;
     if ((run.run_id || '').toLowerCase().includes(q)) return true;
     if ((run.run_dir || '').toLowerCase().includes(q)) return true;
     if ((run.status || '').toLowerCase().includes(q)) return true;
@@ -716,23 +725,25 @@
     }
     row.appendChild(dot);
 
-    // Name column: primary display_name + optional dimmed run_id hint.
     const nameWrap = document.createElement('div');
     nameWrap.className = 'run-name';
 
     const displayEl = document.createElement('div');
     displayEl.className = 'run-display-name';
-    displayEl.textContent = r.display_name || r.run_id;
-    displayEl.title = `${r.run_id}\n${r.run_dir || ''}`;
+    displayEl.textContent = state.listLabels.get(r.run_id);
+    displayEl.title = runTitle(r.run_id);
     nameWrap.appendChild(displayEl);
 
+    const meta = document.createElement('div');
+    meta.className = 'run-meta';
+    nameWrap.appendChild(meta);
     const description = [r.hparams?.method, r.hparams?.dataset].filter(Boolean).join(' · ');
     if (description || (r.display_name && r.display_name !== r.run_id)) {
       const hint = document.createElement('div');
       hint.className = 'run-id-hint';
       hint.textContent = description || r.run_id;
       hint.title = r.run_id;
-      nameWrap.appendChild(hint);
+      meta.appendChild(hint);
     }
 
     // Double-click on the display name starts inline editing.
@@ -753,13 +764,16 @@
         const val = input.value.trim();
         input.replaceWith(displayEl);
         if (val && val !== prev) {
-          displayEl.textContent = val;
-          const run = state.runs.get(r.run_id);
-          if (run) run.display_name = val;
+          const rename = name => {
+            const run = state.runs.get(r.run_id);
+            if (!run) return;
+            run.display_name = name;
+            renderRunList();
+            scheduleRerender();
+          };
+          rename(val);
           patchRunMeta(r.run_id, { display_name: val }).catch(err => {
-            displayEl.textContent = prev;
-            const cur = state.runs.get(r.run_id);
-            if (cur) cur.display_name = prev;
+            rename(prev);
             showToast(`Rename failed — ${err.message || 'server error'}`);
           });
         }
@@ -778,7 +792,7 @@
       const es = effectiveStatus(r);
       st.className = `run-status ${es}`;
       st.textContent = es;
-      row.appendChild(st);
+      meta.appendChild(st);
     }
 
     if (r.status === 'running' || r.ended_at) {
@@ -786,7 +800,7 @@
       dur.className = 'run-dur';
       dur.dataset.runId = r.run_id;
       dur.textContent = fmtRunDur(r) || '';
-      row.appendChild(dur);
+      meta.appendChild(dur);
     }
 
     const info = document.createElement('button');
@@ -810,6 +824,9 @@
     const el = document.getElementById('run-list');
     const q = state.search.toLowerCase();
     const filtered = [...state.runs.values()].filter(r => passesFilters(r) && matches(r, q));
+    state.listLabels = runLabels(filtered);
+    state.labels = runLabels(effectivelyVisible().map(id => state.runs.get(id)));
+    assignRunColors();
     const sorted = sortRuns(filtered);
     const { groups, ungrouped } = partitionRuns(sorted);
 
@@ -845,6 +862,8 @@
         if (!row) continue;
         row.classList.toggle('visible', state.visible.has(r.run_id));
         row.classList.toggle('loading', _loading.has(r.run_id));
+        const dot = row.querySelector('.run-dot:not(.stale)');
+        if (dot) dot.style.background = runColor(r.run_id);
       }
       return;
     }
@@ -935,6 +954,7 @@
         const r = state.runs.get(id);
         return r && r.has_media;
       });
+      renderRunList();
       await Promise.all([
         ...needMetrics.map(fetchMetrics),
         ...needMedia.map(fetchMedia),
@@ -1093,7 +1113,7 @@
     const mediaTags = visibleMediaTags();
     const allTags = [...new Set([...metrics, ...mediaTags.keys()])];
 
-    if (allTags.length === 0 && state.combinedCharts.length === 0) {
+    if (!allTags.length && (!state.labels.size || !state.combinedCharts.length)) {
       for (const { plot } of state.charts.values()) plot?.destroy();
       state.charts.clear();
       for (const { panel } of state.mediaPanels.values()) panel.remove();
@@ -1334,8 +1354,8 @@
       dot.style.background = runColor(run.run_id);
       const lbl = document.createElement('span');
       lbl.className = 'rt-run-label';
-      lbl.textContent = run.display_name || run.run_id;
-      lbl.title = run.run_id;
+      lbl.textContent = state.labels.get(run.run_id);
+      lbl.title = runTitle(run.run_id);
       idTd.append(dot, lbl);
       tr.appendChild(idTd);
 
@@ -1369,10 +1389,10 @@
     off.width  = srcCanvas.width + PAD * 2;
     off.height = srcCanvas.height + TITLE_H + PAD * 2;
     const ctx = off.getContext('2d');
-    ctx.fillStyle = cssVar('surface') || '#11151c';
+    ctx.fillStyle = cssVar('surface');
     ctx.fillRect(0, 0, off.width, off.height);
     ctx.font = `600 ${Math.round(16 * dpr)}px ${cssVar('sans')}`;
-    ctx.fillStyle = cssVar('text-strong') || '#f1f5f9';
+    ctx.fillStyle = cssVar('text-strong');
     ctx.fillText(displayName || metricName, PAD, PAD + Math.round(15 * dpr));
     ctx.drawImage(srcCanvas, PAD, TITLE_H + PAD);
     const fileName = (displayName || metricName).replace(/[/\\:*?"<>|]/g, '_') + '.png';
@@ -1556,7 +1576,7 @@
     // user sees as a jump back to the top. Reusing the existing element
     // and just swapping ``.src`` keeps dimensions stable across ticks.
     const body = entry.panel.querySelector('.media-body');
-    if (!entry.rowEls) entry.rowEls = new Map(); // runId -> {row, head, stepEl, mediaEl, type, captionEl}
+    if (!entry.rowEls) entry.rowEls = new Map(); // runId -> {row, dot, lab, stepEl, mediaEl, type, captionEl}
 
     const seen = new Set();
     for (const { runId, events } of perRun) {
@@ -1577,21 +1597,22 @@
         head.className = 'media-row-head';
         const dot = document.createElement('span');
         dot.className = 'run-dot';
-        dot.style.background = runColor(runId);
         head.appendChild(dot);
         const lab = document.createElement('span');
         lab.className = 'media-row-label';
-        lab.textContent = runId;
-        lab.title = runId;
         head.appendChild(lab);
         const stepEl = document.createElement('span');
         stepEl.className = 'media-row-step';
         head.appendChild(stepEl);
         row.appendChild(head);
         body.appendChild(row);
-        r = { row, head, stepEl, mediaEl: null, type: null, captionEl: null };
+        r = { row, dot, lab, stepEl, mediaEl: null, type: null, captionEl: null };
         entry.rowEls.set(runId, r);
       }
+
+      r.dot.style.background = runColor(runId);
+      r.lab.textContent = state.labels.get(runId);
+      r.lab.title = runTitle(runId);
 
       if (chosen) {
         r.stepEl.textContent = `@${chosen.step}`;
@@ -1606,9 +1627,6 @@
           if (r.mediaEl.dataset.spurl !== url) {
             r.mediaEl.src = url;
             r.mediaEl.dataset.spurl = url;
-            if (chosen.type === 'image') {
-              r.mediaEl.alt = `${runId} @ step ${chosen.step}`;
-            }
           }
         } else {
           if (r.mediaEl) r.mediaEl.remove();
@@ -1623,15 +1641,9 @@
             mediaEl = document.createElement('img');
             mediaEl.loading = 'lazy';
             mediaEl.decoding = 'async';
-            mediaEl.alt = `${runId} @ step ${chosen.step}`;
-            // Click → open in fullscreen lightbox. Videos already have
-            // a native fullscreen button via ``controls``; this gives
-            // images parity.
             mediaEl.addEventListener('click', () => {
-              const cap = chosen.caption
-                ? `${runId} @ step ${chosen.step} — ${chosen.caption}`
-                : `${runId} @ step ${chosen.step}`;
-              openLightbox(mediaEl.src, cap);
+              const caption = r.captionEl?.textContent;
+              openLightbox(mediaEl.src, caption ? `${mediaEl.alt} — ${caption}` : mediaEl.alt);
             });
           }
           mediaEl.className = 'media-content';
@@ -1640,6 +1652,9 @@
           r.row.appendChild(mediaEl);
           r.mediaEl = mediaEl;
           r.type = chosen.type;
+        }
+        if (chosen.type === 'image') {
+          r.mediaEl.alt = `${r.lab.textContent} @ step ${chosen.step}`;
         }
         // Caption (create / update / remove)
         if (chosen.caption) {
@@ -1734,16 +1749,16 @@
       const arr = new Array(xs.length).fill(null);
       for (let i = 0; i < s.xs.length; i++) arr[xIdx.get(s.xs[i])] = s.ys[i];
       data.push(emaSmooth(arr, state.smoothing));
-      let label = s.id;
+      let label = state.labels.get(s.id);
       if (gKey) {
         const run = state.runs.get(s.id);
         const gv = run ? valueAt(run, state.groupBy) : null;
         const gShown = gv == null || gv === '' ? '(none)' : String(gv);
-        label = `${gKey}=${gShown} · ${s.id}`;
+        label = `${gKey}=${gShown} · ${label}`;
       }
       seriesCfg.push({
         label,
-        runId: s.id, // used by the in-chart tooltip as the row label
+        runId: s.id,
         stroke: runColor(s.id),
         width: 1.8,
         points: { show: u => u.data[0].length === 1, size: 7 },
@@ -1755,7 +1770,7 @@
       const raw = s.ys.filter(v => v != null && isFinite(v));
       const lastVal = raw.length ? raw[raw.length - 1] : null;
       const bestVal = raw.length ? (lower ? Math.min(...raw) : Math.max(...raw)) : null;
-      return { id: s.id, lastVal, bestVal };
+      return { lastVal, bestVal };
     });
     return { data, seriesCfg, runIds: series.map(s => s.id), seriesStats };
   }
@@ -1788,7 +1803,7 @@
   function buildCombinedChartData(metricNames, runIds) {
     const series = [];
     const xUnion = new Set();
-    const multiRun = runIds.length > 1;
+    const dashes = [[], [7, 4], [2, 3], [7, 3, 2, 3]];
     for (const metricName of metricNames) {
       for (const id of runIds) {
         const m = state.metrics.get(id);
@@ -1817,11 +1832,11 @@
       const arr = new Array(xs.length).fill(null);
       for (let i = 0; i < s.xs.length; i++) arr[xIdx.get(s.xs[i])] = s.ys[i];
       data.push(emaSmooth(arr, state.smoothing));
-      const label = multiRun ? `${s.metricName} · ${s.id}` : s.metricName;
       seriesCfg.push({
-        label,
-        runId: label,
-        stroke: runColor(multiRun ? `${s.metricName}:${s.id}` : s.metricName),
+        label: `${s.metricName} · ${state.labels.get(s.id)}`,
+        runId: s.id,
+        stroke: runColor(s.id),
+        dash: dashes[metricNames.indexOf(s.metricName) % dashes.length],
         width: 1.8,
         points: { show: u => u.data[0].length === 1, size: 7 },
         spanGaps: true,
@@ -1831,8 +1846,7 @@
       const raw = s.ys.filter(v => v != null && isFinite(v));
       const lastVal = raw.length ? raw[raw.length - 1] : null;
       const bestVal = raw.length ? Math.max(...raw) : null;
-      const label = multiRun ? `${s.metricName} · ${s.id}` : s.metricName;
-      return { id: label, lastVal, bestVal };
+      return { lastVal, bestVal };
     });
     return { data, seriesCfg, seriesStats };
   }
@@ -1867,7 +1881,7 @@
     dlBtn.className = 'chart-download-btn icon-btn';
     dlBtn.type = 'button';
     dlBtn.title = 'download chart as PNG';
-    dlBtn.textContent = '⬇';
+    dlBtn.textContent = '↓';
     dlBtn.addEventListener('click', () => {
       downloadChartPNG('__combined__/' + combinedId, 'Combined: ' + shortNames.join(', '));
     });
@@ -1911,7 +1925,7 @@
       }
       container.appendChild(entry.panel);
       const { data, seriesCfg, seriesStats } = buildCombinedChartData(combined.metrics, visibleIds);
-      const configKey = JSON.stringify([visibleIds, combined.metrics, state.xAxis, state.logY, state.theme]);
+      const configKey = JSON.stringify([seriesCfg, combined.metrics, state.xAxis, state.logY, state.theme]);
       if (seriesCfg.length <= 1) {
         if (entry.plot) { entry.plot.destroy(); entry.plot = null; entry.configKey = ''; }
         updateAnnotTable(key, entry, [], []);
@@ -2005,7 +2019,7 @@
             if (kIdx < 0) continue;
             const y = arr[kIdx];
             const color = typeof s.stroke === 'function' ? s.stroke(u, i) : s.stroke;
-            rows.push({ color, label: state.runs.get(s.runId)?.display_name || s.label, value: y });
+            rows.push({ color, label: s.label, value: y });
           }
           if (rows.length === 0) {
             tip.style.display = 'none';
@@ -2074,8 +2088,8 @@
   }
 
   function makeUplotOpts(name, width, seriesCfg, resetBtn) {
-    const muted = cssVar('muted') || '#8aa0b8';
-    const grid = cssVar('grid') || '#1f2630';
+    const muted = cssVar('muted');
+    const grid = cssVar('grid');
     return {
       width,
       height: 240,
@@ -2146,7 +2160,7 @@
     annot.appendChild(hdr);
 
     for (let i = 0; i < seriesStats.length; i++) {
-      const { id, lastVal, bestVal } = seriesStats[i];
+      const { lastVal, bestVal } = seriesStats[i];
       const seriesIdx = i + 1;
       const s = seriesCfg[seriesIdx];
       if (!s) continue;
@@ -2155,7 +2169,7 @@
 
       const row = document.createElement('div');
       row.className = 'chart-annot-row' + (isBest ? ' annot-best' : '');
-      row.title = id;
+      row.title = runTitle(s.runId);
 
       const dot = document.createElement('span');
       dot.className = 'annot-dot';
@@ -2163,7 +2177,7 @@
 
       const label = document.createElement('span');
       label.className = 'annot-label';
-      label.textContent = state.runs.get(id)?.display_name || id;
+      label.textContent = s.label;
 
       const lastEl = document.createElement('span');
       lastEl.className = 'annot-val';
@@ -2202,7 +2216,7 @@
       return;
     }
 
-    const configKey = JSON.stringify([runIds, state.xAxis, state.logY, state.groupBy, state.theme]);
+    const configKey = JSON.stringify([seriesCfg, state.xAxis, state.logY, state.theme]);
 
     if (entry.plot && entry.configKey === configKey) {
       entry.plot.setData(data);
@@ -2261,9 +2275,8 @@
     const wrap = document.createElement('div');
     wrap.className = 'status-bars';
     const colors = {
-      completed: '#34d399', running: '#22d3ee',
-      stale: '#f59e0b',
-      failed: '#f87171', unknown: '#6b7280',
+      completed: 'var(--good)', running: 'var(--accent)',
+      stale: 'var(--warn)', failed: 'var(--bad)',
     };
     const order = ['completed', 'running', 'stale', 'failed'];
     const seen = new Set(Object.keys(counts));
@@ -2284,7 +2297,7 @@
       const fill = document.createElement('div');
       fill.className = 'status-bar-fill';
       fill.style.width = `${pct}%`;
-      fill.style.background = colors[s] || '#6b7280';
+      fill.style.background = colors[s] || 'var(--muted)';
       track.appendChild(fill);
       const cnt = document.createElement('div');
       cnt.className = 'status-bar-count';
@@ -2307,7 +2320,7 @@
     const cloud = document.createElement('div');
     cloud.className = 'tag-cloud';
     if (tagCounts.size === 0) {
-      cloud.style.color = '#6b7280';
+      cloud.style.color = 'var(--muted)';
       cloud.style.fontSize = '12px';
       cloud.textContent = 'no tags';
       return cloud;
@@ -2341,7 +2354,7 @@
     return cloud;
   }
 
-  function makeRecentRunItem(r) {
+  function makeRecentRunItem(r, label) {
     const row = document.createElement('div');
     row.className = 'recent-run';
     const dot = document.createElement('div');
@@ -2357,8 +2370,8 @@
     row.appendChild(dot);
     const name = document.createElement('div');
     name.className = 'recent-run-name';
-    name.textContent = r.display_name || r.run_id;
-    name.title = `${r.run_id}\n${r.run_dir || ''}`;
+    name.textContent = label;
+    name.title = runTitle(r.run_id);
     row.appendChild(name);
     if (r.status) {
       const st = document.createElement('div');
@@ -2400,11 +2413,11 @@
     const bars = uPlot.paths.bars
       ? uPlot.paths.bars({ size: [0.7, 80], align: 0 })
       : undefined;
-    const muted  = cssVar('muted')  || '#8aa0b8';
-    const grid   = cssVar('grid')   || '#1f2630';
-    const accent = cssVar('accent') || '#22d3ee';
-    const bad    = cssVar('bad')    || '#f87171';
-    const warn   = cssVar('warn')   || '#f59e0b';
+    const muted  = cssVar('muted');
+    const grid   = cssVar('grid');
+    const accent = cssVar('accent');
+    const bad    = cssVar('bad');
+    const warn   = cssVar('warn');
     new uPlot({
       hooks: { ready: [redrawAfterFonts] },
       width, height: 180,
@@ -2523,8 +2536,8 @@
     // Shared x-axis: deduplicated, sorted numeric x-values across all runs.
     const allXVals = [...new Set(validRuns.map(r => getScatterVal(r, xKey)))].sort((a, b) => a - b);
 
-    const muted = cssVar('muted') || '#8aa0b8';
-    const grid  = cssVar('grid')  || '#1f2630';
+    const muted = cssVar('muted');
+    const grid  = cssVar('grid');
 
     const series = [{ label: '' }];
     const data   = [allXVals];
@@ -2537,7 +2550,7 @@
       yArr[xi] = yv;
       const color = runColor(r.run_id);
       series.push({
-        label: r.display_name || r.run_id,
+        label: state.labels.get(r.run_id),
         stroke: color, fill: color,
         paths: () => null,
         points: { show: true, size: 8, fill: color, stroke: color },
@@ -2709,7 +2722,8 @@
     const sortedByTime = allRuns.slice()
       .sort((a, b) => (b.created_at || 0) - (a.created_at || 0))
       .slice(0, 10);
-    for (const r of sortedByTime) rl.appendChild(makeRecentRunItem(r));
+    const labels = runLabels(sortedByTime);
+    for (const r of sortedByTime) rl.appendChild(makeRecentRunItem(r, labels.get(r.run_id)));
     recent.appendChild(rl);
     row.appendChild(recent);
 
@@ -2873,7 +2887,7 @@
     if (!r) return closeDetail();
 
     document.getElementById('detail-dot').style.background = runColor(r.run_id);
-    document.getElementById('detail-title').textContent = r.display_name || r.run_id;
+    document.getElementById('detail-title').textContent = state.listLabels.get(r.run_id) || state.labels.get(r.run_id) || r.run_id;
 
     const body = document.getElementById('detail-body');
 
@@ -2912,7 +2926,7 @@
 
     if (!sections.length) {
       const empty = document.createElement('div');
-      empty.style.color = '#4a5568';
+      empty.style.color = 'var(--muted)';
       empty.style.padding = '16px 0';
       empty.style.textAlign = 'center';
       empty.textContent = filter ? 'no keys match the filter' : 'no config recorded';
@@ -3084,10 +3098,9 @@
       const removedNotable = removed.filter(id =>
         state.visible.has(id) || id === state.detailRunId
       );
-      const removedNames = new Map(removedNotable.map(id => {
-        const r = state.runs.get(id);
-        return [id, (r && r.display_name) || id.split('/').pop() || id];
-      }));
+      const removedNames = new Map(removedNotable.map(id => [
+        id, state.labels.get(id) || state.listLabels.get(id) || id,
+      ]));
 
       // Refresh the index (cheap; sidecars only).
       await refreshRuns();
@@ -3281,7 +3294,7 @@
   }
 
   // Build the list of stream options for the active tab as
-  // [{value: "<runId>::<stream_id>", label: "<runId> — <stream label>"}, ...]
+  // [{value: "<runId>::<stream_id>", label: "<run label> — <stream label>"}, ...]
   function buildLogOptions(kind) {
     const opts = [];
     for (const id of effectivelyVisible()) {
@@ -3291,7 +3304,7 @@
         if (s.kind !== kind) continue;
         opts.push({
           value: `${id}::${s.stream_id}`,
-          label: `${id}  —  ${s.name}  (${formatBytes(s.size)})`,
+          label: `${state.labels.get(id)}  —  ${s.name}  (${formatBytes(s.size)})`,
           runId: id,
           streamId: s.stream_id,
         });
@@ -3382,18 +3395,25 @@
 
     const toggle = document.getElementById('toggle-sidebar');
     const narrow = window.matchMedia('(max-width: 740px)');
-    function showSidebar(open) {
+    function showSidebar(open, remember = false) {
       sidebar.hidden = !open;
       toggle.setAttribute('aria-expanded', String(open));
+      if (remember) localStorage.setItem(sidebarKey(), String(open));
       resizeCharts();
     }
-    showSidebar(!narrow.matches);
-    narrow.addEventListener('change', () => showSidebar(!narrow.matches));
-    toggle.addEventListener('click', () => showSidebar(sidebar.hidden));
+    // A phone drawer should not overwrite the desktop layout preference.
+    const sidebarKey = () => narrow.matches ? 'sptSidebarOpenMobile' : 'sptSidebarOpen';
+    function restoreSidebar() {
+      const saved = localStorage.getItem(sidebarKey());
+      showSidebar(saved === null ? !narrow.matches : saved === 'true');
+    }
+    restoreSidebar();
+    narrow.addEventListener('change', restoreSidebar);
+    toggle.addEventListener('click', () => showSidebar(sidebar.hidden, true));
     document.addEventListener('click', e => {
       if (!narrow.matches || sidebar.hidden) return;
       const path = e.composedPath();
-      if (!path.includes(sidebar) && !path.includes(toggle)) showSidebar(false);
+      if (!path.includes(sidebar) && !path.includes(toggle)) showSidebar(false, true);
     });
 
     const saved = parseInt(localStorage.getItem('sptSidebarWidth'), 10);
@@ -3474,8 +3494,7 @@
 
     const rows = ['run_id,run_name,metric,step,epoch,value'];
     for (const id of visIds) {
-      const run = state.runs.get(id);
-      const name = (run && run.display_name) || id;
+      const name = state.labels.get(id);
       const m = state.metrics.get(id);
       if (!m) continue;
       for (const metric of metricNames) {

@@ -2,6 +2,12 @@
 Unreleased
 ----------
 
+**SPT Web**
+
+- Refresh charts and run comparisons, distinguish duplicate names with run IDs,
+  and remember the collapsible sidebar layout. Fix scrolling so every run in
+  a long sidebar is reachable.
+
 **Packaging**
 
 - uv project support: ``requires-python = ">=3.11"`` (the version CI tests), a
