@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Releases &#8212; stable-pretraining 0.1.dev1+g3a31556be documentation</title>
+    <title>Releases &#8212; stable-pretraining 0.1.dev1+g7ea0681e1 documentation</title>
   
   
   
@@ -43,7 +43,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../_static/documentation_options.js?v=b45d2802"></script>
+    <script src="../_static/documentation_options.js?v=7a6676af"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -181,7 +181,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g3a31556be documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+g7ea0681e1 documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -1283,6 +1283,8 @@ models with 2D/3D RoPE attention still load without an error but give different
 outputs: retrain them, or keep the version they were trained with (#526).</p></li>
 <li><p>Importing <code class="docutils literal notranslate"><span class="pre">stable_pretraining</span></code> no longer fails when the application has
 already registered an OmegaConf <code class="docutils literal notranslate"><span class="pre">eval</span></code> resolver; that resolver is kept.</p></li>
+<li><p>Gradient clipping works with fused optimizers, which <code class="docutils literal notranslate"><span class="pre">make_it_fast()</span></code> and the
+automatic speedups choose on CUDA. Training stopped with an error in mixed precision.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">Module</span></code> with <code class="docutils literal notranslate"><span class="pre">precision=&quot;16-mixed&quot;</span></code>: gradients were clipped while still
 loss-scaled, so the effective limit was divided by the loss scale. The limit now
 applies to the true gradients, and value clipping no longer hides an overflow.</p></li>

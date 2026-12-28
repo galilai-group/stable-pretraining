@@ -7,7 +7,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>stable_pretraining.module &#8212; stable-pretraining 0.1.dev1+g3a31556be documentation</title>
+    <title>stable_pretraining.module &#8212; stable-pretraining 0.1.dev1+g7ea0681e1 documentation</title>
   
   
   
@@ -42,7 +42,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../../../_static/documentation_options.js?v=b45d2802"></script>
+    <script src="../../../_static/documentation_options.js?v=7a6676af"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -176,7 +176,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g3a31556be documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+g7ea0681e1 documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -548,7 +548,8 @@
                 <article class="bd-article">
                   
   <h1>Source code for stable_pretraining.module</h1><div class="highlight"><pre>
-<span></span><span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
+<span></span><span class="kn">from</span><span class="w"> </span><span class="nn">contextlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">contextmanager</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">types</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">functools</span><span class="w"> </span><span class="kn">import</span> <span class="n">partial</span>
 
@@ -643,6 +644,26 @@
     <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>
         <span class="k">return</span> <span class="kc">None</span>
     <span class="k">return</span> <span class="kc">None</span>
+
+
+<span class="nd">@contextmanager</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_clipping_allowed</span><span class="p">(</span><span class="n">optimizer</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Let Lightning clip the gradients of a fused optimizer.</span>
+
+<span class="sd">    A fused optimizer divides by the loss scale inside its own step, so Lightning</span>
+<span class="sd">    refuses to clip: its limit would apply to scaled gradients. ``training_step``</span>
+<span class="sd">    scales the limit as well, and without a loss scale there is nothing to refuse.</span>
+<span class="sd">    """</span>
+    <span class="n">inner</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">optimizer</span><span class="p">,</span> <span class="s2">"optimizer"</span><span class="p">,</span> <span class="n">optimizer</span><span class="p">)</span>
+    <span class="n">handles_scaling</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">inner</span><span class="p">,</span> <span class="s2">"_step_supports_amp_scaling"</span><span class="p">,</span> <span class="kc">False</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">handles_scaling</span><span class="p">:</span>
+        <span class="k">yield</span>
+        <span class="k">return</span>
+    <span class="n">inner</span><span class="o">.</span><span class="n">_step_supports_amp_scaling</span> <span class="o">=</span> <span class="kc">False</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="k">yield</span>
+    <span class="k">finally</span><span class="p">:</span>
+        <span class="n">inner</span><span class="o">.</span><span class="n">_step_supports_amp_scaling</span> <span class="o">=</span> <span class="n">handles_scaling</span>
 
 
 <div class="viewcode-block" id="Module">
@@ -1177,11 +1198,12 @@
                             <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">group</span><span class="p">[</span><span class="s2">"params"</span><span class="p">]:</span>
                                 <span class="k">if</span> <span class="n">p</span><span class="o">.</span><span class="n">grad</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
                                     <span class="n">p</span><span class="o">.</span><span class="n">grad</span><span class="o">.</span><span class="n">masked_fill_</span><span class="p">(</span><span class="n">p</span><span class="o">.</span><span class="n">grad</span><span class="o">.</span><span class="n">isinf</span><span class="p">(),</span> <span class="nb">float</span><span class="p">(</span><span class="s2">"nan"</span><span class="p">))</span>
-                <span class="bp">self</span><span class="o">.</span><span class="n">clip_gradients</span><span class="p">(</span>
-                    <span class="n">opt</span><span class="p">,</span>
-                    <span class="n">gradient_clip_val</span><span class="o">=</span><span class="n">clip_val</span><span class="p">,</span>
-                    <span class="n">gradient_clip_algorithm</span><span class="o">=</span><span class="n">clip_algo</span><span class="p">,</span>
-                <span class="p">)</span>
+                <span class="k">with</span> <span class="n">_clipping_allowed</span><span class="p">(</span><span class="n">opt</span><span class="p">):</span>
+                    <span class="bp">self</span><span class="o">.</span><span class="n">clip_gradients</span><span class="p">(</span>
+                        <span class="n">opt</span><span class="p">,</span>
+                        <span class="n">gradient_clip_val</span><span class="o">=</span><span class="n">clip_val</span><span class="p">,</span>
+                        <span class="n">gradient_clip_algorithm</span><span class="o">=</span><span class="n">clip_algo</span><span class="p">,</span>
+                    <span class="p">)</span>
 
             <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">opt</span><span class="p">,</span> <span class="n">LightningOptimizer</span><span class="p">):</span>
                 <span class="n">msg</span> <span class="o">=</span> <span class="p">(</span>
