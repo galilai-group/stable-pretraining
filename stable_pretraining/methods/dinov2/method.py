@@ -3,9 +3,10 @@
 DINOv2 builds on DINO and iBOT by:
 - Replacing classical centering with Sinkhorn-Knopp on both CLS and patch
   prototype distributions.
-- Using KoLeo regularisation (optional, omitted here for simplicity) to
-  spread out features.
-- Larger schedules and registers (also omitted; can be set via
+- Using KoLeo regularisation (optional via ``koleo_weight``; default ``0.0``
+  for backward compatibility, DINOv2 paper uses ``0.1``) to spread out
+  features.
+- Larger schedules and registers (omitted; can be set via
   ``encoder_kwargs={"global_pool": "token", "reg_tokens": 4}`` on
   recent timm versions).
 
@@ -17,6 +18,7 @@ References:
     Supervision." TMLR 2024. https://arxiv.org/abs/2304.07193
 """
 
+import math
 from typing import Union
 
 import torch
@@ -66,6 +68,9 @@ class DINOv2(Method):
     :param ema_decay_end: Final EMA (default 1.0).
     :param image_size: Input size (default 224).
     :param pretrained: Load pretrained timm weights.
+    :param koleo_weight: Weight on the optional KoLeo spreading penalty
+        summed over each global view's student CLS embeddings (default 0.0;
+        the DINOv2 paper uses 0.1).
 
     Example::
 
@@ -99,8 +104,13 @@ class DINOv2(Method):
         ema_decay_end: float = 1.0,
         image_size: int = 224,
         pretrained: bool = False,
+        koleo_weight: float = 0.0,
     ):
         super().__init__()
+        if not math.isfinite(koleo_weight) or koleo_weight < 0:
+            raise ValueError(
+                f"koleo_weight must be a finite value >= 0, got {koleo_weight}"
+            )
 
         if isinstance(encoder_name, str):
             import timm
@@ -127,6 +137,7 @@ class DINOv2(Method):
         self.patch_loss_weight = patch_loss_weight
         self.temperature_teacher = temperature_teacher
         self.image_size = image_size
+        self.koleo_weight = koleo_weight
 
         self.backbone = TeacherStudentWrapper(
             base,
