@@ -100,6 +100,11 @@ def remap_vit_adamw_state(
 ) -> dict:
     """Align a saved AdamW group with the current model.parameters() order.
 
+    In Lightning, replace the relevant entry in ``checkpoint["optimizer_states"]``
+    in ``on_load_checkpoint`` only if optimizer states are present. Keep
+    ``StrictCheckpointCallback`` in strict mode if installed. Its non-strict
+    filtering discards unmatched legacy weights and clears optimizer states.
+
     Args:
         model: Current ViT or enclosing module. The destination optimizer must
             be constructed with a single group in model.parameters() order.
@@ -109,8 +114,7 @@ def remap_vit_adamw_state(
             their order is known to match and there are no buffers.
 
     Returns:
-        A new state dict sharing the original moment tensors. In Lightning,
-        replace checkpoint["optimizer_states"][0] in on_load_checkpoint.
+        A new state dict sharing the original moment tensors.
 
     Raises:
         ValueError: If the mapping is ambiguous or a moment has the wrong shape.
@@ -119,6 +123,8 @@ def remap_vit_adamw_state(
     if len(groups) != 1:
         raise ValueError("Expected a single AdamW parameter group")
     group = groups[0]
+    if not {"betas", "eps", "weight_decay"}.issubset(group):
+        raise ValueError("Expected an AdamW parameter group")
     ids = group["params"]
     names = group.get("param_names")
     if saved_param_names is not None:
@@ -129,8 +135,12 @@ def remap_vit_adamw_state(
     if names is None:
         raise ValueError("Provide saved_param_names in original optimizer order")
     by_name = dict(zip(names, ids, strict=True))
-    if len(by_name) != len(ids) or len(set(ids)) != len(ids):
+    group_ids = set(ids)
+    if len(by_name) != len(ids) or len(group_ids) != len(ids):
         raise ValueError("Duplicate parameter names or IDs")
+    # AdamW creates state lazily, so parameters without gradients may be absent.
+    if optimizer_state["state"].keys() - group_ids:
+        raise ValueError("AdamW state contains IDs outside the parameter group")
     for path, module in model.named_modules():
         if (
             ViTModel is not None
@@ -142,17 +152,28 @@ def remap_vit_adamw_state(
     params = dict(model.named_parameters())
     if by_name.keys() != params.keys():
         raise ValueError("Saved names must match all model parameters")
+    moments = ["exp_avg", "exp_avg_sq"]
+    if group.get("amsgrad"):
+        moments.append("max_exp_avg_sq")
     for name, param in params.items():
         state = optimizer_state["state"].get(by_name[name], {})
-        for key in ("exp_avg", "exp_avg_sq", "max_exp_avg_sq"):
-            if key in state and state[key].shape != param.shape:
-                raise ValueError(f"Incompatible {key} shape for {name}")
+        if not state:
+            continue
+        for key in moments:
+            if not torch.is_tensor(state.get(key)) or state[key].shape != param.shape:
+                raise ValueError(f"Missing or incompatible {key} for {name}")
+        if "step" not in state:
+            raise ValueError(f"Missing AdamW step for {name}")
 
     # PyTorch zips saved IDs with live parameters by position, ignoring names.
-    aligned = dict(
-        group, params=[by_name[name] for name in params], param_names=list(params)
-    )
-    return dict(optimizer_state, param_groups=[aligned])
+    # Wrappers can override parameters() independently of named_parameters().
+    name_by_id = {id(param): name for name, param in params.items()}
+    order = [name_by_id.get(id(param)) for param in model.parameters()]
+    if len(order) != len(params) or set(order) != params.keys():
+        raise ValueError("parameters() must yield each named parameter exactly once")
+    aligned = dict(group, params=[by_name[name] for name in order], param_names=order)
+    states = {key: dict(value) for key, value in optimizer_state["state"].items()}
+    return dict(optimizer_state, state=states, param_groups=[aligned])
 
 
 def vit_hf(

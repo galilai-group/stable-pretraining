@@ -189,6 +189,7 @@ def test_adamw_resume_preserves_moments_and_next_step(with_names):
     assert saved["param_groups"][0]["params"] == list(range(len(names)))
     optimizer.load_state_dict(copy.deepcopy(aligned))
     for old, new in zip(model.parameters(), target.parameters(), strict=True):
+        assert source.state[old].keys() == optimizer.state[new].keys()
         for key, tensor in source.state[old].items():
             assert torch.equal(tensor, optimizer.state[new][key])
         old.grad = torch.ones_like(old)
@@ -215,3 +216,90 @@ def test_adamw_resume_rejects_ambiguous_or_incompatible_state():
     saved["state"][0] = {"exp_avg": torch.ones(3)}
     with pytest.raises(ValueError, match="exp_avg"):
         remap_vit_adamw_state(model, saved, saved_param_names=names)
+
+
+def test_adamw_resume_rejects_orphan_state_but_allows_unused_parameters():
+    model = Wrapper(0)
+    names = list(dict(model.named_parameters()))
+    source = torch.optim.AdamW(model.parameters())
+    first = next(model.parameters())
+    first.grad = torch.ones_like(first)
+    source.step()
+    saved = source.state_dict()
+    aligned = remap_vit_adamw_state(model, saved, saved_param_names=names)
+    target = torch.optim.AdamW(model.parameters())
+    target.load_state_dict(aligned)
+    assert aligned["state"][0] is not saved["state"][0]
+    assert list(target.state) == [first]
+    assert torch.equal(target.state[first]["exp_avg"], source.state[first]["exp_avg"])
+
+    saved["param_groups"][0]["params"][0] = len(names)
+    with pytest.raises(ValueError, match="outside"):
+        remap_vit_adamw_state(model, saved, saved_param_names=names)
+
+
+def test_adamw_resume_follows_custom_parameters_order():
+    class Reversed(nn.Module):
+        def parameters(self, recurse=True):
+            return reversed(list(super().parameters(recurse)))
+
+    model = Reversed()
+    model.left = nn.Parameter(torch.zeros(2))
+    model.right = nn.Parameter(torch.zeros(2))
+    source = torch.optim.AdamW([model.left, model.right])
+    model.left.grad = torch.ones(2)
+    model.right.grad = torch.full((2,), 2.0)
+    source.step()
+    aligned = remap_vit_adamw_state(
+        model, source.state_dict(), saved_param_names=["left", "right"]
+    )
+    target = torch.optim.AdamW(model.parameters())
+    target.load_state_dict(aligned)
+    for param in model.parameters():
+        assert torch.equal(
+            target.state[param]["exp_avg"], source.state[param]["exp_avg"]
+        )
+    assert target.param_groups[0]["param_names"] == ["right", "left"]
+
+
+def test_adamw_resume_rejects_filtered_target_parameters():
+    class Filtered(nn.Linear):
+        def parameters(self, recurse=True):
+            return iter([self.weight])
+
+    model = Filtered(2, 2)
+    saved = torch.optim.AdamW([model.weight, model.bias]).state_dict()
+    with pytest.raises(ValueError, match="exactly once"):
+        remap_vit_adamw_state(model, saved, saved_param_names=["weight", "bias"])
+
+
+def test_adamw_resume_rejects_other_optimizers_and_partial_moments():
+    model = Wrapper(0).vit
+    names = list(dict(model.named_parameters()))
+    sgd = torch.optim.SGD(model.parameters(), lr=0.1).state_dict()
+    with pytest.raises(ValueError, match="AdamW"):
+        remap_vit_adamw_state(model, sgd, saved_param_names=names)
+    opt = torch.optim.AdamW(model.parameters(), amsgrad=True)
+    first = next(model.parameters())
+    first.grad = torch.ones_like(first)
+    opt.step()
+    saved = opt.state_dict()
+    del saved["state"][0]["max_exp_avg_sq"]
+    with pytest.raises(ValueError, match="max_exp_avg_sq"):
+        remap_vit_adamw_state(model, saved, saved_param_names=names)
+
+
+def test_adamw_resume_bare_vit_validates_names_and_ids():
+    model = Wrapper(0).vit
+    params = dict(model.named_parameters())
+    names = list(to_legacy(params, prefix=""))
+    saved = torch.optim.AdamW(model.parameters()).state_dict()
+    group = saved["param_groups"][0]
+    group["param_names"] = names
+    aligned = remap_vit_adamw_state(model, saved)
+    assert aligned["param_groups"][0]["param_names"] == list(params)
+    with pytest.raises(ValueError, match="Conflicting"):
+        remap_vit_adamw_state(model, saved, saved_param_names=reversed(names))
+    group["params"][1] = group["params"][0]
+    with pytest.raises(ValueError, match="Duplicate"):
+        remap_vit_adamw_state(model, saved)

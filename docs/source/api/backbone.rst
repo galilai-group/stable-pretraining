@@ -29,6 +29,7 @@ Utility Functions
    capi_backbone
    from_timm
    from_torchvision
+   remap_vit_adamw_state
    set_embedding_dim
 
 Specialized Modules

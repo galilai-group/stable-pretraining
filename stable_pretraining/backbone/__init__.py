@@ -131,7 +131,7 @@ __all__ = [
     DIMEmbedding,
     LocalGlobalCritic,
     vit_hf,
-    remap_vit_adamw_state,
+    "remap_vit_adamw_state",
     farthest_point_indices,
     MultiHeadAttentiveProbe,
     LinearProbe,
