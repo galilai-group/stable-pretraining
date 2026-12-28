@@ -456,6 +456,11 @@ Unreleased
 
 **Performance**
 
+- Optional MPS Metal kernels: ``LeJEPA(fused_sigreg=True)`` and
+  ``VISReg(fused_visreg=True)`` (``VISRegLoss(fused=True)``) optionally use
+  fused Metal shaders via ``torch.mps.compile_shader`` on Apple Silicon for
+  ``EppsPulley`` and VISReg's sorted-quantile term. The default remains
+  PyTorch.
 - ``VICReg(fused_vicreg=True)`` and ``VICRegLoss(fused=True)`` optionally use
   Triton to reduce covariance memory for wide projections on CUDA.
   PyTorch remains the default.
