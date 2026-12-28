@@ -7,7 +7,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>stable_pretraining.methods.dinov2.method &#8212; stable-pretraining 0.1.dev1+g0c762fce5 documentation</title>
+    <title>stable_pretraining.methods.dinov2.method &#8212; stable-pretraining 0.1.dev1+g24c10f0a1 documentation</title>
   
   
   
@@ -42,7 +42,7 @@
   <link rel="preload" as="script" href="../../../../../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../../../../../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../../../../../_static/documentation_options.js?v=f04bfa43"></script>
+    <script src="../../../../../_static/documentation_options.js?v=6b2d1be0"></script>
     <script src="../../../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../../../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -176,7 +176,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g0c762fce5 documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+g24c10f0a1 documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -553,9 +553,10 @@
 <span class="sd">DINOv2 builds on DINO and iBOT by:</span>
 <span class="sd">- Replacing classical centering with Sinkhorn-Knopp on both CLS and patch</span>
 <span class="sd">  prototype distributions.</span>
-<span class="sd">- Using KoLeo regularisation (optional, omitted here for simplicity) to</span>
-<span class="sd">  spread out features.</span>
-<span class="sd">- Larger schedules and registers (also omitted; can be set via</span>
+<span class="sd">- Using KoLeo regularisation (optional via ``koleo_weight``; default ``0.0``</span>
+<span class="sd">  for backward compatibility, DINOv2 paper uses ``0.1``) to spread out</span>
+<span class="sd">  features.</span>
+<span class="sd">- Larger schedules and registers (omitted; can be set via</span>
 <span class="sd">  ``encoder_kwargs={"global_pool": "token", "reg_tokens": 4}`` on</span>
 <span class="sd">  recent timm versions).</span>
 
@@ -567,6 +568,7 @@
 <span class="sd">    Supervision." TMLR 2024. https://arxiv.org/abs/2304.07193</span>
 <span class="sd">"""</span>
 
+<span class="kn">import</span><span class="w"> </span><span class="nn">math</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Union</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">torch</span>
@@ -618,6 +620,9 @@
 <span class="sd">    :param ema_decay_end: Final EMA (default 1.0).</span>
 <span class="sd">    :param image_size: Input size (default 224).</span>
 <span class="sd">    :param pretrained: Load pretrained timm weights.</span>
+<span class="sd">    :param koleo_weight: Weight on the optional KoLeo spreading penalty</span>
+<span class="sd">        summed over each global view's student CLS embeddings (default 0.0;</span>
+<span class="sd">        the DINOv2 paper uses 0.1).</span>
 
 <span class="sd">    Example::</span>
 
@@ -651,8 +656,13 @@
         <span class="n">ema_decay_end</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">1.0</span><span class="p">,</span>
         <span class="n">image_size</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">224</span><span class="p">,</span>
         <span class="n">pretrained</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+        <span class="n">koleo_weight</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.0</span><span class="p">,</span>
     <span class="p">):</span>
         <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">()</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">math</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">koleo_weight</span><span class="p">)</span> <span class="ow">or</span> <span class="n">koleo_weight</span> <span class="o">&lt;</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"koleo_weight must be a finite value &gt;= 0, got </span><span class="si">{</span><span class="n">koleo_weight</span><span class="si">}</span><span class="s2">"</span>
+            <span class="p">)</span>
 
         <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">encoder_name</span><span class="p">,</span> <span class="nb">str</span><span class="p">):</span>
             <span class="kn">import</span><span class="w"> </span><span class="nn">timm</span>
@@ -679,6 +689,7 @@
         <span class="bp">self</span><span class="o">.</span><span class="n">patch_loss_weight</span> <span class="o">=</span> <span class="n">patch_loss_weight</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">temperature_teacher</span> <span class="o">=</span> <span class="n">temperature_teacher</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">image_size</span> <span class="o">=</span> <span class="n">image_size</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">koleo_weight</span> <span class="o">=</span> <span class="n">koleo_weight</span>
 
         <span class="bp">self</span><span class="o">.</span><span class="n">backbone</span> <span class="o">=</span> <span class="n">TeacherStudentWrapper</span><span class="p">(</span>
             <span class="n">base</span><span class="p">,</span>

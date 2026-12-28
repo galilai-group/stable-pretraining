@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Releases &#8212; stable-pretraining 0.1.dev1+g0c762fce5 documentation</title>
+    <title>Releases &#8212; stable-pretraining 0.1.dev1+g24c10f0a1 documentation</title>
   
   
   
@@ -43,7 +43,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../_static/documentation_options.js?v=f04bfa43"></script>
+    <script src="../_static/documentation_options.js?v=6b2d1be0"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -181,7 +181,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g0c762fce5 documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+g24c10f0a1 documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -1148,6 +1148,16 @@ CIFAR-10 ResNet-18 benchmark under
 <code class="docutils literal notranslate"><span class="pre">benchmarks/cifar10/vibcreg-resnet18.py</span></code> (89.85 +/- 0.07% online linear
 top-1 over 3 seeds after 1000 epochs; solo-learn reference 91.18%), which
 also runs the VICReg baseline and the IterNorm ablation.</p></li>
+</ul>
+<p><strong>Methods</strong></p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">DINOv2</span></code> now accepts an optional <code class="docutils literal notranslate"><span class="pre">koleo_weight</span></code> argument (default <code class="docutils literal notranslate"><span class="pre">0.0</span></code>
+for backward compatibility; the DINOv2 paper uses <code class="docutils literal notranslate"><span class="pre">0.1</span></code>) that applies the
+KoLeo spreading penalty to each global view’s student CLS embeddings and sums
+the results (matching official DINOv2), computed in <code class="docutils literal notranslate"><span class="pre">float32</span></code> with autocast
+disabled so <code class="docutils literal notranslate"><span class="pre">eps=1e-8</span></code> does not underflow in <code class="docutils literal notranslate"><span class="pre">float16</span></code>. When
+<code class="docutils literal notranslate"><span class="pre">koleo_weight</span> <span class="pre">&gt;</span> <span class="pre">0</span></code>, <code class="docutils literal notranslate"><span class="pre">out[&quot;loss_koleo&quot;]</span></code> is returned detached; negative
+and non-finite weights raise <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> (#433).</p></li>
 </ul>
 <p><strong>Online evaluation</strong></p>
 <ul class="simple">

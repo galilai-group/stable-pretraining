@@ -7,7 +7,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>stable_pretraining.methods.dinov2.forward &#8212; stable-pretraining 0.1.dev1+g0c762fce5 documentation</title>
+    <title>stable_pretraining.methods.dinov2.forward &#8212; stable-pretraining 0.1.dev1+g24c10f0a1 documentation</title>
   
   
   
@@ -42,7 +42,7 @@
   <link rel="preload" as="script" href="../../../../../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../../../../../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../../../../../_static/documentation_options.js?v=f04bfa43"></script>
+    <script src="../../../../../_static/documentation_options.js?v=6b2d1be0"></script>
     <script src="../../../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../../../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -176,7 +176,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g0c762fce5 documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+g24c10f0a1 documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -555,9 +555,11 @@
 <span class="sd">``spt.Module(forward=...)`` users.</span>
 <span class="sd">"""</span>
 
+<span class="kn">import</span><span class="w"> </span><span class="nn">math</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">torch</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">torch.nn.functional</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">F</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">stable_pretraining.methods._common</span><span class="w"> </span><span class="kn">import</span> <span class="n">_get_views_by_prefix</span>
 
@@ -588,6 +590,9 @@
 <span class="sd">            - mask_ratio (float): Fraction of patches masked for the student</span>
 <span class="sd">            - patch_loss_weight (float): Weight on the patch term</span>
 <span class="sd">            - temperature_teacher (float): Teacher temperature</span>
+<span class="sd">            - koleo_weight (float, optional): Weight on the KoLeo penalty</span>
+<span class="sd">              summed over each global view's student CLS embeddings (defaults</span>
+<span class="sd">              to ``0.0`` when unset)</span>
 <span class="sd">        batch: A dict of named views whose keys start with ``"global"`` or</span>
 <span class="sd">            ``"local"`` (e.g. from MultiViewTransform) for training, or a</span>
 <span class="sd">            single-view dict with ``"image"`` for validation.</span>
@@ -599,8 +604,12 @@
 
 <span class="sd">            - 'embedding': Teacher backbone CLS features (``[n_global * B, D]``</span>
 <span class="sd">              for multi-view batches, ``[B, D]`` for single-view batches)</span>
-<span class="sd">            - 'loss': ``loss_cls + patch_loss_weight * loss_patch`` (training only)</span>
+<span class="sd">            - 'loss': ``loss_cls + patch_loss_weight * loss_patch`` plus</span>
+<span class="sd">              ``koleo_weight * loss_koleo`` when ``koleo_weight &gt; 0``</span>
+<span class="sd">              (training only)</span>
 <span class="sd">            - 'loss_cls', 'loss_patch': Detached loss terms (training only)</span>
+<span class="sd">            - 'loss_koleo': Detached KoLeo term (training only, when</span>
+<span class="sd">              ``koleo_weight &gt; 0``)</span>
 <span class="sd">            - 'label': Labels if present, repeated to match 'embedding'</span>
 
 <span class="sd">    Note:</span>
@@ -695,6 +704,16 @@
     <span class="n">loss_patch</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">dinov2_loss</span><span class="o">.</span><span class="n">ibot_loss</span><span class="p">(</span><span class="n">s_patch_flat</span><span class="p">,</span> <span class="n">teacher_patch_probs</span><span class="p">)</span>
 
     <span class="n">loss</span> <span class="o">=</span> <span class="n">loss_cls</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">patch_loss_weight</span> <span class="o">*</span> <span class="n">loss_patch</span>
+    <span class="n">koleo_weight</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"koleo_weight"</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">math</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">koleo_weight</span><span class="p">)</span> <span class="ow">or</span> <span class="n">koleo_weight</span> <span class="o">&lt;</span> <span class="mi">0</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"koleo_weight must be a finite value &gt;= 0, got </span><span class="si">{</span><span class="n">koleo_weight</span><span class="si">}</span><span class="s2">"</span>
+        <span class="p">)</span>
+    <span class="k">if</span> <span class="n">koleo_weight</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+        <span class="c1"># Match official DINOv2: apply KoLeo to each global view's student CLS tokens and sum.</span>
+        <span class="n">loss_koleo</span> <span class="o">=</span> <span class="nb">sum</span><span class="p">(</span><span class="n">_koleo_loss</span><span class="p">(</span><span class="n">z</span><span class="p">)</span> <span class="k">for</span> <span class="n">z</span> <span class="ow">in</span> <span class="n">s_cls_g</span><span class="o">.</span><span class="n">view</span><span class="p">(</span><span class="n">n_global</span><span class="p">,</span> <span class="n">B</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">))</span>
+        <span class="n">loss</span> <span class="o">=</span> <span class="n">loss</span> <span class="o">+</span> <span class="n">koleo_weight</span> <span class="o">*</span> <span class="n">loss_koleo</span>
+        <span class="n">out</span><span class="p">[</span><span class="s2">"loss_koleo"</span><span class="p">]</span> <span class="o">=</span> <span class="n">loss_koleo</span><span class="o">.</span><span class="n">detach</span><span class="p">()</span>
     <span class="n">out</span><span class="p">[</span><span class="s2">"loss"</span><span class="p">]</span> <span class="o">=</span> <span class="n">loss</span>
     <span class="n">out</span><span class="p">[</span><span class="s2">"loss_cls"</span><span class="p">]</span> <span class="o">=</span> <span class="n">loss_cls</span><span class="o">.</span><span class="n">detach</span><span class="p">()</span>
     <span class="n">out</span><span class="p">[</span><span class="s2">"loss_patch"</span><span class="p">]</span> <span class="o">=</span> <span class="n">loss_patch</span><span class="o">.</span><span class="n">detach</span><span class="p">()</span>
@@ -1034,6 +1053,20 @@
 
     <span class="k">return</span> <span class="n">out</span></div>
 
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_koleo_loss</span><span class="p">(</span><span class="n">z</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span> <span class="n">eps</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">1e-8</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""KoLeo: -E[log(min_{j!=i} ||z_i - z_j||)]. Encourages spread."""</span>
+    <span class="k">if</span> <span class="n">z</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">&lt;</span> <span class="mi">2</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">z</span><span class="o">.</span><span class="n">new_zeros</span><span class="p">((),</span> <span class="n">dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">float32</span><span class="p">)</span>
+    <span class="c1"># Compute in float32 with autocast off so eps=1e-8 does not underflow in fp16.</span>
+    <span class="k">with</span> <span class="n">torch</span><span class="o">.</span><span class="n">amp</span><span class="o">.</span><span class="n">autocast</span><span class="p">(</span><span class="n">device_type</span><span class="o">=</span><span class="n">z</span><span class="o">.</span><span class="n">device</span><span class="o">.</span><span class="n">type</span><span class="p">,</span> <span class="n">enabled</span><span class="o">=</span><span class="kc">False</span><span class="p">):</span>
+        <span class="n">z</span> <span class="o">=</span> <span class="n">F</span><span class="o">.</span><span class="n">normalize</span><span class="p">(</span><span class="n">z</span><span class="o">.</span><span class="n">float</span><span class="p">(),</span> <span class="n">dim</span><span class="o">=-</span><span class="mi">1</span><span class="p">)</span>
+        <span class="n">sim</span> <span class="o">=</span> <span class="n">z</span> <span class="o">@</span> <span class="n">z</span><span class="o">.</span><span class="n">T</span>
+        <span class="n">diag</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="n">z</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">bool</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="n">z</span><span class="o">.</span><span class="n">device</span><span class="p">)</span>
+        <span class="n">nn_sim</span> <span class="o">=</span> <span class="n">sim</span><span class="o">.</span><span class="n">masked_fill</span><span class="p">(</span><span class="n">diag</span><span class="p">,</span> <span class="o">-</span><span class="mf">1.0</span><span class="p">)</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">dim</span><span class="o">=-</span><span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">values</span>
+        <span class="n">nn_dist</span> <span class="o">=</span> <span class="p">(</span><span class="mf">2.0</span> <span class="o">-</span> <span class="mf">2.0</span> <span class="o">*</span> <span class="n">nn_sim</span><span class="p">)</span><span class="o">.</span><span class="n">clamp</span><span class="p">(</span><span class="nb">min</span><span class="o">=</span><span class="n">eps</span><span class="p">)</span><span class="o">.</span><span class="n">sqrt</span><span class="p">()</span>
+        <span class="k">return</span> <span class="o">-</span><span class="n">nn_dist</span><span class="o">.</span><span class="n">log</span><span class="p">()</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_split_cls_patches</span><span class="p">(</span><span class="n">features</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span> <span class="n">has_cls</span><span class="p">:</span> <span class="nb">bool</span><span class="p">):</span>
