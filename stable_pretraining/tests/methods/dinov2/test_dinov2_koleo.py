@@ -49,14 +49,16 @@ def test_koleo_weight_adds_weighted_term_and_matches_dinov3_formula(monkeypatch)
     torch.manual_seed(7)
     base_out = base_model(copy.copy(batch), stage="fit")
 
-    captured = {}
+    captured = {"koleo_zs": [], "koleo_losses": []}
 
     def _capture_cls_input(module, args):
         captured.setdefault("s_cls_g", args[0].detach().clone())
 
     def _capture_koleo_input(z):
-        captured["koleo_z"] = z.detach().clone()
-        return dinov3_koleo_loss(z)
+        captured["koleo_zs"].append(z.detach().clone())
+        val = dinov3_koleo_loss(z)
+        captured["koleo_losses"].append(val.detach().clone())
+        return val
 
     handle = koleo_model.cls_head.student.register_forward_pre_hook(_capture_cls_input)
     monkeypatch.setattr(dinov2_fwd, "_koleo_loss", _capture_koleo_input)
@@ -71,9 +73,15 @@ def test_koleo_weight_adds_weighted_term_and_matches_dinov3_formula(monkeypatch)
     assert koleo_out["loss_koleo"].ndim == 0
     assert torch.isfinite(koleo_out["loss_koleo"])
 
-    # KoLeo runs on the first global view's student CLS embeddings only.
+    # KoLeo runs on each global view's student CLS embeddings and sums them.
+    n_global = sum(k.startswith("global") for k in batch["views"])
     batch_size = batch["views"]["global_0"]["image"].shape[0]
-    torch.testing.assert_close(captured["koleo_z"], captured["s_cls_g"][:batch_size])
+    assert len(captured["koleo_zs"]) == n_global
+    for idx, z in enumerate(captured["koleo_zs"]):
+        torch.testing.assert_close(
+            z, captured["s_cls_g"][idx * batch_size : (idx + 1) * batch_size]
+        )
+    torch.testing.assert_close(koleo_out["loss_koleo"], sum(captured["koleo_losses"]))
 
     torch.testing.assert_close(koleo_out["loss_cls"], base_out["loss_cls"])
     torch.testing.assert_close(koleo_out["loss_patch"], base_out["loss_patch"])

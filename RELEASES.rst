@@ -453,11 +453,11 @@ Unreleased
 
 - ``DINOv2`` now accepts an optional ``koleo_weight`` argument (default ``0.0``
   for backward compatibility; the DINOv2 paper uses ``0.1``) that applies the
-  same first-global-view student CLS KoLeo spreading penalty as ``DINOv3``,
-  computed in ``float32`` with autocast disabled so ``eps=1e-8`` does not
-  underflow in ``float16``. When ``koleo_weight > 0``, ``out["loss_koleo"]``
-  is returned detached; negative and non-finite weights raise ``ValueError``
-  (#433).
+  KoLeo spreading penalty to each global view's student CLS embeddings and sums
+  the results (matching official DINOv2), computed in ``float32`` with autocast
+  disabled so ``eps=1e-8`` does not underflow in ``float16``. When
+  ``koleo_weight > 0``, ``out["loss_koleo"]`` is returned detached; negative
+  and non-finite weights raise ``ValueError`` (#433).
 
 **Online evaluation**
 

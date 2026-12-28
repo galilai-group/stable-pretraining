@@ -69,8 +69,8 @@ class DINOv2(Method):
     :param image_size: Input size (default 224).
     :param pretrained: Load pretrained timm weights.
     :param koleo_weight: Weight on the optional KoLeo spreading penalty
-        applied to the first global view's student CLS embeddings (default
-        0.0; the DINOv2 paper uses 0.1).
+        summed over each global view's student CLS embeddings (default 0.0;
+        the DINOv2 paper uses 0.1).
 
     Example::
 

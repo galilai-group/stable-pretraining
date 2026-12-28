@@ -38,9 +38,9 @@ def dinov2(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tensor]:
             - mask_ratio (float): Fraction of patches masked for the student
             - patch_loss_weight (float): Weight on the patch term
             - temperature_teacher (float): Teacher temperature
-            - koleo_weight (float, optional): Weight on the KoLeo penalty on
-              the first global view's student CLS embeddings (defaults to
-              ``0.0`` when unset)
+            - koleo_weight (float, optional): Weight on the KoLeo penalty
+              summed over each global view's student CLS embeddings (defaults
+              to ``0.0`` when unset)
         batch: A dict of named views whose keys start with ``"global"`` or
             ``"local"`` (e.g. from MultiViewTransform) for training, or a
             single-view dict with ``"image"`` for validation.
@@ -158,9 +158,8 @@ def dinov2(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tensor]:
             f"koleo_weight must be a finite value >= 0, got {koleo_weight}"
         )
     if koleo_weight > 0:
-        # Match DINOv3: apply KoLeo to the first global view's student CLS tokens.
-        s_cls_first_global = s_cls_g.view(n_global, B, -1)[0]
-        loss_koleo = _koleo_loss(s_cls_first_global)
+        # Match official DINOv2: apply KoLeo to each global view's student CLS tokens and sum.
+        loss_koleo = sum(_koleo_loss(z) for z in s_cls_g.view(n_global, B, -1))
         loss = loss + koleo_weight * loss_koleo
         out["loss_koleo"] = loss_koleo.detach()
     out["loss"] = loss
