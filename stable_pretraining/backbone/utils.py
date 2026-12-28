@@ -92,6 +92,69 @@ def _rename_legacy_vit_keys(module, state_dict, prefix, *args) -> None:
             state_dict[new_key] = state_dict.pop(key)
 
 
+def remap_vit_adamw_state(
+    model: nn.Module,
+    optimizer_state: dict,
+    *,
+    saved_param_names: Optional[Iterable[str]] = None,
+) -> dict:
+    """Align a saved AdamW group with the current model.parameters() order.
+
+    Args:
+        model: Current ViT or enclosing module. The destination optimizer must
+            be constructed with a single group in model.parameters() order.
+        optimizer_state: Saved AdamW state dict, before optimizer restoration.
+        saved_param_names: Names in the original optimizer order, required if
+            the group lacks param_names. Use checkpoint weight keys only when
+            their order is known to match and there are no buffers.
+
+    Returns:
+        A new state dict sharing the original moment tensors. In Lightning,
+        replace checkpoint["optimizer_states"][0] in on_load_checkpoint.
+
+    Raises:
+        ValueError: If the mapping is ambiguous or a moment has the wrong shape.
+    """
+    groups = optimizer_state["param_groups"]
+    if len(groups) != 1:
+        raise ValueError("Expected a single AdamW parameter group")
+    group = groups[0]
+    ids = group["params"]
+    names = group.get("param_names")
+    if saved_param_names is not None:
+        supplied = list(saved_param_names)
+        if names is not None and list(names) != supplied:
+            raise ValueError("Conflicting saved parameter names")
+        names = supplied
+    if names is None:
+        raise ValueError("Provide saved_param_names in original optimizer order")
+    by_name = dict(zip(names, ids, strict=True))
+    if len(by_name) != len(ids) or len(set(ids)) != len(ids):
+        raise ValueError("Duplicate parameter names or IDs")
+    for path, module in model.named_modules():
+        if (
+            ViTModel is not None
+            and isinstance(module, ViTModel)
+            and hasattr(module, "layers")
+        ):
+            _rename_legacy_vit_keys(module, by_name, f"{path}." if path else "")
+
+    params = dict(model.named_parameters())
+    if by_name.keys() != params.keys():
+        raise ValueError("Saved names must match all model parameters")
+    for name, param in params.items():
+        state = optimizer_state["state"].get(by_name[name], {})
+        for key in ("exp_avg", "exp_avg_sq", "max_exp_avg_sq"):
+            if key in state and state[key].shape != param.shape:
+                raise ValueError(f"Incompatible {key} shape for {name}")
+
+    # PyTorch zips saved IDs with live parameters by position, ignoring names.
+    aligned = dict(
+        group, params=[by_name[name] for name in params], param_names=list(params)
+    )
+    return dict(optimizer_state, param_groups=[aligned])
+
+
 def vit_hf(
     size: str = "tiny",
     patch_size: int = 16,
@@ -114,7 +177,7 @@ def vit_hf(
         This migration covers model weights only. Transformers 5.9 changed the
         parameter order. Restoring optimizer state by position can attach it to
         the wrong parameters. When upgrading across 5.9, start with a fresh
-        optimizer unless you explicitly remap its state by parameter name.
+        optimizer or use :func:`remap_vit_adamw_state` for a single AdamW group.
 
     Args:
         size: Model size - "tiny", "small", "base", or "large"

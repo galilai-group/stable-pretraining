@@ -6,7 +6,7 @@ import pytest
 import torch
 from torch import nn
 
-from stable_pretraining.backbone.utils import vit_hf
+from stable_pretraining.backbone.utils import remap_vit_adamw_state, vit_hf
 
 pytestmark = pytest.mark.unit
 
@@ -166,3 +166,52 @@ def test_unknown_and_hybrid_keys_keep_their_original_names():
         out_of_range,
         unknown_suffix,
     }
+
+
+@pytest.mark.parametrize("with_names", [False, True])
+def test_adamw_resume_preserves_moments_and_next_step(with_names):
+    model = Wrapper(0)
+    params = dict(model.named_parameters())
+    order = list(reversed(params))
+    source = torch.optim.AdamW([params[name] for name in order], amsgrad=True)
+    for i, param in enumerate(model.parameters()):
+        param.grad = torch.full_like(param, (i + 1) / 100)
+    source.step()
+    saved = source.state_dict()
+    names = list(to_legacy(dict.fromkeys(order)))
+    if with_names:
+        saved["param_groups"][0]["param_names"] = names
+    target = copy.deepcopy(model)
+    optimizer = torch.optim.AdamW(target.parameters())
+    aligned = remap_vit_adamw_state(
+        target, saved, saved_param_names=None if with_names else iter(names)
+    )
+    assert saved["param_groups"][0]["params"] == list(range(len(names)))
+    optimizer.load_state_dict(copy.deepcopy(aligned))
+    for old, new in zip(model.parameters(), target.parameters(), strict=True):
+        for key, tensor in source.state[old].items():
+            assert torch.equal(tensor, optimizer.state[new][key])
+        old.grad = torch.ones_like(old)
+        new.grad = torch.ones_like(new)
+    source.step()
+    optimizer.step()
+    assert_same_weights(target, model.state_dict())
+
+
+def test_adamw_resume_rejects_ambiguous_or_incompatible_state():
+    model = Wrapper(0)
+    saved = torch.optim.AdamW(model.parameters()).state_dict()
+    names = list(dict(model.named_parameters()))
+    with pytest.raises(ValueError, match="saved_param_names"):
+        remap_vit_adamw_state(model, saved)
+    with pytest.raises(ValueError, match="Duplicate"):
+        remap_vit_adamw_state(model, saved, saved_param_names=[names[1], *names[1:]])
+    with pytest.raises(ValueError, match="match all"):
+        remap_vit_adamw_state(model, saved, saved_param_names=["unknown", *names[1:]])
+    with pytest.raises(ValueError, match="single"):
+        remap_vit_adamw_state(
+            model, dict(saved, param_groups=saved["param_groups"] * 2)
+        )
+    saved["state"][0] = {"exp_avg": torch.ones(3)}
+    with pytest.raises(ValueError, match="exp_avg"):
+        remap_vit_adamw_state(model, saved, saved_param_names=names)
