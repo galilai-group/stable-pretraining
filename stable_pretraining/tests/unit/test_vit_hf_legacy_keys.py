@@ -206,12 +206,17 @@ def test_adamw_second_resume_uses_names_saved_after_migration(tmp_path):
     legacy_names = list(to_legacy(dict.fromkeys(order)))
     source = torch.optim.AdamW([params[name] for name in order])
 
-    def step(model, optimizer):
+    def step(model, optimizer, number):
         for i, param in enumerate(model.parameters()):
-            param.grad = torch.full_like(param, (i + 1) / 100)
+            # Leave one counter behind, then reverse the gradient after reloading.
+            if number == 2 and i == 0:
+                param.grad = None
+            else:
+                scale = -1 if number == 3 else 1
+                param.grad = torch.full_like(param, scale * (i + 1) / 100)
         optimizer.step()
 
-    step(reference, source)
+    step(reference, source, 1)
     first = Wrapper(1)
     first.load_state_dict(to_legacy(reference.state_dict()), strict=True)
     optimizer = torch.optim.AdamW(first.parameters())
@@ -219,8 +224,8 @@ def test_adamw_second_resume_uses_names_saved_after_migration(tmp_path):
         first, source.state_dict(), saved_param_names=legacy_names
     )
     optimizer.load_state_dict(copy.deepcopy(aligned))
-    step(reference, source)
-    step(first, optimizer)
+    step(reference, source, 2)
+    step(first, optimizer, 2)
 
     # A new checkpoint should carry its own names in the current optimizer order.
     path = tmp_path / "resumed.pt"
@@ -237,8 +242,8 @@ def test_adamw_second_resume_uses_names_saved_after_migration(tmp_path):
     for old, new in zip(reference.parameters(), second.parameters(), strict=True):
         for key in ("exp_avg", "exp_avg_sq", "step"):
             assert torch.equal(source.state[old][key], resumed.state[new][key])
-    step(reference, source)
-    step(second, resumed)
+    step(reference, source, 3)
+    step(second, resumed, 3)
     assert_same_weights(second, reference.state_dict())
 
 

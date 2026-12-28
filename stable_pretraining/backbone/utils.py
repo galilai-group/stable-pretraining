@@ -105,10 +105,16 @@ def remap_vit_adamw_state(
     ``StrictCheckpointCallback`` in strict mode if installed. Its non-strict
     filtering discards unmatched legacy weights and clears optimizer states.
 
+    Supply the original names only for the initial migration. After saving
+    the remapped optimizer, omit ``saved_param_names`` on subsequent loads.
+    The group now carries its own ``param_names`` in the new order.
+
     Args:
         model: Current ViT or enclosing module. The destination optimizer must
             be constructed with a single group in model.parameters() order.
-        optimizer_state: Saved AdamW state dict, before optimizer restoration.
+            Exclude wrappers whose optimizer filters out callback parameters.
+        optimizer_state: Valid AdamW state dict, before optimizer restoration.
+            The group fields alone cannot identify the optimizer class.
         saved_param_names: Names in the original optimizer order, required if
             the group lacks param_names. Use checkpoint weight keys only when
             their order is known to match and there are no buffers.
