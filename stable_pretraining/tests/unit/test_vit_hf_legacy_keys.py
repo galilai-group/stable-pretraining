@@ -151,9 +151,18 @@ def test_unknown_and_hybrid_keys_keep_their_original_names():
     current = "vit.layers.0.attention.q_proj.weight"
     hybrid = "vit.encoder.layer.0.attention.q_proj.weight"
     unknown = "vit.encoder.layer.0.attention.attention.typo.weight"
+    out_of_range = "vit.encoder.layer.9.output.dense.weight"
+    unknown_suffix = "vit.encoder.layer.0.output.dense.scale"
     checkpoint[hybrid] = checkpoint.pop(current)
     checkpoint[unknown] = checkpoint[hybrid]
+    checkpoint[out_of_range] = checkpoint["vit.layers.0.mlp.fc2.weight"]
+    checkpoint[unknown_suffix] = checkpoint["vit.layers.0.mlp.fc2.bias"]
 
     result = target.load_state_dict(checkpoint, strict=False)
     assert result.missing_keys == [current]
-    assert set(result.unexpected_keys) == {hybrid, unknown}
+    assert set(result.unexpected_keys) == {
+        hybrid,
+        unknown,
+        out_of_range,
+        unknown_suffix,
+    }
