@@ -612,6 +612,13 @@ Unreleased
   instead of those above half brightness. The call sites that run before
   ``ToImage`` now use ``threshold=128``; earlier benchmark numbers used the
   stronger augmentation (#491).
+- 2D and 3D RoPE applied only half of their frequencies, each one twice, for the
+  usual head dimensions (``head_dim // 4`` even in 2D, ``head_dim // 6`` even in
+  3D). Every frequency is now used once, as in 1D. This affects ``Attention`` and
+  the models built on it with ``use_rope=True``, ``"2d"`` or ``"3d"`` (``NEPA`` by
+  default) and ``PositionalEncoding2D(pos_type="rope")``. Older checkpoints of
+  models with 2D/3D RoPE attention still load without an error but give different
+  outputs: retrain them, or keep the version they were trained with (#526).
 - Importing ``stable_pretraining`` no longer fails when the application has
   already registered an OmegaConf ``eval`` resolver; that resolver is kept.
 - ``Module`` with ``precision="16-mixed"``: gradients were clipped while still
