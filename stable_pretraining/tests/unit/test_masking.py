@@ -1,6 +1,7 @@
 import pytest
 import torch
 
+from stable_pretraining.data.masking import multi_block_mask
 from stable_pretraining.data.transforms import ContextTargetsMultiBlockMask, RandomMask
 from stable_pretraining.data.utils import apply_masks
 
@@ -122,3 +123,43 @@ class TestMasking:
         assert torch.equal(original_indices, restored_indices), (
             "`ids_restore` failed reconstruction"
         )
+
+
+@pytest.mark.unit
+class TestMultiBlockMaskSeed:
+    """Unit tests for the ``seed`` argument of ``multi_block_mask``."""
+
+    @staticmethod
+    def _masks(global_seed, **kwargs):
+        torch.manual_seed(global_seed)
+        return torch.stack(multi_block_mask(14, 14, **kwargs))
+
+    def test_seed_determines_masks(self):
+        """Masks depend on ``seed``, not on the global RNG."""
+        masks = self._masks(0, seed=0)
+        assert torch.equal(masks, self._masks(1, seed=0))
+        assert not torch.equal(masks, self._masks(0, seed=1))
+        assert not torch.equal(masks[1], masks[2])
+
+    def test_seeded_call_leaves_global_rng_untouched(self):
+        """A seeded call draws nothing from the global RNG."""
+        state = torch.get_rng_state()
+        multi_block_mask(14, 14, seed=0)
+        assert torch.equal(torch.get_rng_state(), state)
+
+    @pytest.mark.gpu
+    def test_seed_with_cuda_as_default_device(self):
+        """A seeded call also works, and stays isolated, on the CUDA device."""
+        with torch.device("cuda"):
+            masks = self._masks(0, seed=0)
+            assert masks.is_cuda
+            assert torch.equal(masks, self._masks(1, seed=0))
+            state = torch.cuda.get_rng_state()
+            multi_block_mask(14, 14, seed=0)
+            assert torch.equal(torch.cuda.get_rng_state(), state)
+
+    def test_default_follows_global_rng(self):
+        """Without a seed, masks come from the global RNG."""
+        masks = self._masks(0)
+        assert torch.equal(masks, self._masks(0))
+        assert not torch.equal(masks, self._masks(1))

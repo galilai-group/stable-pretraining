@@ -58,6 +58,40 @@ def register_lr_scale_hook(module, lr_scale, weight_decay=0.0):
     return module
 
 
+# transformers 5.9 renamed the ViT submodules. ``from_pretrained`` converts the old
+# names, but a plain ``load_state_dict`` does not.
+_LEGACY_VIT_LAYER_NAMES = {
+    "attention.attention.query": "attention.q_proj",
+    "attention.attention.key": "attention.k_proj",
+    "attention.attention.value": "attention.v_proj",
+    "attention.output.dense": "attention.o_proj",
+    "intermediate.dense": "mlp.fc1",
+    "output.dense": "mlp.fc2",
+    "layernorm_before": "layernorm_before",
+    "layernorm_after": "layernorm_after",
+}
+
+
+def _rename_legacy_vit_keys(module, state_dict, prefix, *args) -> None:
+    """Load-time hook: rename ViT keys saved with transformers < 5.9, in place."""
+    legacy_prefix = f"{prefix}encoder.layer."
+    indices = {str(i) for i in range(len(module.layers))}
+    for key in [k for k in state_dict if k.startswith(legacy_prefix)]:
+        index, _, name = key[len(legacy_prefix) :].partition(".")
+        layer, _, parameter = name.rpartition(".")
+        new_layer = _LEGACY_VIT_LAYER_NAMES.get(layer)
+        # Keep unknown and partially converted keys intact for PyTorch diagnostics.
+        if (
+            index not in indices
+            or new_layer is None
+            or parameter not in ("weight", "bias")
+        ):
+            continue
+        new_key = f"{prefix}layers.{index}.{new_layer}.{parameter}"
+        if new_key not in state_dict:  # else strict loading reports the legacy key
+            state_dict[new_key] = state_dict.pop(key)
+
+
 def vit_hf(
     size: str = "tiny",
     patch_size: int = 16,
@@ -72,6 +106,15 @@ def vit_hf(
     - Masking via bool_masked_pos parameter
     - Learnable mask token
     - Easy access to CLS and patch tokens
+
+    State dicts saved with transformers < 5.9, which used other submodule names, still
+    load with ``load_state_dict`` under newer versions.
+
+    Warning:
+        This migration covers model weights only. Transformers 5.9 changed the
+        parameter order. Restoring optimizer state by position can attach it to
+        the wrong parameters. When upgrading across 5.9, start with a fresh
+        optimizer unless you explicitly remap its state by parameter name.
 
     Args:
         size: Model size - "tiny", "small", "base", or "large"
@@ -156,6 +199,10 @@ def vit_hf(
     # This allows processing images of different sizes (e.g., 224x224 global + 96x96 local views)
     # Must be set as instance attribute, not in config
     model.config.interpolate_pos_encoding = True
+
+    # Older transformers still use the legacy names, so there is nothing to rename.
+    if hasattr(model, "layers"):
+        model.register_load_state_dict_pre_hook(_rename_legacy_vit_keys)
 
     return model
 
@@ -501,7 +548,7 @@ class TeacherStudentWrapper(nn.Module):
 
         Args:
             epoch: Current epoch, or completed optimizer steps when the callback
-                uses ``ema_schedule="step"``. The argument name is retained for
+                anneals over steps. The argument name is retained for
                 compatibility with existing callers.
             total_epochs: Total epochs, or total optimizer steps in step mode.
         """

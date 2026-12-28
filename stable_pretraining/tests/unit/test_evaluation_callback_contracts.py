@@ -60,6 +60,16 @@ def test_spectral_callbacks_discover_queue_once_and_skip_unavailable_data(
     assert extra_log.call_count == (3 if kind == "rankme" else 2)
 
 
+@pytest.mark.parametrize("rank", [8, 512])
+def test_rankme_of_equally_used_directions_is_their_number(rank):
+    callback = RankMe("quality", "embedding", 512, 512, verbose=False)
+    features = torch.diag((torch.arange(512) < rank).float())
+    callback._target_queue = SimpleNamespace(data=features)
+    module = SimpleNamespace(log=Mock())
+    callback.on_validation_batch_end(SimpleNamespace(global_rank=0), module, {}, {}, 0)
+    assert module.log.call_args.args[1] == pytest.approx(rank, rel=2e-3)
+
+
 @pytest.mark.parametrize("label_location", ["batch", "outputs"])
 def test_knn_callback_uses_available_targets_and_updates_real_metric(
     monkeypatch, label_location

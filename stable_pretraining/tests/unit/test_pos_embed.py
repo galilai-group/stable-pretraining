@@ -1,5 +1,6 @@
 """Unit tests for positional embedding utilities."""
 
+import itertools
 import math
 
 import pytest
@@ -558,6 +559,67 @@ class TestRotaryPositionEmbedding3D:
         cos, sin = rope.get_freqs(2, 3, 4, torch.device("cpu"), dtype=torch.float64)
         assert cos.dtype == torch.float64
         assert sin.dtype == torch.float64
+
+
+@pytest.mark.unit
+class TestAxialRopeFrequencies:
+    """Every 2D/3D RoPE frequency rotates exactly one channel pair per axis (#526)."""
+
+    # Even and odd numbers of frequencies per axis: the old layout skipped half
+    # of them only when the number was even.
+    CASES = [
+        (RotaryPositionEmbedding2D, 64, (3, 4)),
+        (RotaryPositionEmbedding2D, 20, (3, 4)),
+        (RotaryPositionEmbedding3D, 96, (2, 3, 4)),
+        (RotaryPositionEmbedding3D, 18, (2, 3, 4)),
+    ]
+
+    @staticmethod
+    def _expected_angles(head_dim, grid):
+        """Angle of each (token, channel pair), written out from the definition."""
+        n_freqs = head_dim // (2 * len(grid))
+        rows = []
+        for position in itertools.product(*(range(size) for size in grid)):
+            rows.append(
+                [
+                    p * 10000.0 ** (-k / n_freqs)
+                    for p in position
+                    for k in range(n_freqs)
+                ]
+            )
+        return torch.tensor(rows, dtype=torch.float64)
+
+    @pytest.mark.parametrize("cls, head_dim, grid", CASES)
+    def test_rotation_matches_definition(self, cls, head_dim, grid):
+        x = torch.randn(1, 2, math.prod(grid), head_dim, dtype=torch.float64)
+        rotated, _ = cls(head_dim)(x, x, *grid)
+
+        angles = self._expected_angles(head_dim, grid)
+        pairs = torch.view_as_complex(x.unflatten(-1, (-1, 2)))
+        expected = pairs * torch.polar(torch.ones_like(angles), angles)
+        # The frequencies are stored in float32, hence the tolerance.
+        torch.testing.assert_close(
+            rotated, torch.view_as_real(expected).flatten(-2), atol=1e-5, rtol=1e-5
+        )
+
+    @pytest.mark.parametrize("cls, head_dim, grid", CASES)
+    def test_attention_depends_only_on_relative_position(self, cls, head_dim, grid):
+        # The same q and k at every position: scores may only depend on the
+        # offset between two positions along each axis.
+        q = torch.randn(head_dim, dtype=torch.float64).expand(math.prod(grid), -1)
+        k = torch.randn(head_dim, dtype=torch.float64).expand(math.prod(grid), -1)
+        q_rot, k_rot = cls(head_dim)(q, k, *grid)
+        scores = q_rot @ k_rot.T
+
+        by_offset = {}
+        positions = list(itertools.product(*(range(size) for size in grid)))
+        for i, a in enumerate(positions):
+            for j, b in enumerate(positions):
+                offset = tuple(y - x for x, y in zip(a, b))
+                by_offset.setdefault(offset, []).append(scores[i, j])
+        for values in by_offset.values():
+            values = torch.stack(values)
+            torch.testing.assert_close(values, values[:1].expand_as(values))
 
 
 @pytest.mark.unit

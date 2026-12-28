@@ -477,6 +477,9 @@ Unreleased
 
 **Performance**
 
+- ``VICReg(fused_vicreg=True)`` and ``VICRegLoss(fused=True)`` optionally use
+  Triton to reduce covariance memory for wide projections on CUDA.
+  PyTorch remains the default.
 - ``LeJEPA(fused_sigreg=True)`` optionally computes SIGReg moments with Triton
   to reduce peak memory on CUDA, including DDP. The default remains PyTorch.
 - LeJEPA now computes SIGReg over the global batch under DDP, including when
@@ -630,14 +633,26 @@ Unreleased
   instead of those above half brightness. The call sites that run before
   ``ToImage`` now use ``threshold=128``; earlier benchmark numbers used the
   stronger augmentation (#491).
+- 2D and 3D RoPE applied only half of their frequencies, each one twice, for the
+  usual head dimensions (``head_dim // 4`` even in 2D, ``head_dim // 6`` even in
+  3D). Every frequency is now used once, as in 1D. This affects ``Attention`` and
+  the models built on it with ``use_rope=True``, ``"2d"`` or ``"3d"`` (``NEPA`` by
+  default) and ``PositionalEncoding2D(pos_type="rope")``. Older checkpoints of
+  models with 2D/3D RoPE attention still load without an error but give different
+  outputs: retrain them, or keep the version they were trained with (#526).
 - Importing ``stable_pretraining`` no longer fails when the application has
   already registered an OmegaConf ``eval`` resolver; that resolver is kept.
+- ``Module`` with ``precision="16-mixed"``: gradients were clipped while still
+  loss-scaled, so the effective limit was divided by the loss scale. The limit now
+  applies to the true gradients, and value clipping no longer hides an overflow.
 - ``Manager`` and ``EnvironmentDumpCallback`` Windows and ``uv`` compatibility
   (#503, #506): guard POSIX-only ``SIGUSR1``, ``SIGUSR2``, ``SIGCONT``,
   unsupported integer SLURM preemption signals, and missing ``os.getpgid`` on
   Windows; fall back to ``importlib.metadata`` (preserving PEP 610
   ``direct_url.json`` editable ``#subdirectory`` and VCS provenance) when
   ``python -m pip`` is absent in ``uv venv`` environments.
+- ``TeacherStudentCallback``: with ``Trainer(max_steps=N)`` and no ``max_epochs``, the
+  teacher was frozen every other epoch. The EMA coefficient now anneals over steps.
 - ``stable_pretraining.registry`` scanner: always record the discovered
   ``run_dir`` instead of ``setdefault`` (which preserved the pre-move path in
   ``sidecar.json``), rebase ``checkpoint_path`` when it lives under the
@@ -645,18 +660,35 @@ Unreleased
   has moved, so relocated caches are no longer marked ``orphaned``.
 - ``spt web``: a nearly constant metric no longer stops the page from drawing its
   charts, and an error in one chart no longer prevents the others from updating.
+- ``LinearWarmupThreeStepsAnnealing`` kept the learning rate constant after
+  warmup unless the number of post-warmup steps was a multiple of 5. The three
+  drops now always happen; runs that already had them are unchanged.
 - ``forward._get_views_list`` counted the ``batch_idx`` that
   ``Module.training_step`` injects into every batch as an extra view when
   views were passed as named keys, so the two-view forward functions
   (``simclr``, ``byol``, ``directpred``, ``vicreg``, ``vibcreg``,
   ``barlow_twins``, ``swav``, ``nnclr``) failed on named-view batches under ``Manager``. Only dict entries
   are now treated as views.
+- ``RankMe`` used an epsilon of 1e-5 instead of the paper's 1e-7 and read too high (2345 for
+  2048 equally used dimensions, now 2051). New values are not comparable with older runs.
 - ``spt run <config> -m`` (SLURM multirun) failed with ``No such option: -m``.
   The docs now use ``spt run`` and the current ``OnlineProbe`` / ``OnlineKNN``
   arguments.
 - ``EnvironmentDumpCallback``: when ``python -m pip freeze`` is unavailable
   (e.g. ``uv venv`` without pip), fall back to ``importlib.metadata`` instead
   of recording 0 packages.
+- ``multi_block_mask`` ignored its ``seed`` argument and always drew from the
+  global RNG. The same ``seed`` now gives the same masks on the same device type.
+  The default is now ``None`` (global RNG) instead of ``0``, so unseeded calls are
+  unchanged.
+- ``ModuleSummary`` and ``LoggingCallback`` log their tables after a real line
+  break instead of a literal ``\n``, and ``LoggingCallback`` only colors metric
+  names and values when stdout is a TTY and ``NO_COLOR`` is unset or empty, so
+  output redirected to a file or pipe no longer contains raw ANSI escape codes.
+- ``vit_hf``: state dicts saved with transformers < 5.9 load again with
+  ``load_state_dict`` under newer versions (#527). This restores model weights only.
+  Transformers 5.9 changed the parameter order. When upgrading across 5.9,
+  reinitialize the optimizer unless you remap its state by parameter name.
 
 **Dependencies**
 
