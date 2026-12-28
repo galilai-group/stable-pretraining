@@ -58,6 +58,32 @@ def register_lr_scale_hook(module, lr_scale, weight_decay=0.0):
     return module
 
 
+# transformers 5.9 renamed the ViT submodules. ``from_pretrained`` converts the old
+# names, but a plain ``load_state_dict`` does not.
+_LEGACY_VIT_LAYER_NAMES = {
+    "attention.attention.query.": "attention.q_proj.",
+    "attention.attention.key.": "attention.k_proj.",
+    "attention.attention.value.": "attention.v_proj.",
+    "attention.output.dense.": "attention.o_proj.",
+    "intermediate.dense.": "mlp.fc1.",
+    "output.dense.": "mlp.fc2.",
+}
+
+
+def _rename_legacy_vit_keys(module, state_dict, prefix, *args) -> None:
+    """Load-time hook: rename ViT keys saved with transformers < 5.9, in place."""
+    legacy_prefix = f"{prefix}encoder.layer."
+    for key in [k for k in state_dict if k.startswith(legacy_prefix)]:
+        index, _, name = key[len(legacy_prefix) :].partition(".")
+        for old, new in _LEGACY_VIT_LAYER_NAMES.items():
+            if name.startswith(old):
+                name = new + name[len(old) :]
+                break
+        new_key = f"{prefix}layers.{index}.{name}"
+        if new_key not in state_dict:  # else strict loading reports the legacy key
+            state_dict[new_key] = state_dict.pop(key)
+
+
 def vit_hf(
     size: str = "tiny",
     patch_size: int = 16,
@@ -72,6 +98,10 @@ def vit_hf(
     - Masking via bool_masked_pos parameter
     - Learnable mask token
     - Easy access to CLS and patch tokens
+
+    State dicts saved with transformers < 5.9, which used other submodule names, still
+    load with ``load_state_dict`` under newer versions. This covers weights only: the
+    parameter order changed too, so optimizer states do not carry over.
 
     Args:
         size: Model size - "tiny", "small", "base", or "large"
@@ -156,6 +186,10 @@ def vit_hf(
     # This allows processing images of different sizes (e.g., 224x224 global + 96x96 local views)
     # Must be set as instance attribute, not in config
     model.config.interpolate_pos_encoding = True
+
+    # Older transformers still use the legacy names, so there is nothing to rename.
+    if hasattr(model, "layers"):
+        model.register_load_state_dict_pre_hook(_rename_legacy_vit_keys)
 
     return model
 

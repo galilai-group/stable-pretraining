@@ -657,6 +657,8 @@ Unreleased
   break instead of a literal ``\n``, and ``LoggingCallback`` only colors metric
   names and values when stdout is a TTY and ``NO_COLOR`` is unset or empty, so
   output redirected to a file or pipe no longer contains raw ANSI escape codes.
+- ``vit_hf``: state dicts saved with transformers < 5.9 load again with
+  ``load_state_dict`` under newer versions, which renamed the ViT submodules (#527).
 
 **Dependencies**
 
