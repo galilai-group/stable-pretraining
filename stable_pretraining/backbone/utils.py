@@ -61,25 +61,33 @@ def register_lr_scale_hook(module, lr_scale, weight_decay=0.0):
 # transformers 5.9 renamed the ViT submodules. ``from_pretrained`` converts the old
 # names, but a plain ``load_state_dict`` does not.
 _LEGACY_VIT_LAYER_NAMES = {
-    "attention.attention.query.": "attention.q_proj.",
-    "attention.attention.key.": "attention.k_proj.",
-    "attention.attention.value.": "attention.v_proj.",
-    "attention.output.dense.": "attention.o_proj.",
-    "intermediate.dense.": "mlp.fc1.",
-    "output.dense.": "mlp.fc2.",
+    "attention.attention.query": "attention.q_proj",
+    "attention.attention.key": "attention.k_proj",
+    "attention.attention.value": "attention.v_proj",
+    "attention.output.dense": "attention.o_proj",
+    "intermediate.dense": "mlp.fc1",
+    "output.dense": "mlp.fc2",
+    "layernorm_before": "layernorm_before",
+    "layernorm_after": "layernorm_after",
 }
 
 
 def _rename_legacy_vit_keys(module, state_dict, prefix, *args) -> None:
     """Load-time hook: rename ViT keys saved with transformers < 5.9, in place."""
     legacy_prefix = f"{prefix}encoder.layer."
+    indices = {str(i) for i in range(len(module.layers))}
     for key in [k for k in state_dict if k.startswith(legacy_prefix)]:
         index, _, name = key[len(legacy_prefix) :].partition(".")
-        for old, new in _LEGACY_VIT_LAYER_NAMES.items():
-            if name.startswith(old):
-                name = new + name[len(old) :]
-                break
-        new_key = f"{prefix}layers.{index}.{name}"
+        layer, _, parameter = name.rpartition(".")
+        new_layer = _LEGACY_VIT_LAYER_NAMES.get(layer)
+        # Keep unknown and partially converted keys intact for PyTorch diagnostics.
+        if (
+            index not in indices
+            or new_layer is None
+            or parameter not in ("weight", "bias")
+        ):
+            continue
+        new_key = f"{prefix}layers.{index}.{new_layer}.{parameter}"
         if new_key not in state_dict:  # else strict loading reports the legacy key
             state_dict[new_key] = state_dict.pop(key)
 
@@ -100,8 +108,13 @@ def vit_hf(
     - Easy access to CLS and patch tokens
 
     State dicts saved with transformers < 5.9, which used other submodule names, still
-    load with ``load_state_dict`` under newer versions. This covers weights only: the
-    parameter order changed too, so optimizer states do not carry over.
+    load with ``load_state_dict`` under newer versions.
+
+    Warning:
+        This migration covers model weights only. Transformers 5.9 changed the
+        parameter order. Restoring optimizer state by position can attach it to
+        the wrong parameters. When upgrading across 5.9, start with a fresh
+        optimizer unless you explicitly remap its state by parameter name.
 
     Args:
         size: Model size - "tiny", "small", "base", or "large"

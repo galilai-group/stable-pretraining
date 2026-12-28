@@ -22,6 +22,12 @@ LEGACY_NAMES = {
 }
 
 
+@pytest.fixture(autouse=True)
+def _isolate_rng():
+    with torch.random.fork_rng(devices=[]):
+        yield
+
+
 class Wrapper(nn.Module):
     """Holds the ViT under a prefix, next to a module that uses the legacy names."""
 
@@ -41,10 +47,10 @@ class Wrapper(nn.Module):
         )
 
 
-def to_legacy(state_dict):
+def to_legacy(state_dict, prefix="vit."):
     legacy = {}
     for key, value in state_dict.items():
-        key = key.replace("vit.layers.", "vit.encoder.layer.")
+        key = key.replace(f"{prefix}layers.", f"{prefix}encoder.layer.", 1)
         for new, old in LEGACY_NAMES.items():
             key = key.replace(new, old)
         legacy[key] = value
@@ -102,12 +108,7 @@ def test_legacy_layout_is_the_one_transformers_used():
 
 def test_legacy_state_dict_loads_into_a_bare_vit():
     source, target = Wrapper(0).vit, Wrapper(1).vit
-    checkpoint = {
-        key.removeprefix("vit."): value
-        for key, value in to_legacy(
-            {f"vit.{key}": value for key, value in source.state_dict().items()}
-        ).items()
-    }
+    checkpoint = to_legacy(source.state_dict(), prefix="")
     target.load_state_dict(checkpoint, strict=True)
     assert_same_weights(target, source.state_dict())
 
@@ -115,8 +116,14 @@ def test_legacy_state_dict_loads_into_a_bare_vit():
 def test_only_the_missing_legacy_key_is_reported():
     checkpoint = to_legacy(Wrapper(0).state_dict())
     del checkpoint["vit.encoder.layer.1.output.dense.weight"]
-    result = Wrapper(1).load_state_dict(checkpoint, strict=False)
-    assert len(result.missing_keys) == 1
+    target = Wrapper(1)
+    result = target.load_state_dict(checkpoint, strict=False)
+    expected = (
+        "vit.layers.1.mlp.fc2.weight"
+        if hasattr(target.vit, "layers")
+        else "vit.encoder.layer.1.output.dense.weight"
+    )
+    assert result.missing_keys == [expected]
     assert result.unexpected_keys == []
 
 
@@ -132,3 +139,21 @@ def test_current_weights_win_over_a_legacy_duplicate():
     result = target.load_state_dict(checkpoint, strict=False)
     assert result.unexpected_keys == [legacy_key]
     assert_same_weights(target, source.state_dict())
+    with pytest.raises(RuntimeError, match="Unexpected key"):
+        target.load_state_dict(checkpoint, strict=True)
+
+
+def test_unknown_and_hybrid_keys_keep_their_original_names():
+    target = Wrapper(0)
+    if not hasattr(target.vit, "layers"):
+        pytest.skip("the installed transformers still uses the legacy names")
+    checkpoint = target.state_dict()
+    current = "vit.layers.0.attention.q_proj.weight"
+    hybrid = "vit.encoder.layer.0.attention.q_proj.weight"
+    unknown = "vit.encoder.layer.0.attention.attention.typo.weight"
+    checkpoint[hybrid] = checkpoint.pop(current)
+    checkpoint[unknown] = checkpoint[hybrid]
+
+    result = target.load_state_dict(checkpoint, strict=False)
+    assert result.missing_keys == [current]
+    assert set(result.unexpected_keys) == {hybrid, unknown}

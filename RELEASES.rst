@@ -658,7 +658,9 @@ Unreleased
   names and values when stdout is a TTY and ``NO_COLOR`` is unset or empty, so
   output redirected to a file or pipe no longer contains raw ANSI escape codes.
 - ``vit_hf``: state dicts saved with transformers < 5.9 load again with
-  ``load_state_dict`` under newer versions, which renamed the ViT submodules (#527).
+  ``load_state_dict`` under newer versions (#527). This restores model weights only.
+  Transformers 5.9 changed the parameter order. When upgrading across 5.9,
+  reinitialize the optimizer unless you remap its state by parameter name.
 
 **Dependencies**
 
