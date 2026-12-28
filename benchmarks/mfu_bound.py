@@ -24,10 +24,10 @@ from pathlib import Path
 import lightning as pl
 import timm
 import torch
-from torch.utils.flop_counter import FlopCounterMode
 
 import stable_pretraining as spt
-from stable_pretraining.callbacks.mfu_monitor import peak_flops
+from stable_pretraining.utils.flops import TrainingFlopCounter
+from stable_pretraining.utils.gpu_info import Nvml, TensorCoreMeter, device_peak
 
 
 def copy_batch(batch):
@@ -50,18 +50,39 @@ class Bound(pl.Callback):
     def __init__(self, args):
         self.args = args
         self.seen = -1
+        device = torch.device("cuda", torch.cuda.current_device())
+        self.peak, _ = device_peak(device)
+        nvml = Nvml.open(device)
+        self.meter = None
+        if nvml is not None and self.peak is not None and self.peak.clock:
+            self.meter = TensorCoreMeter(nvml, self.peak.clock)
+
+    def start_clock(self):
+        self.start = now()
+        if self.meter is not None:
+            self.meter.read()  # start again
+
+    def stop_clock(self):
+        """Return seconds per step, and the utilization that the GPU measured."""
+        step = (now() - self.start) / self.args.steps
+        if self.meter is None:
+            return step, None
+        self.meter.sample_clock()
+        measured = self.meter.read()
+        return step, measured and round(100 * measured[0], 1)
 
     def on_train_batch_start(self, trainer, pl_module, batch, batch_idx):
         self.seen += 1
         if self.seen == self.args.warmup:
-            self.start = now()
+            self.start_clock()
+        if self.meter is not None and self.seen % 10 == 0:
+            self.meter.sample_clock()
         if self.seen == self.args.warmup + self.args.steps:
-            step = (now() - self.start) / self.args.steps
-            self.report(trainer, pl_module, batch, step)
+            self.report(trainer, pl_module, batch, *self.stop_clock())
             sys.stdout.flush()
             os._exit(0)  # skip the rest of the script, and its data workers
 
-    def report(self, trainer, pl_module, batch, step):
+    def report(self, trainer, pl_module, batch, step, tfu):
         batch = copy_batch(batch)
         batch["batch_idx"] = 0
         forward = getattr(pl_module, "_forward_without_probes", pl_module.forward)
@@ -77,16 +98,18 @@ class Bound(pl.Callback):
 
         for _ in range(10):
             bare_step()
-        start = now()
-        for _ in range(self.args.steps):
+        self.start_clock()
+        for i in range(self.args.steps):
             bare_step()
-        bound = (now() - start) / self.args.steps
-        with FlopCounterMode(display=False) as counter:
+            if self.meter is not None and i % 10 == 0:
+                self.meter.sample_clock()
+        bound, bound_tfu = self.stop_clock()
+        with TrainingFlopCounter() as counter:
             bare_step()
 
         size = trainer.train_dataloader.batch_size
-        peak = peak_flops(torch.cuda.get_device_name())
-        flops = counter.get_total_flops()
+        peak = self.peak and self.peak.tflops * 1e12
+        flops = counter.total("model", bf16_equivalent=True)
         result = {
             "script": Path(self.args.script).stem,
             "backbone": self.args.backbone,
@@ -98,6 +121,9 @@ class Bound(pl.Callback):
             "mfu_pct": peak and round(100 * flops / step / peak, 1),
             "bound_mfu_pct": peak and round(100 * flops / bound / peak, 1),
             "pct_of_bound": round(100 * bound / step, 1),
+            # Measured by the GPU; includes recomputed work and padding in kernels.
+            "tfu_pct": tfu,
+            "bound_tfu_pct": bound_tfu,
         }
         print("MFU_BOUND " + json.dumps(result))
 

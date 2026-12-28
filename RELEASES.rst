@@ -41,8 +41,25 @@ Unreleased
   - A ``Speed`` section in the log lists what was chosen, and the reason.
 
 - New callback ``MFUMonitor``: logs model FLOPs utilization, samples/s, step time and
-  how often the GPU runs out of work, and warns whether data or Python is the
-  cause. FLOPs are counted once; after that it never waits for the GPU.
+  how often the GPU runs out of work, and warns whether data, Python or the network is
+  the cause. FLOPs are counted once; after that it never waits for the GPU.
+
+  - ``perf/mfu_pct`` follows the definition of the PaLM paper: online probes and
+    recomputed work (activation checkpointing, FlashAttention's backward pass) are left
+    out. ``perf/mfu_with_probes_pct`` and ``perf/hfu_pct`` include them.
+  - ``perf/tfu_pct`` is the utilization that the GPU itself measures, for every kernel
+    and precision (NVIDIA Hopper and later). The log warns if it contradicts the MFU.
+  - FP8 matrix products count against the FP8 peak. FlexAttention, for which PyTorch's
+    counter raises an error, counts without the blocks that its mask skips, and the
+    ``flash-attn`` package is counted too. Kernels that cannot be counted are named.
+  - The peak is that of the exact GPU: SXM, PCIe and NVL variants, MIG slices, and an
+    estimate for NVIDIA GPUs that are not in the table.
+  - ``perf/comm_wait_pct`` is the time spent waiting for gradients from other GPUs. The log
+    also shows the PCIe, NVLink and InfiniBand links, and warns about a PCIe slot with
+    missing lanes, a lowered power limit, or nodes without InfiniBand or RoCE.
+
+- New ``utils.flops.TrainingFlopCounter``: FLOPs of a training step, split into model,
+  probes and recomputed work, and by precision.
 - ``benchmarks/mfu_bound.py`` compares any training script with a bare PyTorch loop on the
   same model, batch and optimizer.
 - ``global_step`` and ``current_epoch`` in the samples now advance in data workers too;
