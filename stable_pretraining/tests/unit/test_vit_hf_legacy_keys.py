@@ -351,3 +351,116 @@ def test_adamw_resume_bare_vit_validates_names_and_ids():
     group["params"][1] = group["params"][0]
     with pytest.raises(ValueError, match="Duplicate"):
         remap_vit_adamw_state(model, saved)
+
+
+@pytest.mark.parametrize("with_names", [False, True])
+def test_adamw_resume_with_online_probe(with_names):
+    import stable_pretraining as spt
+
+    prefixes = ("callbacks_modules.", "callbacks_metrics.")
+
+    def make_module(seed):
+        module = spt.Module(vit=Wrapper(seed).vit)
+        module.register_buffer("example_buffer", torch.zeros(2))
+        probe = spt.callbacks.OnlineProbe(
+            module,
+            name="probe",
+            input="embedding",
+            target="label",
+            probe=nn.Linear(24, 2),
+            loss=nn.CrossEntropyLoss(),
+            optimizer={"type": "AdamW", "lr": 1e-3, "exclude_bias_norm": False},
+        )
+        module.configure_model()
+        # Exercise the metrics namespace too, including a trainable parameter.
+        module.callbacks_metrics["test_metric"] = nn.Linear(2, 2)
+        return module, probe
+
+    source, source_probe = make_module(0)
+    target, target_probe = make_module(1)
+    source_params = dict(source.named_parameters(with_callbacks=False))
+    original_order = list(reversed(source_params))
+    source_opt = torch.optim.AdamW([source_params[name] for name in original_order])
+    probe_opt = source_probe.setup_optimizer(source)
+    for i, param in enumerate(source_params.values()):
+        param.grad = torch.full_like(param, (i + 1) / 100)
+    for param in source_probe.module.parameters():
+        param.grad = torch.ones_like(param)
+    source_opt.step()
+    probe_opt.step()
+
+    # Simulate the legacy state_dict order matching the original optimizer,
+    # retaining callbacks and a buffer with a parameter-like shape.
+    weights = source.state_dict()
+    ordered_weights = {name: weights[name] for name in original_order}
+    ordered_weights.update(
+        {name: value for name, value in weights.items() if name not in source_params}
+    )
+    checkpoint = {
+        "state_dict": to_legacy(ordered_weights),
+        "optimizer_states": [source_opt.state_dict(), probe_opt.state_dict()],
+    }
+    legacy_names = list(to_legacy(dict.fromkeys(original_order)))
+    saved = checkpoint["optimizer_states"][0]
+    if with_names:
+        saved["param_groups"][0]["param_names"] = legacy_names
+    before_ids = list(saved["param_groups"][0]["params"])
+    probe_checkpoint = copy.deepcopy(checkpoint["optimizer_states"][1])
+    target.load_state_dict(checkpoint["state_dict"], strict=True)
+
+    # Reconstruct only when the old state_dict order is known to match
+    # the main optimizer and buffer names are unchanged.
+    buffer_names = set(dict(target.named_buffers()))
+    names = [
+        name
+        for name in checkpoint["state_dict"]
+        if not name.startswith(prefixes) and name not in buffer_names
+    ]
+    assert names == legacy_names
+    assert any(name.startswith(prefixes[0]) for name, _ in target.named_parameters())
+    assert any(name.startswith(prefixes[1]) for name, _ in target.named_parameters())
+    aligned = remap_vit_adamw_state(
+        target, saved, saved_param_names=None if with_names else names
+    )
+    assert saved["param_groups"][0]["params"] == before_ids
+    assert aligned["param_groups"][0]["param_names"] == list(source_params)
+    assert not any(
+        name.startswith(prefixes) for name in aligned["param_groups"][0]["param_names"]
+    )
+
+    target_opt = torch.optim.AdamW(target.parameters(with_callbacks=False))
+    target_opt.load_state_dict(copy.deepcopy(aligned))
+    target_probe_opt = target_probe.setup_optimizer(target)
+    target_probe_opt.load_state_dict(checkpoint["optimizer_states"][1])
+
+    # The migration must not change the separate probe optimizer checkpoint.
+    assert (
+        checkpoint["optimizer_states"][1]["param_groups"]
+        == probe_checkpoint["param_groups"]
+    )
+    for key, state in probe_checkpoint["state"].items():
+        for field, value in state.items():
+            assert torch.equal(
+                checkpoint["optimizer_states"][1]["state"][key][field], value
+            )
+
+    target_params = dict(target.named_parameters(with_callbacks=False))
+    for name, old in source_params.items():
+        new = target_params[name]
+        for field in ("exp_avg", "exp_avg_sq", "step"):
+            assert torch.equal(
+                source_opt.state[old][field], target_opt.state[new][field]
+            )
+        old.grad = torch.full_like(old, -0.013)
+        new.grad = torch.full_like(new, -0.013)
+
+    source_opt.step()
+    target_opt.step()
+    assert_same_weights(target, source.state_dict())
+    for old, new in zip(
+        source_probe.module.parameters(), target_probe.module.parameters(), strict=True
+    ):
+        for field in ("exp_avg", "exp_avg_sq", "step"):
+            assert torch.equal(
+                probe_opt.state[old][field], target_probe_opt.state[new][field]
+            )

@@ -109,15 +109,45 @@ def remap_vit_adamw_state(
     the remapped optimizer, omit ``saved_param_names`` on subsequent loads.
     The group now carries its own ``param_names`` in the new order.
 
+    Example:
+        For an spt.Module with the main optimizer stored at index 0, and a
+        legacy checkpoint whose state_dict parameter order is known to match
+        that optimizer (with unchanged buffer names)::
+
+            def on_load_checkpoint(self, checkpoint):
+                states = checkpoint.get("optimizer_states", [])
+                if not states:
+                    return
+                state = states[0]  # main optimizer only; leave probe states alone
+                names = None
+                if "param_names" not in state["param_groups"][0]:
+                    buffers = set(dict(self.named_buffers()))
+                    prefixes = ("callbacks_modules.", "callbacks_metrics.")
+                    names = [
+                        name
+                        for name in checkpoint["state_dict"]
+                        if not name.startswith(prefixes) and name not in buffers
+                    ]
+                states[0] = remap_vit_adamw_state(self, state, saved_param_names=names)
+
+        Import this helper from ``stable_pretraining.backbone``. Do not infer
+        legacy names this way when buffer names or registration order changed,
+        the optimizer used a different parameter order, or parameters were
+        tied. Supply the actual saved names instead, or start a fresh optimizer
+        if the original order is unknown.
+
     Args:
         model: Current ViT or enclosing module. The destination optimizer must
-            be constructed with a single group in model.parameters() order.
-            Exclude wrappers whose optimizer filters out callback parameters.
-        optimizer_state: Valid AdamW state dict, before optimizer restoration.
+            contain a single group in model.parameters() order, excluding
+            parameters under callbacks_modules. and callbacks_metrics. as
+            in the main optimizer of spt.Module.
+        optimizer_state: Valid AdamW state dict for the main optimizer before
+            restoration, not the separate callback optimizer states.
             The group fields alone cannot identify the optimizer class.
         saved_param_names: Names in the original optimizer order, required if
-            the group lacks param_names. Use checkpoint weight keys only when
-            their order is known to match and there are no buffers.
+            the group lacks param_names. Exclude callback parameters and buffers
+            from names reconstructed from checkpoint weight keys; only do so
+            when their original order is known to match.
 
     Returns:
         A new state dict sharing the original moment tensors.
@@ -155,7 +185,18 @@ def remap_vit_adamw_state(
         ):
             _rename_legacy_vit_keys(module, by_name, f"{path}." if path else "")
 
-    params = dict(model.named_parameters())
+    callback_prefixes = ("callbacks_modules.", "callbacks_metrics.")
+    named_params = dict(model.named_parameters())
+    callback_ids = {
+        id(param)
+        for name, param in named_params.items()
+        if name.startswith(callback_prefixes)
+    }
+    params = {
+        name: param
+        for name, param in named_params.items()
+        if not name.startswith(callback_prefixes)
+    }
     if by_name.keys() != params.keys():
         raise ValueError("Saved names must match all model parameters")
     moments = ["exp_avg", "exp_avg_sq"]
@@ -174,7 +215,11 @@ def remap_vit_adamw_state(
     # PyTorch zips saved IDs with live parameters by position, ignoring names.
     # Wrappers can override parameters() independently of named_parameters().
     name_by_id = {id(param): name for name, param in params.items()}
-    order = [name_by_id.get(id(param)) for param in model.parameters()]
+    order = [
+        name_by_id.get(id(param))
+        for param in model.parameters()
+        if id(param) not in callback_ids
+    ]
     if len(order) != len(params) or set(order) != params.keys():
         raise ValueError("parameters() must yield each named parameter exactly once")
     aligned = dict(group, params=[by_name[name] for name in order], param_names=order)
