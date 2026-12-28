@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Releases &#8212; stable-pretraining 0.1.dev1+gddd6ddb78 documentation</title>
+    <title>Releases &#8212; stable-pretraining 0.1.dev1+g0c762fce5 documentation</title>
   
   
   
@@ -43,7 +43,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../_static/documentation_options.js?v=47c124d2"></script>
+    <script src="../_static/documentation_options.js?v=f04bfa43"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -181,7 +181,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+gddd6ddb78 documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+g0c762fce5 documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -1301,6 +1301,11 @@ PIL images, whose pixels range over 0-255, so it inverted almost every pixel
 instead of those above half brightness. The call sites that run before
 <code class="docutils literal notranslate"><span class="pre">ToImage</span></code> now use <code class="docutils literal notranslate"><span class="pre">threshold=128</span></code>; earlier benchmark numbers used the
 stronger augmentation (#491).</p></li>
+<li><p>RoPE tables are now computed in float32. Under bf16 or fp16 they were computed in
+half precision, which gave wrong angles, above all for 1D RoPE on long sequences.
+They also follow a change of dtype, device or loaded weights. Models trained with
+RoPE in mixed precision give slightly different outputs after this fix, and clearly
+different ones for 1D RoPE on long sequences (#449).</p></li>
 <li><p>2D and 3D RoPE applied only half of their frequencies, each one twice, for the
 usual head dimensions (<code class="docutils literal notranslate"><span class="pre">head_dim</span> <span class="pre">//</span> <span class="pre">4</span></code> even in 2D, <code class="docutils literal notranslate"><span class="pre">head_dim</span> <span class="pre">//</span> <span class="pre">6</span></code> even in
 3D). Every frequency is now used once, as in 1D. This affects <code class="docutils literal notranslate"><span class="pre">Attention</span></code> and
