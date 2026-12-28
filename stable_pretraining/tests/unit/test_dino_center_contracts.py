@@ -1,10 +1,13 @@
 """DINO asynchronous centers match explicit means and remain constant until applied."""
 
+import lightning as pl
 import pytest
 import torch
 import torch.distributed as dist
+from lightning.pytorch.callbacks import WeightAveraging
 
 from stable_pretraining.losses.dino import DINOv1Loss, DINOv2Loss
+from stable_pretraining.tests.methods.dino import smoke
 
 pytestmark = pytest.mark.unit
 
@@ -63,8 +66,24 @@ def test_center_is_saved_in_the_state_dict():
     torch.testing.assert_close(resumed.center, torch.full((1, 4), 0.25))
     # "meta" stands in for a GPU: it also cannot be mixed with CPU tensors.
     resumed.softmax_center_teacher(torch.ones(2, 3, 4, device="meta"), 1.0)
-    loss.update_center(torch.ones(2, 3, 4))
-    loss.to("meta").state_dict()
+    resumed.update_center(torch.ones(2, 3, 4))
+    resumed.apply_center_update()
+
+
+def test_dino_trains_with_weight_averaging():
+    # The callback pairs the buffers with those of a copy made before training.
+    model = smoke.build()
+    trainer = pl.Trainer(
+        accelerator="cpu",
+        max_steps=3,
+        callbacks=WeightAveraging(use_buffers=False),
+        logger=False,
+        enable_checkpointing=False,
+        enable_progress_bar=False,
+    )
+    batches = [smoke.make_batch("fit")] * 3
+    trainer.fit(model, torch.utils.data.DataLoader(batches, batch_size=None))
+    assert model.dino_loss.center is not None
 
 
 def test_dinov2_without_masked_patches_matches_cls_loss_and_gradients():

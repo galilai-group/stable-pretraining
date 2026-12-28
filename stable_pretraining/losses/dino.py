@@ -72,8 +72,7 @@ class DINOv1Loss(torch.nn.Module):
         super().__init__()
         self.temperature_student = temperature_student
         self.center_momentum = center_momentum
-        # None until the first update, so checkpoints without a center still load.
-        self.register_buffer("center", None)
+        self.center = None
         self.updated = True
         self.reduce_handle = None
         self.len_teacher_output = None
@@ -83,15 +82,14 @@ class DINOv1Loss(torch.nn.Module):
         # The last step's update is still queued; apply it so that it is saved.
         self.apply_center_update()
         super()._save_to_state_dict(destination, prefix, keep_vars)
+        if self.center is not None:
+            destination[prefix + "center"] = self.center
 
     def _load_from_state_dict(self, state_dict, prefix, *args):
-        key = prefix + "center"
-        if key in state_dict:
-            # Only existing buffers are loaded, so create it first.
-            self.center = torch.empty_like(state_dict[key])
+        center = state_dict.pop(prefix + "center", None)
+        if center is not None:  # none saved: keep the current one
+            self.center = center.detach().clone()
             self.updated = True
-        elif self.center is not None:
-            state_dict[key] = self.center  # none saved: keep the current one
         super()._load_from_state_dict(state_dict, prefix, *args)
 
     def forward(
@@ -270,7 +268,7 @@ class DINOv1Loss(torch.nn.Module):
             if self.center is None:
                 self.center = _t.clone()
             else:
-                # Lightning moves the model to the CPU after fit, not the queued mean.
+                # A loaded center can be on another device than the queued mean.
                 _t = _t.to(self.center.device)
                 self.center = self.center * self.center_momentum + _t * (
                     1 - self.center_momentum
