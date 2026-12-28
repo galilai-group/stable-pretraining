@@ -1,3 +1,4 @@
+from contextlib import contextmanager
 import re
 import types
 from functools import partial
@@ -93,6 +94,26 @@ def _gpu_transform_from_current_dataset(trainer, stage, dataloader_idx):
     except Exception:
         return None
     return None
+
+
+@contextmanager
+def _clipping_allowed(optimizer):
+    """Let Lightning clip the gradients of a fused optimizer.
+
+    A fused optimizer divides by the loss scale inside its own step, so Lightning
+    refuses to clip: its limit would apply to scaled gradients. ``training_step``
+    scales the limit as well, and without a loss scale there is nothing to refuse.
+    """
+    inner = getattr(optimizer, "optimizer", optimizer)
+    handles_scaling = getattr(inner, "_step_supports_amp_scaling", False)
+    if not handles_scaling:
+        yield
+        return
+    inner._step_supports_amp_scaling = False
+    try:
+        yield
+    finally:
+        inner._step_supports_amp_scaling = handles_scaling
 
 
 @catch_errors_class()
@@ -602,11 +623,12 @@ class Module(pl.LightningModule):
                             for p in group["params"]:
                                 if p.grad is not None:
                                     p.grad.masked_fill_(p.grad.isinf(), float("nan"))
-                self.clip_gradients(
-                    opt,
-                    gradient_clip_val=clip_val,
-                    gradient_clip_algorithm=clip_algo,
-                )
+                with _clipping_allowed(opt):
+                    self.clip_gradients(
+                        opt,
+                        gradient_clip_val=clip_val,
+                        gradient_clip_algorithm=clip_algo,
+                    )
 
             if not isinstance(opt, LightningOptimizer):
                 msg = (

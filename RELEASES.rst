@@ -683,6 +683,8 @@ Unreleased
   outputs: retrain them, or keep the version they were trained with (#526).
 - Importing ``stable_pretraining`` no longer fails when the application has
   already registered an OmegaConf ``eval`` resolver; that resolver is kept.
+- Gradient clipping works with fused optimizers, which ``make_it_fast()`` and the
+  automatic speedups choose on CUDA. Training stopped with an error in mixed precision.
 - ``Module`` with ``precision="16-mixed"``: gradients were clipped while still
   loss-scaled, so the effective limit was divided by the loss scale. The limit now
   applies to the true gradients, and value clipping no longer hides an overflow.

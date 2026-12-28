@@ -1709,6 +1709,11 @@ class Manager(submitit.helpers.Checkpointable):
         # Automatic-optimization modules let Lightning handle clip/accumulation;
         # never strip those (it would silently disable them).
         if getattr(module, "automatic_optimization", True):
+            if trainer.gradient_clip_val:
+                # Lightning does not clip the gradients of fused optimizers.
+                from . import _fast
+
+                _fast.set_enabled(False)
             return
 
         if trainer.gradient_clip_val is not None and trainer.gradient_clip_val > 0:
