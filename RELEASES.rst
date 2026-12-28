@@ -11,6 +11,21 @@ Unreleased
   unit tests now run against the locked versions too. ``pip install -e ".[dev]"``
   is unchanged.
 
+**AWS Trainium support (experimental)**
+
+- ``accelerator: neuron`` in a trainer config now runs on AWS Trainium through
+  the PyTorch-native ``torch-neuronx``: ``Manager`` swaps in
+  ``stable_pretraining.utils.neuron.NeuronAccelerator`` with a single-device or
+  DDP strategy and ``bf16-mixed`` autocast. New ``neuron`` pytest marker and
+  ``docs/source/neuron.rst``.
+- On Neuron the strategies keep BatchNorm running statistics up to date
+  (``torch-neuronx`` skips the update in eager mode) and re-apply the seed once
+  the device is initialized. ``StreamingTopKEigen`` draws its fallback vectors on
+  CPU there. Known issues are listed in ``docs/source/neuron.rst``.
+- ``LeJEPA``, ``LambdaJEPA``, ``LpJEPA``, ``LeVLJEPA`` and ``SubJEPA`` draw
+  their seeded projections and targets on CPU on Neuron, which rejects an
+  explicit device generator. Other devices are unchanged.
+
 **TPU support (experimental)**
 
 - ``accelerator: tpu`` in a trainer config now runs on Google TPUs through

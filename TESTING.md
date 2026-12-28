@@ -10,6 +10,7 @@ Tests in stable-pretraining are categorized to separate fast unit tests from slo
 - **Regression Tests** (`@pytest.mark.regression`): CPU training on synthetic data, registry checks, and reference losses
 - **GPU Tests** (`@pytest.mark.gpu`): Require CUDA
 - **TPU Tests** (`@pytest.mark.tpu`): Require a Google TPU (`torch_tpu`)
+- **Neuron Tests** (`@pytest.mark.neuron`): Require AWS Trainium (`torch-neuronx`)
 - **Slow Tests** (`@pytest.mark.slow`): Take > 1 minute
 - **Download Tests** (`@pytest.mark.download`): Download data
 

@@ -8,6 +8,7 @@ import pytest
 import torch
 
 from stable_pretraining._config import get_config
+from stable_pretraining.utils.neuron import is_neuron_available
 from stable_pretraining.utils.tpu import is_tpu_available
 
 # Snapshot of the global spt config before any test module is imported.
@@ -36,6 +37,9 @@ def pytest_configure(config):
     config.addinivalue_line(
         "markers", "tpu: Tests that require a Google TPU (torch_tpu)"
     )
+    config.addinivalue_line(
+        "markers", "neuron: Tests that require AWS Trainium (torch-neuronx)"
+    )
 
 
 def _cuda_usable() -> bool:
@@ -61,8 +65,10 @@ def pytest_collection_modifyitems(config, items):
     skip_gpu = pytest.mark.skip(reason="GPU not usable (unavailable or busy)")
     skip_ddp = pytest.mark.skip(reason="DDP requires >=2 GPUs (use srun --gpus=N)")
     skip_tpu = pytest.mark.skip(reason="TPU not available (needs torch_tpu)")
+    skip_neuron = pytest.mark.skip(reason="Neuron not available (needs torch-neuronx)")
     cuda_ok = _cuda_usable()
     tpu_ok = is_tpu_available()
+    neuron_ok = is_neuron_available()
     for item in items:
         if "ddp" in item.keywords and torch.cuda.device_count() < 2:
             item.add_marker(skip_ddp)
@@ -70,6 +76,8 @@ def pytest_collection_modifyitems(config, items):
             item.add_marker(skip_gpu)
         elif "tpu" in item.keywords and not tpu_ok:
             item.add_marker(skip_tpu)
+        elif "neuron" in item.keywords and not neuron_ok:
+            item.add_marker(skip_neuron)
 
 
 @pytest.fixture
