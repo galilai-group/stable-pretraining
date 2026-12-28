@@ -449,6 +449,14 @@ Unreleased
   top-1 over 3 seeds after 1000 epochs; solo-learn reference 91.18%), which
   also runs the VICReg baseline and the IterNorm ablation.
 
+**Losses**
+
+- ``ControllabilityGramRegLoss``: pre-projector Controllability-Gramian
+  regularizer (``stable_pretraining.losses.ControllabilityGramRegLoss``) for
+  action-conditioned world models, with 5-seed weight-tuned benchmark against
+  ``pred + IDM``, ``VCRegLoss``, and ``SIGReg``
+  (``benchmarks/world_model/controllability_gramreg_vs_vcreg_sigreg.py``).
+
 **Online evaluation**
 
 - ``OnlineKNN(multi_label=True, num_classes=C)`` supports multi-hot targets of
