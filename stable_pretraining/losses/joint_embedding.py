@@ -12,7 +12,7 @@ import torch
 import torch.nn.functional as F
 from ..utils import all_gather, all_reduce, get_rank, get_world_size
 from ..utils.distributed import rank_zero_warn
-from .utils import off_diagonal, VCRegLoss
+from .utils import VCRegLoss
 
 
 class BYOLLoss(torch.nn.Module):
@@ -182,8 +182,9 @@ class BarlowTwinsLoss(torch.nn.Module):
         c = c / (z_i.size(0) * get_world_size())
         c = all_reduce(c)
 
-        on_diag = (torch.diagonal(c) - 1).pow(2).sum()
-        off_diag = off_diagonal(c).pow(2).sum()
+        diag = torch.diagonal(c)
+        on_diag = (diag - 1).square().sum()
+        off_diag = c.square().sum() - diag.square().sum()
         loss = on_diag + self.lambd * off_diag
         return loss
 
@@ -268,17 +269,26 @@ class SwAVLoss(torch.nn.Module):
     @torch.no_grad()
     def sinkhorn(self, scores):
         """Applies the Sinkhorn-Knopp algorithm."""
-        scores = scores.float()
-        Q = torch.exp(scores / self.epsilon).T
-        Q /= torch.sum(Q)
-        K, B = Q.shape
-        r = torch.ones(K, device=Q.device) / K
-        c = torch.ones(B, device=Q.device) / B
+        Q = scores.float()
+        if Q.numel() == 0:
+            return Q.clone() if Q is scores else Q
+        max_val = Q.max()
+        if Q is scores:
+            Q = Q.sub(max_val)
+        else:
+            Q.sub_(max_val)
+        Q.div_(self.epsilon).exp_()
+        B, K = Q.shape
+        if self.sinkhorn_iterations == 0:
+            Q.div_(Q.sum(dim=1, keepdim=True))
+            return Q
+        u = torch.ones(B, device=Q.device, dtype=Q.dtype)
         for _ in range(self.sinkhorn_iterations):
-            u = torch.sum(Q, dim=1)
-            Q *= (r / u).unsqueeze(1)
-            Q *= (c / torch.sum(Q, dim=0)).unsqueeze(0)
-        return (Q / torch.sum(Q, dim=0, keepdim=True)).T
+            v = (u @ Q).mul_(K).reciprocal_()
+            u = (Q @ v).mul_(B).reciprocal_()
+        Q.mul_(u.mul_(B).unsqueeze(1))
+        Q.mul_(v.unsqueeze(0))
+        return Q
 
 
 class InfoNCELoss(torch.nn.Module):
