@@ -127,8 +127,8 @@ class OnlineProbe(TrainableCallback):
         logging.info(f"  input: {input}")
         logging.info(f"  target: {target}")
         logging.info(f"  accumulate_grad_batches: {accumulate_grad_batches}")
-        # Setup metrics
-        self.metrics = metrics
+        # Setup metrics. ``{}`` still registers the entry that the forward looks up.
+        self.metrics = {} if metrics is None else metrics
         logging.info("  wrapping forward")
         self.wrap_forward(pl_module=module)
 
