@@ -7,7 +7,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>stable_pretraining.backbone.utils &#8212; stable-pretraining 0.1.dev1+g5dca73a2d documentation</title>
+    <title>stable_pretraining.backbone.utils &#8212; stable-pretraining 0.1.dev1+g36aa8383d documentation</title>
   
   
   
@@ -42,7 +42,7 @@
   <link rel="preload" as="script" href="../../../../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../../../../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../../../../_static/documentation_options.js?v=29bc2b29"></script>
+    <script src="../../../../_static/documentation_options.js?v=3790d5fe"></script>
     <script src="../../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -176,7 +176,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g5dca73a2d documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+g36aa8383d documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -606,6 +606,40 @@
     <span class="k">return</span> <span class="n">module</span>
 
 
+<span class="c1"># transformers 5.9 renamed the ViT submodules. ``from_pretrained`` converts the old</span>
+<span class="c1"># names, but a plain ``load_state_dict`` does not.</span>
+<span class="n">_LEGACY_VIT_LAYER_NAMES</span> <span class="o">=</span> <span class="p">{</span>
+    <span class="s2">"attention.attention.query"</span><span class="p">:</span> <span class="s2">"attention.q_proj"</span><span class="p">,</span>
+    <span class="s2">"attention.attention.key"</span><span class="p">:</span> <span class="s2">"attention.k_proj"</span><span class="p">,</span>
+    <span class="s2">"attention.attention.value"</span><span class="p">:</span> <span class="s2">"attention.v_proj"</span><span class="p">,</span>
+    <span class="s2">"attention.output.dense"</span><span class="p">:</span> <span class="s2">"attention.o_proj"</span><span class="p">,</span>
+    <span class="s2">"intermediate.dense"</span><span class="p">:</span> <span class="s2">"mlp.fc1"</span><span class="p">,</span>
+    <span class="s2">"output.dense"</span><span class="p">:</span> <span class="s2">"mlp.fc2"</span><span class="p">,</span>
+    <span class="s2">"layernorm_before"</span><span class="p">:</span> <span class="s2">"layernorm_before"</span><span class="p">,</span>
+    <span class="s2">"layernorm_after"</span><span class="p">:</span> <span class="s2">"layernorm_after"</span><span class="p">,</span>
+<span class="p">}</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_rename_legacy_vit_keys</span><span class="p">(</span><span class="n">module</span><span class="p">,</span> <span class="n">state_dict</span><span class="p">,</span> <span class="n">prefix</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Load-time hook: rename ViT keys saved with transformers &lt; 5.9, in place."""</span>
+    <span class="n">legacy_prefix</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">prefix</span><span class="si">}</span><span class="s2">encoder.layer."</span>
+    <span class="n">indices</span> <span class="o">=</span> <span class="p">{</span><span class="nb">str</span><span class="p">(</span><span class="n">i</span><span class="p">)</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">module</span><span class="o">.</span><span class="n">layers</span><span class="p">))}</span>
+    <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="p">[</span><span class="n">k</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">state_dict</span> <span class="k">if</span> <span class="n">k</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="n">legacy_prefix</span><span class="p">)]:</span>
+        <span class="n">index</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">name</span> <span class="o">=</span> <span class="n">key</span><span class="p">[</span><span class="nb">len</span><span class="p">(</span><span class="n">legacy_prefix</span><span class="p">)</span> <span class="p">:]</span><span class="o">.</span><span class="n">partition</span><span class="p">(</span><span class="s2">"."</span><span class="p">)</span>
+        <span class="n">layer</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">parameter</span> <span class="o">=</span> <span class="n">name</span><span class="o">.</span><span class="n">rpartition</span><span class="p">(</span><span class="s2">"."</span><span class="p">)</span>
+        <span class="n">new_layer</span> <span class="o">=</span> <span class="n">_LEGACY_VIT_LAYER_NAMES</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">layer</span><span class="p">)</span>
+        <span class="c1"># Keep unknown and partially converted keys intact for PyTorch diagnostics.</span>
+        <span class="k">if</span> <span class="p">(</span>
+            <span class="n">index</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">indices</span>
+            <span class="ow">or</span> <span class="n">new_layer</span> <span class="ow">is</span> <span class="kc">None</span>
+            <span class="ow">or</span> <span class="n">parameter</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"weight"</span><span class="p">,</span> <span class="s2">"bias"</span><span class="p">)</span>
+        <span class="p">):</span>
+            <span class="k">continue</span>
+        <span class="n">new_key</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">prefix</span><span class="si">}</span><span class="s2">layers.</span><span class="si">{</span><span class="n">index</span><span class="si">}</span><span class="s2">.</span><span class="si">{</span><span class="n">new_layer</span><span class="si">}</span><span class="s2">.</span><span class="si">{</span><span class="n">parameter</span><span class="si">}</span><span class="s2">"</span>
+        <span class="k">if</span> <span class="n">new_key</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">state_dict</span><span class="p">:</span>  <span class="c1"># else strict loading reports the legacy key</span>
+            <span class="n">state_dict</span><span class="p">[</span><span class="n">new_key</span><span class="p">]</span> <span class="o">=</span> <span class="n">state_dict</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">vit_hf</span><span class="p">(</span>
     <span class="n">size</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"tiny"</span><span class="p">,</span>
     <span class="n">patch_size</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">16</span><span class="p">,</span>
@@ -620,6 +654,15 @@
 <span class="sd">    - Masking via bool_masked_pos parameter</span>
 <span class="sd">    - Learnable mask token</span>
 <span class="sd">    - Easy access to CLS and patch tokens</span>
+
+<span class="sd">    State dicts saved with transformers &lt; 5.9, which used other submodule names, still</span>
+<span class="sd">    load with ``load_state_dict`` under newer versions.</span>
+
+<span class="sd">    Warning:</span>
+<span class="sd">        This migration covers model weights only. Transformers 5.9 changed the</span>
+<span class="sd">        parameter order. Restoring optimizer state by position can attach it to</span>
+<span class="sd">        the wrong parameters. When upgrading across 5.9, start with a fresh</span>
+<span class="sd">        optimizer unless you explicitly remap its state by parameter name.</span>
 
 <span class="sd">    Args:</span>
 <span class="sd">        size: Model size - "tiny", "small", "base", or "large"</span>
@@ -704,6 +747,10 @@
     <span class="c1"># This allows processing images of different sizes (e.g., 224x224 global + 96x96 local views)</span>
     <span class="c1"># Must be set as instance attribute, not in config</span>
     <span class="n">model</span><span class="o">.</span><span class="n">config</span><span class="o">.</span><span class="n">interpolate_pos_encoding</span> <span class="o">=</span> <span class="kc">True</span>
+
+    <span class="c1"># Older transformers still use the legacy names, so there is nothing to rename.</span>
+    <span class="k">if</span> <span class="nb">hasattr</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="s2">"layers"</span><span class="p">):</span>
+        <span class="n">model</span><span class="o">.</span><span class="n">register_load_state_dict_pre_hook</span><span class="p">(</span><span class="n">_rename_legacy_vit_keys</span><span class="p">)</span>
 
     <span class="k">return</span> <span class="n">model</span>
 

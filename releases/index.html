@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Releases &#8212; stable-pretraining 0.1.dev1+g5dca73a2d documentation</title>
+    <title>Releases &#8212; stable-pretraining 0.1.dev1+g36aa8383d documentation</title>
   
   
   
@@ -43,7 +43,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../_static/documentation_options.js?v=29bc2b29"></script>
+    <script src="../_static/documentation_options.js?v=3790d5fe"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -181,7 +181,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g5dca73a2d documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+g36aa8383d documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -1254,6 +1254,10 @@ unchanged.</p></li>
 break instead of a literal <code class="docutils literal notranslate"><span class="pre">\n</span></code>, and <code class="docutils literal notranslate"><span class="pre">LoggingCallback</span></code> only colors metric
 names and values when stdout is a TTY and <code class="docutils literal notranslate"><span class="pre">NO_COLOR</span></code> is unset or empty, so
 output redirected to a file or pipe no longer contains raw ANSI escape codes.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">vit_hf</span></code>: state dicts saved with transformers &lt; 5.9 load again with
+<code class="docutils literal notranslate"><span class="pre">load_state_dict</span></code> under newer versions (#527). This restores model weights only.
+Transformers 5.9 changed the parameter order. When upgrading across 5.9,
+reinitialize the optimizer unless you remap its state by parameter name.</p></li>
 </ul>
 <p><strong>Dependencies</strong></p>
 <ul class="simple">
