@@ -11,6 +11,14 @@ Unreleased
   unit tests now run against the locked versions too. ``pip install -e ".[dev]"``
   is unchanged.
 
+**Huawei Ascend NPU support (experimental, not yet validated on hardware)**
+
+- ``accelerator: npu`` in a trainer config runs through ``torch_npu``:
+  ``Manager`` swaps in ``stable_pretraining.utils.npu.NPUAccelerator`` with a
+  single-device or HCCL DDP strategy and ``bf16-mixed`` autocast, and switches
+  ``torch_npu`` to ``jit_compile=True``. Known issues are listed in
+  ``docs/source/npu.rst``.
+
 **TPU support (experimental)**
 
 - ``accelerator: tpu`` in a trainer config now runs on Google TPUs through
