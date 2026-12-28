@@ -700,6 +700,11 @@ Unreleased
   instead of those above half brightness. The call sites that run before
   ``ToImage`` now use ``threshold=128``; earlier benchmark numbers used the
   stronger augmentation (#491).
+- RoPE tables are now computed in float32. Under bf16 or fp16 they were computed in
+  half precision, which gave wrong angles, above all for 1D RoPE on long sequences.
+  They also follow a change of dtype, device or loaded weights. Models trained with
+  RoPE in mixed precision give slightly different outputs after this fix, and clearly
+  different ones for 1D RoPE on long sequences (#449).
 - 2D and 3D RoPE applied only half of their frequencies, each one twice, for the
   usual head dimensions (``head_dim // 4`` even in 2D, ``head_dim // 6`` even in
   3D). Every frequency is now used once, as in 1D. This affects ``Attention`` and
