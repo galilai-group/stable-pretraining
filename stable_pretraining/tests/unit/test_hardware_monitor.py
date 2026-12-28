@@ -156,6 +156,47 @@ class TestGracefulDegradation:
 
 
 @pytest.mark.unit
+class TestAmd:
+    """On a ROCm build the GPU metrics come from amdsmi."""
+
+    def _smi(self, power):
+        smi = MagicMock()
+        smi.amdsmi_get_processor_handles.return_value = ["h0"]
+        smi.amdsmi_get_gpu_activity.return_value = {"gfx_activity": 75}
+        smi.amdsmi_get_gpu_vram_usage.return_value = {
+            "vram_used": 49152,
+            "vram_total": 196608,
+        }
+        smi.amdsmi_get_temp_metric.return_value = 61
+        smi.amdsmi_get_power_info.return_value = power
+        return smi
+
+    def _sample(self, smi):
+        cb = HardwareMonitor(interval_seconds=10.0)
+        with (
+            patch("torch.version.hip", "7.0"),
+            patch.dict("sys.modules", {"amdsmi": smi, "pynvml": None}),
+        ):
+            cb._init_capabilities()
+        return cb._sample()
+
+    def test_metrics_and_units(self):
+        smi = self._smi({"average_socket_power": "N/A", "current_socket_power": 430})
+        sample = self._sample(smi)
+        assert sample["hardware/gpu0_util_pct"] == 75.0
+        assert sample["hardware/gpu0_mem_used_gb"] == 48.0
+        assert sample["hardware/gpu0_mem_pct"] == 25.0
+        assert sample["hardware/gpu0_temp_c"] == 61.0
+        assert sample["hardware/gpu0_power_w"] == 430.0
+
+    def test_missing_power_only_drops_power(self):
+        smi = self._smi({"average_socket_power": "N/A", "current_socket_power": "N/A"})
+        sample = self._sample(smi)
+        assert sample["hardware/gpu0_util_pct"] == 75.0
+        assert "hardware/gpu0_power_w" not in sample
+
+
+@pytest.mark.unit
 class TestConstruction:
     """Constructor argument validation."""
 
