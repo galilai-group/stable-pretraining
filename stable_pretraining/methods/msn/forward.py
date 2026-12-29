@@ -7,6 +7,7 @@ import torch.nn.functional as F
 
 from stable_pretraining.losses.utils import sinkhorn_knopp
 from stable_pretraining.methods._common import _get_views_list
+from stable_pretraining.utils import all_reduce, get_world_size
 
 __all__ = ["msn"]
 
@@ -118,15 +119,16 @@ def msn(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tensor]:
     ce = -(teacher_probs * student_log_probs).sum(dim=-1).mean()
 
     # Mean-entropy maximisation: prevent collapse to a single prototype
-    # by maximising the entropy of the *average* student distribution.
+    # by maximising the entropy of the student distribution averaged over all GPUs.
     mean_p = F.softmax(s_logits / self.temperature_student, dim=-1).mean(dim=0)
+    mean_p = all_reduce(mean_p) / get_world_size()
     me_max = (mean_p * mean_p.clamp(min=1e-8).log()).sum()
 
     loss = ce + self.me_max_weight * me_max
 
     if getattr(self, "_prior", None) is not None:
         # PMSN: KL(p̄ ‖ π) regularisation towards the prior.
-        kl = _prior_kl(self, s_logits)
+        kl = _prior_kl(self, mean_p)
         loss = loss + self.prior_weight * kl
         out["kl_loss"] = kl.detach()
 
@@ -176,13 +178,12 @@ def _random_mask(self, B, N, device):
     return mask
 
 
-def _prior_kl(self, student_logits: torch.Tensor) -> torch.Tensor:
+def _prior_kl(self, mean_p: torch.Tensor) -> torch.Tensor:
     """Compute KL(p̄ ‖ π).
 
-    p̄ = mean_i softmax(s_logits_i / T_student)
+    p̄ = mean_i softmax(s_logits_i / T_student), over the batches of all GPUs
     KL(p̄ ‖ π) = Σ_k p̄_k log(p̄_k / π_k)
     """
-    mean_p = F.softmax(student_logits / self.temperature_student, dim=-1).mean(dim=0)
     mean_p = mean_p.clamp(min=1e-8)
     prior = self._prior.clamp(min=1e-8)
     return (mean_p * (mean_p.log() - prior.log())).sum()

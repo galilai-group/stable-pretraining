@@ -774,6 +774,8 @@ Unreleased
   arguments.
 - ``TiCO``: the covariance matrix was mean-centered, so a constant output had zero loss
   and training could collapse. It is now non-centered, as in the paper.
+- ``MSN`` and ``PMSN``: with several GPUs, the mean-entropy and prior terms used each GPU's
+  own mean prediction. They now use the mean over all GPUs, as in the MSN reference code.
 - ``EnvironmentDumpCallback``: when ``python -m pip freeze`` is unavailable
   (e.g. ``uv venv`` without pip), fall back to ``importlib.metadata`` instead
   of recording 0 packages.
