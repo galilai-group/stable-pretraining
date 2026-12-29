@@ -750,6 +750,9 @@ Unreleased
   ``sidecar.json``), rebase ``checkpoint_path`` when it lives under the
   original ``run_dir``, and re-upsert on incremental scans when a run directory
   has moved, so relocated caches are no longer marked ``orphaned``.
+- ``IJEPA`` and ``IWM``: ``pretrained=True`` loaded the encoder and then applied the
+  random-init rescaling to it, shrinking weights in every block (4.9x in the 12th).
+  It now leaves the encoder unscaled, also for an already trained module you pass in.
 - ``spt web``: a nearly constant metric no longer stops the page from drawing its
   charts, and an error in one chart no longer prevents the others from updating.
 - ``LinearWarmupThreeStepsAnnealing`` kept the learning rate constant after

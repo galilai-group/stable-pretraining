@@ -91,7 +91,9 @@ class IJEPA(Method):
     :param context_scale: (min, max) fraction of non-target patches as context
     :param ema_decay_start: Initial EMA decay (default: 0.996)
     :param ema_decay_end: Final EMA decay (default: 1.0)
-    :param pretrained: Load pretrained encoder weights
+    :param pretrained: Load pretrained encoder weights. They are kept as loaded,
+        without the depth rescaling of I-JEPA's random init. With a module nothing is
+        loaded; set ``True`` if its weights are already trained, to keep them too.
 
     Example::
 
@@ -178,18 +180,20 @@ class IJEPA(Method):
         )
 
         self.embed_dim = embed_dim
-        self._fix_init_weight()
+        self._fix_init_weight(pretrained)
 
-    def _fix_init_weight(self):
+    def _fix_init_weight(self, pretrained: bool):
         """Rescale attention proj and MLP output weights by depth, matching I-JEPA init from the repo."""
 
         def rescale(param, layer_id):
             param.div_(math.sqrt(2.0 * layer_id))
 
-        for encoder in (self.encoder.student, self.encoder.teacher):
-            for layer_id, block in enumerate(encoder.vit.blocks):
-                rescale(block.attn.proj.weight.data, layer_id + 1)
-                rescale(block.mlp.fc2.weight.data, layer_id + 1)
+        # part of the random init, so it must not touch a pretrained encoder
+        if not pretrained:
+            for encoder in (self.encoder.student, self.encoder.teacher):
+                for layer_id, block in enumerate(encoder.vit.blocks):
+                    rescale(block.attn.proj.weight.data, layer_id + 1)
+                    rescale(block.mlp.fc2.weight.data, layer_id + 1)
 
         for layer_id, block in enumerate(self.predictor.blocks):
             rescale(block.attn.proj.weight.data, layer_id + 1)
