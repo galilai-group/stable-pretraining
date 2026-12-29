@@ -7,7 +7,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>stable_pretraining.methods.msn.forward &#8212; stable-pretraining 0.1.dev1+g330b8f744 documentation</title>
+    <title>stable_pretraining.methods.msn.forward &#8212; stable-pretraining 0.1.dev1+g160a22f62 documentation</title>
   
   
   
@@ -42,7 +42,7 @@
   <link rel="preload" as="script" href="../../../../../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../../../../../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../../../../../_static/documentation_options.js?v=a425dbda"></script>
+    <script src="../../../../../_static/documentation_options.js?v=05907d8f"></script>
     <script src="../../../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../../../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -176,7 +176,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g330b8f744 documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+g160a22f62 documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -558,6 +558,7 @@
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">stable_pretraining.losses.utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">sinkhorn_knopp</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">stable_pretraining.methods._common</span><span class="w"> </span><span class="kn">import</span> <span class="n">_get_views_list</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">stable_pretraining.utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">all_reduce</span><span class="p">,</span> <span class="n">get_world_size</span>
 
 <span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"msn"</span><span class="p">]</span>
 
@@ -671,15 +672,16 @@
     <span class="n">ce</span> <span class="o">=</span> <span class="o">-</span><span class="p">(</span><span class="n">teacher_probs</span> <span class="o">*</span> <span class="n">student_log_probs</span><span class="p">)</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">dim</span><span class="o">=-</span><span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span>
 
     <span class="c1"># Mean-entropy maximisation: prevent collapse to a single prototype</span>
-    <span class="c1"># by maximising the entropy of the *average* student distribution.</span>
+    <span class="c1"># by maximising the entropy of the student distribution averaged over all GPUs.</span>
     <span class="n">mean_p</span> <span class="o">=</span> <span class="n">F</span><span class="o">.</span><span class="n">softmax</span><span class="p">(</span><span class="n">s_logits</span> <span class="o">/</span> <span class="bp">self</span><span class="o">.</span><span class="n">temperature_student</span><span class="p">,</span> <span class="n">dim</span><span class="o">=-</span><span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+    <span class="n">mean_p</span> <span class="o">=</span> <span class="n">all_reduce</span><span class="p">(</span><span class="n">mean_p</span><span class="p">)</span> <span class="o">/</span> <span class="n">get_world_size</span><span class="p">()</span>
     <span class="n">me_max</span> <span class="o">=</span> <span class="p">(</span><span class="n">mean_p</span> <span class="o">*</span> <span class="n">mean_p</span><span class="o">.</span><span class="n">clamp</span><span class="p">(</span><span class="nb">min</span><span class="o">=</span><span class="mf">1e-8</span><span class="p">)</span><span class="o">.</span><span class="n">log</span><span class="p">())</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span>
 
     <span class="n">loss</span> <span class="o">=</span> <span class="n">ce</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">me_max_weight</span> <span class="o">*</span> <span class="n">me_max</span>
 
     <span class="k">if</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="s2">"_prior"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
         <span class="c1"># PMSN: KL(p̄ ‖ π) regularisation towards the prior.</span>
-        <span class="n">kl</span> <span class="o">=</span> <span class="n">_prior_kl</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">s_logits</span><span class="p">)</span>
+        <span class="n">kl</span> <span class="o">=</span> <span class="n">_prior_kl</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">mean_p</span><span class="p">)</span>
         <span class="n">loss</span> <span class="o">=</span> <span class="n">loss</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">prior_weight</span> <span class="o">*</span> <span class="n">kl</span>
         <span class="n">out</span><span class="p">[</span><span class="s2">"kl_loss"</span><span class="p">]</span> <span class="o">=</span> <span class="n">kl</span><span class="o">.</span><span class="n">detach</span><span class="p">()</span>
 
@@ -730,13 +732,12 @@
     <span class="k">return</span> <span class="n">mask</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_prior_kl</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">student_logits</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_prior_kl</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">mean_p</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Compute KL(p̄ ‖ π).</span>
 
-<span class="sd">    p̄ = mean_i softmax(s_logits_i / T_student)</span>
+<span class="sd">    p̄ = mean_i softmax(s_logits_i / T_student), over the batches of all GPUs</span>
 <span class="sd">    KL(p̄ ‖ π) = Σ_k p̄_k log(p̄_k / π_k)</span>
 <span class="sd">    """</span>
-    <span class="n">mean_p</span> <span class="o">=</span> <span class="n">F</span><span class="o">.</span><span class="n">softmax</span><span class="p">(</span><span class="n">student_logits</span> <span class="o">/</span> <span class="bp">self</span><span class="o">.</span><span class="n">temperature_student</span><span class="p">,</span> <span class="n">dim</span><span class="o">=-</span><span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
     <span class="n">mean_p</span> <span class="o">=</span> <span class="n">mean_p</span><span class="o">.</span><span class="n">clamp</span><span class="p">(</span><span class="nb">min</span><span class="o">=</span><span class="mf">1e-8</span><span class="p">)</span>
     <span class="n">prior</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_prior</span><span class="o">.</span><span class="n">clamp</span><span class="p">(</span><span class="nb">min</span><span class="o">=</span><span class="mf">1e-8</span><span class="p">)</span>
     <span class="k">return</span> <span class="p">(</span><span class="n">mean_p</span> <span class="o">*</span> <span class="p">(</span><span class="n">mean_p</span><span class="o">.</span><span class="n">log</span><span class="p">()</span> <span class="o">-</span> <span class="n">prior</span><span class="o">.</span><span class="n">log</span><span class="p">()))</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span>
