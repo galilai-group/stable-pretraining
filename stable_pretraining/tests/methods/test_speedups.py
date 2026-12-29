@@ -128,3 +128,15 @@ def test_bf16_works_and_stays_finite(package, device):
         optimizer.step()
         assert torch.isfinite(loss), f"loss {loss} at step {step}"
     assert all(torch.isfinite(p).all() for p in params)
+
+
+@pytest.mark.parametrize("package", ["dinov2", "dinov3", "ibot"])
+def test_patch_heads_only_get_masked_patches(package):
+    smoke = importlib.import_module(f"stable_pretraining.tests.methods.{package}.smoke")
+    model = smoke.build().train()
+    rows = []
+    for head in (model.patch_head.student, model.patch_head.teacher):
+        head.register_forward_hook(lambda module, args, out: rows.append(len(args[0])))
+    model(smoke.make_batch("fit"), stage="fit")
+    # 2 global views of 4 images with 16 patches, of which 30% (5) are masked.
+    assert rows == [2 * 4 * 5] * 2

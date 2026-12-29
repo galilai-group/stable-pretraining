@@ -98,15 +98,13 @@ def ibot(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tensor]:
         t_feats = _encode(self, self.backbone.teacher, global_imgs, None, has_cls)
         t_cls, t_patches = _split_cls_patches(t_feats, has_cls)
         t_cls_logits = self.cls_head.forward_teacher(t_cls).view(n_global, B, -1)
-        t_patch_logits = self.patch_head.forward_teacher(t_patches.flatten(0, 1))
-        t_patch_logits = t_patch_logits.view(t_patches.shape[0], t_patches.shape[1], -1)
+        t_patch_logits = self.patch_head.forward_teacher(t_patches[mask.bool()])
 
     # Student: masked
     s_feats = _encode(self, self.backbone.student, global_imgs, mask, has_cls)
     s_cls, s_patches = _split_cls_patches(s_feats, has_cls)
     s_cls_logits = self.cls_head.forward_student(s_cls).view(n_global, B, -1)
-    s_patch_logits = self.patch_head.forward_student(s_patches.flatten(0, 1))
-    s_patch_logits = s_patch_logits.view(s_patches.shape[0], s_patches.shape[1], -1)
+    s_patch_logits = self.patch_head.forward_student(s_patches[mask.bool()])
 
     teacher_temp = _teacher_temperature(self)
     teacher_probs = self.dino_loss.softmax_center_teacher(
@@ -115,17 +113,13 @@ def ibot(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tensor]:
     loss_cls = self.dino_loss(s_cls_logits, teacher_probs)
     self.dino_loss.update_center(t_cls_logits)
 
-    # iBOT patch loss: select masked positions on a per-image basis,
-    # then run Sinkhorn-Knopp on the teacher targets.
-    mask_flat = mask.bool().view(-1)  # [n_imgs * N]
-    s_patch_flat = s_patch_logits.reshape(-1, s_patch_logits.shape[-1])[mask_flat]
-    t_patch_flat = t_patch_logits.reshape(-1, t_patch_logits.shape[-1])[mask_flat]
+    # iBOT patch loss: run Sinkhorn-Knopp on the teacher targets.
     teacher_patch_probs = self.ibot_patch_loss.sinkhorn_knopp_teacher(
-        t_patch_flat,
+        t_patch_logits,
         teacher_temp=teacher_temp,
-        num_samples=t_patch_flat.shape[0],
+        num_samples=t_patch_logits.shape[0],
     )
-    loss_patch = self.ibot_patch_loss(s_patch_flat, teacher_patch_probs)
+    loss_patch = self.ibot_patch_loss(s_patch_logits, teacher_patch_probs)
     loss = loss_cls + self.patch_loss_weight * loss_patch
 
     out["loss"] = loss

@@ -112,15 +112,13 @@ def dinov2(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tensor]:
         t_feats = _encode(self, self.backbone.teacher, global_imgs, mask=None)
         t_cls, t_patches = _split_cls_patches(t_feats, has_cls)
         t_cls_logits = self.cls_head.forward_teacher(t_cls).view(n_global, B, -1)
-        t_patch_logits = self.patch_head.forward_teacher(t_patches.flatten(0, 1))
-        t_patch_logits = t_patch_logits.view(t_patches.shape[0], t_patches.shape[1], -1)
+        t_patch_logits = self.patch_head.forward_teacher(t_patches[mask.bool()])
 
     # Student: globals (with patch mask) → CLS + patch logits.
     s_feats_g = _encode(self, self.backbone.student, global_imgs, mask=mask)
     s_cls_g, s_patches_g = _split_cls_patches(s_feats_g, has_cls)
     s_cls_logits_g = self.cls_head.forward_student(s_cls_g).view(n_global, B, -1)
-    s_patch_logits = self.patch_head.forward_student(s_patches_g.flatten(0, 1))
-    s_patch_logits = s_patch_logits.view(s_patches_g.shape[0], s_patches_g.shape[1], -1)
+    s_patch_logits = self.patch_head.forward_student(s_patches_g[mask.bool()])
 
     # Student: locals (no mask). Locals contribute *only* to the CLS
     # loss — they have a smaller spatial extent so iBOT-style patch
@@ -141,15 +139,12 @@ def dinov2(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tensor]:
     )
     loss_cls = self.dinov2_loss.dino_loss(s_cls_logits, teacher_cls_probs)
 
-    mask_flat = mask.bool().view(-1)
-    s_patch_flat = s_patch_logits.reshape(-1, s_patch_logits.shape[-1])[mask_flat]
-    t_patch_flat = t_patch_logits.reshape(-1, t_patch_logits.shape[-1])[mask_flat]
     teacher_patch_probs = self.dinov2_loss.ibot_loss.sinkhorn_knopp_teacher(
-        t_patch_flat,
+        t_patch_logits,
         teacher_temp=self.temperature_teacher,
-        num_samples=t_patch_flat.shape[0],
+        num_samples=t_patch_logits.shape[0],
     )
-    loss_patch = self.dinov2_loss.ibot_loss(s_patch_flat, teacher_patch_probs)
+    loss_patch = self.dinov2_loss.ibot_loss(s_patch_logits, teacher_patch_probs)
 
     loss = loss_cls + self.patch_loss_weight * loss_patch
     koleo_weight = getattr(self, "koleo_weight", 0.0)

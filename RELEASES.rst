@@ -84,6 +84,8 @@ Unreleased
   image, like ``torchvision``, instead of one per batch.
 - Two-view methods call the backbone once for all views when that cannot change the
   result (no batch normalization, forward hook or custom layer).
+- ``DINOv2``, ``DINOv3`` and ``iBOT`` run the patch head on the masked patches only, the
+  ones that the loss uses. Same loss up to float rounding with the built-in heads.
 - ``transforms.GaussianBlur`` blurs rows then columns for kernels of 7 and more
   (8 times faster for a 23x23 kernel; pixels differ by at most 1/255).
 - ``OnlineProbe``, ``OnlineQueue``, ``HardwareMonitor``, ``TeacherStudentCallback``,
