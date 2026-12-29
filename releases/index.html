@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Releases &#8212; stable-pretraining 0.1.dev1+g6413b8522 documentation</title>
+    <title>Releases &#8212; stable-pretraining 0.1.dev1+g812d97ea6 documentation</title>
   
   
   
@@ -43,7 +43,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../_static/documentation_options.js?v=bade7040"></script>
+    <script src="../_static/documentation_options.js?v=e1a9c6c6"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -181,7 +181,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g6413b8522 documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+g812d97ea6 documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -1366,6 +1366,8 @@ local paths use the atomic save now; other URLs use Lightning’s own save.</p><
 <li><p><code class="docutils literal notranslate"><span class="pre">spt</span> <span class="pre">run</span> <span class="pre">&lt;config&gt;</span> <span class="pre">-m</span></code> (SLURM multirun) failed with <code class="docutils literal notranslate"><span class="pre">No</span> <span class="pre">such</span> <span class="pre">option:</span> <span class="pre">-m</span></code>.
 The docs now use <code class="docutils literal notranslate"><span class="pre">spt</span> <span class="pre">run</span></code> and the current <code class="docutils literal notranslate"><span class="pre">OnlineProbe</span></code> / <code class="docutils literal notranslate"><span class="pre">OnlineKNN</span></code>
 arguments.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">TiCO</span></code>: the covariance matrix was mean-centered, so a constant output had zero loss
+and training could collapse. It is now non-centered, as in the paper.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">EnvironmentDumpCallback</span></code>: when <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">pip</span> <span class="pre">freeze</span></code> is unavailable
 (e.g. <code class="docutils literal notranslate"><span class="pre">uv</span> <span class="pre">venv</span></code> without pip), fall back to <code class="docutils literal notranslate"><span class="pre">importlib.metadata</span></code> instead
 of recording 0 packages.</p></li>

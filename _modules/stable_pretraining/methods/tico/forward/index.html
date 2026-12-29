@@ -7,7 +7,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>stable_pretraining.methods.tico.forward &#8212; stable-pretraining 0.1.dev1+g6413b8522 documentation</title>
+    <title>stable_pretraining.methods.tico.forward &#8212; stable-pretraining 0.1.dev1+g812d97ea6 documentation</title>
   
   
   
@@ -42,7 +42,7 @@
   <link rel="preload" as="script" href="../../../../../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../../../../../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../../../../../_static/documentation_options.js?v=bade7040"></script>
+    <script src="../../../../../_static/documentation_options.js?v=e1a9c6c6"></script>
     <script src="../../../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../../../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -176,7 +176,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g6413b8522 documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+g812d97ea6 documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -568,8 +568,8 @@
 
 <span class="sd">    TiCO maximizes the cosine similarity between two views' unit-norm</span>
 <span class="sd">    projections and penalizes their alignment with the principal directions of</span>
-<span class="sd">    an exponential moving average of the projection covariance, which acts as</span>
-<span class="sd">    a soft memory bank.</span>
+<span class="sd">    an exponential moving average of the non-centered projection covariance</span>
+<span class="sd">    ``z z^T``, which acts as a soft memory bank.</span>
 
 <span class="sd">    Args:</span>
 <span class="sd">        self: Module instance (automatically bound) with required attributes:</span>
@@ -635,9 +635,8 @@
             <span class="c1"># Update EMA covariance from both unit-norm views.</span>
             <span class="k">with</span> <span class="n">torch</span><span class="o">.</span><span class="n">no_grad</span><span class="p">():</span>
                 <span class="n">z_cat</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">([</span><span class="n">z1n</span><span class="p">,</span> <span class="n">z2n</span><span class="p">],</span> <span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">float</span><span class="p">()</span>
-                <span class="n">z_cat</span> <span class="o">=</span> <span class="n">z_cat</span> <span class="o">-</span> <span class="n">z_cat</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">keepdim</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
                 <span class="n">B</span> <span class="o">=</span> <span class="n">z_cat</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
-                <span class="n">C_batch</span> <span class="o">=</span> <span class="p">(</span><span class="n">z_cat</span><span class="o">.</span><span class="n">T</span> <span class="o">@</span> <span class="n">z_cat</span><span class="p">)</span> <span class="o">/</span> <span class="nb">max</span><span class="p">(</span><span class="n">B</span> <span class="o">-</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>
+                <span class="n">C_batch</span> <span class="o">=</span> <span class="p">(</span><span class="n">z_cat</span><span class="o">.</span><span class="n">T</span> <span class="o">@</span> <span class="n">z_cat</span><span class="p">)</span> <span class="o">/</span> <span class="n">B</span>
                 <span class="bp">self</span><span class="o">.</span><span class="n">C</span><span class="o">.</span><span class="n">mul_</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">beta</span><span class="p">)</span><span class="o">.</span><span class="n">add_</span><span class="p">(</span><span class="n">C_batch</span><span class="p">,</span> <span class="n">alpha</span><span class="o">=</span><span class="mi">1</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">beta</span><span class="p">)</span>
 
             <span class="c1"># Invariance: 2 - 2·cos(z1, z2) ≥ 0</span>
