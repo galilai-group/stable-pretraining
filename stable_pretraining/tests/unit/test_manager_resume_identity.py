@@ -128,25 +128,30 @@ def test_wandb_does_not_resume_into_another_entity(tmp_path, monkeypatch):
     assert logger._id is None
 
 
-@pytest.mark.parametrize("location", ["run", "cwd", "explicit"])
+@pytest.mark.parametrize("location", ["run", "cwd", "explicit", "home"])
 def test_save_checkpoint_uses_correct_destination(tmp_path, monkeypatch, location):
     monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path / "home"))  # Windows
     manager = Manager.__new__(Manager)
     manager._trainer = SimpleNamespace(save_checkpoint=Mock())
     manager._upload_checkpoint_for_requeue = Mock()
+    path = None
     if location == "run":
         manager._run_dir = tmp_path / "run"
         expected = manager._run_dir / "checkpoints" / "checkpoint.ckpt"
     elif location == "explicit":
         expected = tmp_path / "custom" / "nested" / "file.ckpt"
+        path = str(expected)
+    elif location == "home":
+        expected = tmp_path / "home" / "nested" / "file.ckpt"
+        path = "~/nested/file.ckpt"
     else:
         expected = tmp_path / "checkpoint.ckpt"
-    manager.save_checkpoint(
-        str(expected) if location == "explicit" else None, upload_wandb=True
-    )
+    manager.save_checkpoint(path, upload_wandb=True)
     manager._trainer.save_checkpoint.assert_called_once_with(str(expected))
     manager._upload_checkpoint_for_requeue.assert_called_once_with(expected)
-    if location == "explicit":
+    if path is not None:
         assert expected.parent.is_dir()
 
 

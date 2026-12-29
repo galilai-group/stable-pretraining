@@ -2445,7 +2445,7 @@ class Manager(submitit.helpers.Checkpointable):
             if verbose:
                 print(f"  saving checkpoint to local path {path} ...", flush=True)
         else:
-            path = Path(path)
+            path = Path(path).expanduser()
             if not path.parent.is_dir():
                 path.parent.mkdir(parents=True)
             if verbose:
