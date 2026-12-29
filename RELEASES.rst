@@ -772,6 +772,8 @@ Unreleased
   are now treated as views.
 - ``RankMe`` used an epsilon of 1e-5 instead of the paper's 1e-7 and read too high (2345 for
   2048 equally used dimensions, now 2051). New values are not comparable with older runs.
+- ``ImageRetrieval`` ignored correct matches with a cosine similarity of 0 or less in
+  metrics such as mAP and recall. They now count like any other match.
 - With stable-pretraining installed, Lightning checkpoints saved to a URL such as
   ``s3://`` or ``memory://`` went to a local folder named after the URL. Only
   local paths use the atomic save now; other URLs use Lightning's own save.

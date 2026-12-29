@@ -190,6 +190,24 @@ class TestImageRetrievalCorrectness:
             # All Retrieval{MAP,Recall} metrics yield values in [0, 1].
             assert 0.0 <= float(val) <= 1.0, f"{k}: out of range, got {val}"
 
+    def test_matches_with_negative_similarity_count(self):
+        """One query, matches ranked 1st and 4th of 4 with cosines 0.8 and -0.6."""
+        embeds = torch.tensor([[1, 0], [0.8, 0.6], [0.6, 0.8], [0, 1], [-0.6, 0.8]])
+        val_dataset = FakeHFDataset(
+            n_rows=5,
+            is_query=[True, False, False, False, False],
+            retrieval_data={"easy": [[0, 3], [], [], [], []]},
+        )
+        metrics = {
+            "mAP": torchmetrics.retrieval.RetrievalMAP(),
+            "R@4": torchmetrics.retrieval.RetrievalRecall(top_k=4),
+        }
+        pl_module = _make_pl_module(val_dataset, "img_ret", metrics)
+        cb = _make_callback("img_ret", "easy", features_dim=2, embeds=embeds)
+        cb.on_validation_epoch_end(trainer=None, pl_module=pl_module)
+        assert metrics["mAP"].compute() == pytest.approx((1 / 1 + 2 / 4) / 2)
+        assert metrics["R@4"].compute() == pytest.approx(1)
+
 
 @pytest.mark.unit
 class TestImageRetrievalSpeed:
