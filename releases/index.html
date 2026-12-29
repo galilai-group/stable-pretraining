@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Releases &#8212; stable-pretraining 0.1.dev1+gb386ee9de documentation</title>
+    <title>Releases &#8212; stable-pretraining 0.1.dev1+ga9fc47c8e documentation</title>
   
   
   
@@ -43,7 +43,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../_static/documentation_options.js?v=9fdaae70"></script>
+    <script src="../_static/documentation_options.js?v=da827cf7"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -181,7 +181,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+gb386ee9de documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+ga9fc47c8e documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -1374,6 +1374,8 @@ views were passed as named keys, so the two-view forward functions
 are now treated as views.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">RankMe</span></code> used an epsilon of 1e-5 instead of the paper’s 1e-7 and read too high (2345 for
 2048 equally used dimensions, now 2051). New values are not comparable with older runs.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">ImageRetrieval</span></code> ignored correct matches with a cosine similarity of 0 or less in
+metrics such as mAP and recall. They now count like any other match.</p></li>
 <li><p>With stable-pretraining installed, Lightning checkpoints saved to a URL such as
 <code class="docutils literal notranslate"><span class="pre">s3://</span></code> or <code class="docutils literal notranslate"><span class="pre">memory://</span></code> went to a local folder named after the URL. Only
 local paths use the atomic save now; other URLs use Lightning’s own save.</p></li>
