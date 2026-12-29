@@ -7,7 +7,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>stable_pretraining.losses.utils &#8212; stable-pretraining 0.1.dev1+g160a22f62 documentation</title>
+    <title>stable_pretraining.losses.utils &#8212; stable-pretraining 0.1.dev1+gb386ee9de documentation</title>
   
   
   
@@ -42,7 +42,7 @@
   <link rel="preload" as="script" href="../../../../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../../../../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../../../../_static/documentation_options.js?v=05907d8f"></script>
+    <script src="../../../../_static/documentation_options.js?v=9fdaae70"></script>
     <script src="../../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -176,7 +176,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g160a22f62 documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+gb386ee9de documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -684,39 +684,53 @@
 <span class="sd">        Q = sinkhorn_knopp(teacher_patch_output, temp=0.04,</span>
 <span class="sd">                          num_samples=n_masked_patches_tensor)</span>
 <span class="sd">    """</span>
-    <span class="n">teacher_output</span> <span class="o">=</span> <span class="n">teacher_output</span><span class="o">.</span><span class="n">float</span><span class="p">()</span>
+    <span class="n">is_dist</span> <span class="o">=</span> <span class="n">dist</span><span class="o">.</span><span class="n">is_available</span><span class="p">()</span> <span class="ow">and</span> <span class="n">dist</span><span class="o">.</span><span class="n">is_initialized</span><span class="p">()</span>
 
-    <span class="c1"># Q is K-by-B for consistency with paper notations</span>
-    <span class="n">Q</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">exp</span><span class="p">(</span><span class="n">teacher_output</span> <span class="o">/</span> <span class="n">teacher_temp</span><span class="p">)</span><span class="o">.</span><span class="n">t</span><span class="p">()</span>
-    <span class="n">K</span> <span class="o">=</span> <span class="n">Q</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>  <span class="c1"># number of prototypes</span>
-
-    <span class="c1"># Handle num_samples as tensor or int</span>
     <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">num_samples</span><span class="p">,</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">):</span>
         <span class="n">num_samples</span> <span class="o">=</span> <span class="n">num_samples</span><span class="o">.</span><span class="n">clone</span><span class="p">()</span>
-        <span class="k">if</span> <span class="n">dist</span><span class="o">.</span><span class="n">is_available</span><span class="p">()</span> <span class="ow">and</span> <span class="n">dist</span><span class="o">.</span><span class="n">is_initialized</span><span class="p">():</span>
+        <span class="k">if</span> <span class="n">is_dist</span><span class="p">:</span>
             <span class="n">dist</span><span class="o">.</span><span class="n">all_reduce</span><span class="p">(</span><span class="n">num_samples</span><span class="p">)</span>
 
-    <span class="c1"># Make the matrix sum to 1</span>
-    <span class="n">sum_Q</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">Q</span><span class="p">)</span>
-    <span class="k">if</span> <span class="n">dist</span><span class="o">.</span><span class="n">is_available</span><span class="p">()</span> <span class="ow">and</span> <span class="n">dist</span><span class="o">.</span><span class="n">is_initialized</span><span class="p">():</span>
-        <span class="n">dist</span><span class="o">.</span><span class="n">all_reduce</span><span class="p">(</span><span class="n">sum_Q</span><span class="p">)</span>
-    <span class="n">Q</span> <span class="o">/=</span> <span class="n">sum_Q</span>
+    <span class="n">Q</span> <span class="o">=</span> <span class="n">teacher_output</span><span class="o">.</span><span class="n">float</span><span class="p">()</span>
+    <span class="k">if</span> <span class="n">Q</span><span class="o">.</span><span class="n">numel</span><span class="p">()</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+        <span class="n">max_val</span> <span class="o">=</span> <span class="n">Q</span><span class="o">.</span><span class="n">max</span><span class="p">()</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">max_val</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">tensor</span><span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="s2">"-inf"</span><span class="p">),</span> <span class="n">device</span><span class="o">=</span><span class="n">Q</span><span class="o">.</span><span class="n">device</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">Q</span><span class="o">.</span><span class="n">dtype</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">is_dist</span><span class="p">:</span>
+        <span class="n">dist</span><span class="o">.</span><span class="n">all_reduce</span><span class="p">(</span><span class="n">max_val</span><span class="p">,</span> <span class="n">op</span><span class="o">=</span><span class="n">dist</span><span class="o">.</span><span class="n">ReduceOp</span><span class="o">.</span><span class="n">MAX</span><span class="p">)</span>
 
-    <span class="c1"># Sinkhorn iterations</span>
-    <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">n_iterations</span><span class="p">):</span>
-        <span class="c1"># Normalize each row: total weight per prototype must be 1/K</span>
-        <span class="n">sum_of_rows</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">Q</span><span class="p">,</span> <span class="n">dim</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">keepdim</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">dist</span><span class="o">.</span><span class="n">is_available</span><span class="p">()</span> <span class="ow">and</span> <span class="n">dist</span><span class="o">.</span><span class="n">is_initialized</span><span class="p">():</span>
-            <span class="n">dist</span><span class="o">.</span><span class="n">all_reduce</span><span class="p">(</span><span class="n">sum_of_rows</span><span class="p">)</span>
-        <span class="n">Q</span> <span class="o">/=</span> <span class="n">sum_of_rows</span>
-        <span class="n">Q</span> <span class="o">/=</span> <span class="n">K</span>
+    <span class="c1"># Shift, scale, and exponentiate in a single working buffer to avoid</span>
+    <span class="c1"># mutating caller input while keeping peak memory at one [B, K] buffer.</span>
+    <span class="k">if</span> <span class="n">Q</span> <span class="ow">is</span> <span class="n">teacher_output</span><span class="p">:</span>
+        <span class="n">Q</span> <span class="o">=</span> <span class="n">Q</span><span class="o">.</span><span class="n">sub</span><span class="p">(</span><span class="n">max_val</span><span class="p">)</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">Q</span><span class="o">.</span><span class="n">sub_</span><span class="p">(</span><span class="n">max_val</span><span class="p">)</span>
+    <span class="n">Q</span><span class="o">.</span><span class="n">div_</span><span class="p">(</span><span class="n">teacher_temp</span><span class="p">)</span><span class="o">.</span><span class="n">exp_</span><span class="p">()</span>
+    <span class="n">B</span><span class="p">,</span> <span class="n">K</span> <span class="o">=</span> <span class="n">Q</span><span class="o">.</span><span class="n">shape</span>
 
-        <span class="c1"># Normalize each column: total weight per sample must be 1/num_samples</span>
-        <span class="n">Q</span> <span class="o">/=</span> <span class="n">torch</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">Q</span><span class="p">,</span> <span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">keepdim</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-        <span class="n">Q</span> <span class="o">/=</span> <span class="n">num_samples</span>
+    <span class="k">if</span> <span class="n">n_iterations</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+        <span class="n">sum_Q</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">Q</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">is_dist</span><span class="p">:</span>
+            <span class="n">dist</span><span class="o">.</span><span class="n">all_reduce</span><span class="p">(</span><span class="n">sum_Q</span><span class="p">)</span>
+        <span class="n">Q</span><span class="o">.</span><span class="n">mul_</span><span class="p">(</span><span class="n">num_samples</span><span class="p">)</span><span class="o">.</span><span class="n">div_</span><span class="p">(</span><span class="n">sum_Q</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">Q</span>
 
-    <span class="n">Q</span> <span class="o">*=</span> <span class="n">num_samples</span>  <span class="c1"># the columns must sum to 1 so that Q is an assignment</span>
-    <span class="k">return</span> <span class="n">Q</span><span class="o">.</span><span class="n">t</span><span class="p">()</span>
+    <span class="c1"># Track row/column scaling in 1-D vectors so each iteration uses read-only</span>
+    <span class="c1"># GEMVs instead of mutating the full [B, K] matrix in place.</span>
+    <span class="n">u</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">ones</span><span class="p">(</span><span class="n">B</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="n">Q</span><span class="o">.</span><span class="n">device</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">Q</span><span class="o">.</span><span class="n">dtype</span><span class="p">)</span>
+    <span class="k">with</span> <span class="n">torch</span><span class="o">.</span><span class="n">autocast</span><span class="p">(</span><span class="n">device_type</span><span class="o">=</span><span class="n">Q</span><span class="o">.</span><span class="n">device</span><span class="o">.</span><span class="n">type</span><span class="p">,</span> <span class="n">enabled</span><span class="o">=</span><span class="kc">False</span><span class="p">):</span>
+        <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">n_iterations</span><span class="p">):</span>
+            <span class="n">col_sum</span> <span class="o">=</span> <span class="n">u</span> <span class="o">@</span> <span class="n">Q</span> <span class="k">if</span> <span class="n">B</span> <span class="o">&gt;</span> <span class="mi">0</span> <span class="k">else</span> <span class="n">torch</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="n">K</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="n">Q</span><span class="o">.</span><span class="n">device</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">Q</span><span class="o">.</span><span class="n">dtype</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">is_dist</span><span class="p">:</span>
+                <span class="n">dist</span><span class="o">.</span><span class="n">all_reduce</span><span class="p">(</span><span class="n">col_sum</span><span class="p">)</span>
+            <span class="n">v</span> <span class="o">=</span> <span class="n">col_sum</span><span class="o">.</span><span class="n">mul_</span><span class="p">(</span><span class="n">K</span><span class="p">)</span><span class="o">.</span><span class="n">reciprocal_</span><span class="p">()</span>
+            <span class="k">if</span> <span class="n">B</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+                <span class="n">u</span> <span class="o">=</span> <span class="p">(</span><span class="n">Q</span> <span class="o">@</span> <span class="n">v</span><span class="p">)</span><span class="o">.</span><span class="n">mul_</span><span class="p">(</span><span class="n">num_samples</span><span class="p">)</span><span class="o">.</span><span class="n">reciprocal_</span><span class="p">()</span>
+
+    <span class="k">if</span> <span class="n">B</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+        <span class="n">Q</span><span class="o">.</span><span class="n">mul_</span><span class="p">(</span><span class="n">u</span><span class="o">.</span><span class="n">mul_</span><span class="p">(</span><span class="n">num_samples</span><span class="p">)</span><span class="o">.</span><span class="n">unsqueeze</span><span class="p">(</span><span class="mi">1</span><span class="p">))</span>
+        <span class="n">Q</span><span class="o">.</span><span class="n">mul_</span><span class="p">(</span><span class="n">v</span><span class="o">.</span><span class="n">unsqueeze</span><span class="p">(</span><span class="mi">0</span><span class="p">))</span>
+    <span class="k">return</span> <span class="n">Q</span>
 </pre></div>
 
                 </article>

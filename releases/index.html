@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Releases &#8212; stable-pretraining 0.1.dev1+g160a22f62 documentation</title>
+    <title>Releases &#8212; stable-pretraining 0.1.dev1+gb386ee9de documentation</title>
   
   
   
@@ -43,7 +43,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../_static/documentation_options.js?v=05907d8f"></script>
+    <script src="../_static/documentation_options.js?v=9fdaae70"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -181,7 +181,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g160a22f62 documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+gb386ee9de documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -1167,6 +1167,12 @@ shape <code class="docutils literal notranslate"><span class="pre">[B,</span> <s
 </ul>
 <p><strong>Performance</strong></p>
 <ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">sinkhorn_knopp</span></code> and <code class="docutils literal notranslate"><span class="pre">SwAVLoss.sinkhorn</span></code> now track scaling in 1-D vectors
+via read-only GEMVs with in-place exponentiation/scaling and a DDP-safe
+global max-shift (handling empty ranks cleanly); <code class="docutils literal notranslate"><span class="pre">BarlowTwinsLoss</span></code> avoids
+the strided <code class="docutils literal notranslate"><span class="pre">off_diagonal</span></code> reduction; <code class="docutils literal notranslate"><span class="pre">WMSE</span></code> offloads the small
+<code class="docutils literal notranslate"><span class="pre">[D,</span> <span class="pre">D]</span></code> <code class="docutils literal notranslate"><span class="pre">torch.linalg.eigh</span></code> to CPU on MPS so it runs without
+<code class="docutils literal notranslate"><span class="pre">PYTORCH_ENABLE_MPS_FALLBACK=1</span></code>.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">VICReg(fused_vicreg=True)</span></code> and <code class="docutils literal notranslate"><span class="pre">VICRegLoss(fused=True)</span></code> optionally use
 Triton to reduce covariance memory for wide projections on CUDA.
 PyTorch remains the default.</p></li>
