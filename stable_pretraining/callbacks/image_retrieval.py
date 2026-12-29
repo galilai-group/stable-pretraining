@@ -218,7 +218,9 @@ class ImageRetrieval(Callback):
             query_idx = torch.nonzero(is_query)
             query = self.embeds[is_query]
             gallery = self.embeds[~is_query]
-            score = query @ gallery.t()
+            # torchmetrics' mAP, recall, precision and MRR drop matches with a score
+            # <= 0, so map cosines to (0, 1).
+            score = (query @ gallery.t() + 2) / 4
 
             # Pre-extract the retrieval-target columns once. Per-row
             # ``val_dataset[q_idx][col]`` triggers the dataset's transform
