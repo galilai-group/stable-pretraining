@@ -1,6 +1,7 @@
 """A restart must reuse only a compatible logger identity, before SDK init."""
 
 import json
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -128,7 +129,7 @@ def test_wandb_does_not_resume_into_another_entity(tmp_path, monkeypatch):
     assert logger._id is None
 
 
-@pytest.mark.parametrize("location", ["run", "cwd", "explicit", "home"])
+@pytest.mark.parametrize("location", ["run", "cwd", "explicit", "home", "tilde"])
 def test_save_checkpoint_uses_correct_destination(tmp_path, monkeypatch, location):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
@@ -146,6 +147,9 @@ def test_save_checkpoint_uses_correct_destination(tmp_path, monkeypatch, locatio
     elif location == "home":
         expected = tmp_path / "home" / "nested" / "file.ckpt"
         path = "~/nested/file.ckpt"
+    elif location == "tilde":
+        expected = Path("~backup.ckpt")  # a file name, not a home directory
+        path = "~backup.ckpt"
     else:
         expected = tmp_path / "checkpoint.ckpt"
     manager.save_checkpoint(path, upload_wandb=True)
