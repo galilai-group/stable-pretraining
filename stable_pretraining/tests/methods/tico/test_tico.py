@@ -69,8 +69,7 @@ def test_loss_and_covariance_update_match_float64_reference():
         z2 = F.normalize(model.projector(h2), dim=-1)
     # The covariance statistics are accumulated in float32, as in forward.tico.
     z = torch.cat([z1, z2]).float()
-    z = z - z.mean(0, keepdim=True)
-    expected_c = 0.8 * before + 0.2 * ((z.T @ z) / (2 * B - 1)).double()
+    expected_c = 0.8 * before + 0.2 * ((z.T @ z) / (2 * B)).double()
     torch.testing.assert_close(model.C, expected_c, rtol=1e-12, atol=1e-12)
     invariance = 2 - 2 * (z1 * z2).sum(-1).mean()
     covariance = torch.einsum("bi,ij,bj->b", z1, expected_c, z1).mean()
@@ -78,6 +77,16 @@ def test_loss_and_covariance_update_match_float64_reference():
         out.loss, invariance + 3.0 * covariance, rtol=1e-10, atol=1e-10
     )
     torch.testing.assert_close(out.embedding, torch.cat([h1, h2]))
+
+
+def test_constant_projections_are_penalized():
+    model = _model(beta=0.9, rho=3.0).train()
+    nn.init.zeros_(model.projector[-1].weight)
+    nn.init.ones_(model.projector[-1].bias)
+    loss = model(_batch(), stage="fit")["loss"]
+    # All projections equal one unit vector v: the invariance term is 0, the
+    # first update gives C = 0.1 v v^T, and so v^T C v = 0.1.
+    torch.testing.assert_close(loss, torch.tensor(3.0 * 0.1))
 
 
 def test_loss_backpropagates_but_not_into_the_covariance():
