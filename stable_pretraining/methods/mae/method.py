@@ -8,11 +8,12 @@ References:
 
 Example::
 
+    import torch
     from stable_pretraining.methods import MAE
-    import lightning as pl
 
     # Create model
     model = MAE("vit_base_patch16_224", mask_ratio=0.75)
+    images = torch.randn(4, 3, 224, 224)
 
     # Training
     model.train()
@@ -77,17 +78,16 @@ class MAE(Method):
 
     Example with Lightning::
 
-        class MAELightning(pl.LightningModule):
-            def __init__(self):
-                super().__init__()
-                self.model = MAE("vit_base_patch16_224")
+        import lightning as pl
+        import stable_pretraining as spt
 
-            def training_step(self, batch, batch_idx):
-                images = batch[0] if isinstance(batch, (list, tuple)) else batch
-                return self.model(images).loss
+        model = spt.MAE("vit_base_patch16_224")
+        model.optim = {"optimizer": {"type": "AdamW", "lr": 1.5e-4}}
+        trainer = pl.Trainer(max_epochs=10)
+        trainer.fit(model, train_loader)
 
-            def configure_optimizers(self):
-                return torch.optim.AdamW(self.parameters(), lr=1.5e-4)
+    Training expects batches shaped as dicts with ``"image"`` (and optional
+    ``"label"``); see :func:`~stable_pretraining.forward.mae`.
     """
 
     forward_fn = mae

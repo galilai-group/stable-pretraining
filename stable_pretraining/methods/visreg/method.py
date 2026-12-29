@@ -16,14 +16,15 @@ References:
 
 Example::
 
+    import torch
     from stable_pretraining.methods import VISReg
 
     model = VISReg("vit_small_patch16_224")
 
-    global_images = [torch.randn(4, 3, 224, 224)] * 2
-    all_images = [torch.randn(4, 3, 224, 224)] * 6
+    global_views = [torch.randn(4, 3, 224, 224) for _ in range(2)]
+    local_views = [torch.randn(4, 3, 96, 96) for _ in range(6)]
     model.train()
-    output = model(global_images, all_images)
+    output = model(global_views=global_views, local_views=local_views)
     output.loss.backward()
 
     model.eval()
@@ -79,44 +80,35 @@ class VISReg(Method):
 
     Example::
 
+        import torch
+        from stable_pretraining.methods import VISReg
+
         model = VISReg("vit_base_patch16_224")
-        images = torch.randn(4, 3, 224, 224)
+        global_views = [torch.randn(4, 3, 224, 224) for _ in range(2)]
+        local_views = [torch.randn(4, 3, 96, 96) for _ in range(2)]
 
         model.train()
-        output = model(
-            global_views=[images, images],
-            local_views=[images, images],
-        )
+        output = model(global_views=global_views, local_views=local_views)
         output.loss.backward()
 
         model.eval()
-        output = model(images=images)
+        output = model(images=global_views[0])
         features = output.embedding  # [4, 768]
 
     Example with Lightning::
 
         import lightning as pl
-        from stable_pretraining.methods import VISReg
+        import stable_pretraining as spt
 
+        model = spt.VISReg("vit_base_patch16_224")
+        model.optim = {"optimizer": {"type": "AdamW", "lr": 1e-3}}
+        trainer = pl.Trainer(max_epochs=10)
+        trainer.fit(model, train_loader)
 
-        class VISRegLightning(pl.LightningModule):
-            def __init__(self):
-                super().__init__()
-                self.model = VISReg("vit_base_patch16_224")
-
-            def training_step(self, batch, batch_idx):
-                views = [v["image"] for v in batch["views"]]
-                output = self.model(global_views=views, local_views=views)
-                self.log("loss", output.loss)
-                return output.loss
-
-            def configure_optimizers(self):
-                return torch.optim.AdamW(self.parameters(), lr=1e-3)
-
-    Training with :class:`~stable_pretraining.Manager` calls
-    ``model(batch, stage="fit")`` on named views ``{"global_0": {"image": ...},
-    ..., "local_0": {"image": ...}, ...}`` (from ``MultiViewTransform``); see
-    :func:`~stable_pretraining.forward.visreg`.
+    Training (with ``pl.Trainer`` or :class:`~stable_pretraining.Manager`)
+    calls ``model(batch, stage="fit")`` on named views
+    ``{"global_0": {"image": ...}, ..., "local_0": {"image": ...}, ...}``
+    (from ``MultiViewTransform``); see :func:`~stable_pretraining.forward.visreg`.
     """
 
     forward_fn = visreg
