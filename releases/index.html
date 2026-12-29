@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Releases &#8212; stable-pretraining 0.1.dev1+gc54a1aca9 documentation</title>
+    <title>Releases &#8212; stable-pretraining 0.1.dev1+g27617887a documentation</title>
   
   
   
@@ -43,7 +43,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../_static/documentation_options.js?v=554d422c"></script>
+    <script src="../_static/documentation_options.js?v=42b3e704"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -181,7 +181,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+gc54a1aca9 documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+g27617887a documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -1352,6 +1352,9 @@ teacher was frozen every other epoch. The EMA coefficient now anneals over steps
 <code class="docutils literal notranslate"><span class="pre">sidecar.json</span></code>), rebase <code class="docutils literal notranslate"><span class="pre">checkpoint_path</span></code> when it lives under the
 original <code class="docutils literal notranslate"><span class="pre">run_dir</span></code>, and re-upsert on incremental scans when a run directory
 has moved, so relocated caches are no longer marked <code class="docutils literal notranslate"><span class="pre">orphaned</span></code>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">IJEPA</span></code> and <code class="docutils literal notranslate"><span class="pre">IWM</span></code>: <code class="docutils literal notranslate"><span class="pre">pretrained=True</span></code> loaded the encoder and then applied the
+random-init rescaling to it, shrinking weights in every block (4.9x in the 12th).
+It now leaves the encoder unscaled, also for an already trained module you pass in.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">spt</span> <span class="pre">web</span></code>: a nearly constant metric no longer stops the page from drawing its
 charts, and an error in one chart no longer prevents the others from updating.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">LinearWarmupThreeStepsAnnealing</span></code> kept the learning rate constant after

@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>I-JEPA &#8212; stable-pretraining 0.1.dev1+gc54a1aca9 documentation</title>
+    <title>I-JEPA &#8212; stable-pretraining 0.1.dev1+g27617887a documentation</title>
   
   
   
@@ -43,7 +43,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../../../_static/documentation_options.js?v=554d422c"></script>
+    <script src="../../../_static/documentation_options.js?v=42b3e704"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -181,7 +181,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+gc54a1aca9 documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+g27617887a documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -658,7 +658,9 @@ automatic EMA updates via <code class="xref py py-class docutils literal notrans
 <li><p><strong>context_scale</strong> – (min, max) fraction of non-target patches as context</p></li>
 <li><p><strong>ema_decay_start</strong> – Initial EMA decay (default: 0.996)</p></li>
 <li><p><strong>ema_decay_end</strong> – Final EMA decay (default: 1.0)</p></li>
-<li><p><strong>pretrained</strong> – Load pretrained encoder weights</p></li>
+<li><p><strong>pretrained</strong> – Load pretrained encoder weights. They are kept as loaded,
+without the depth rescaling of I-JEPA’s random init. With a module nothing is
+loaded; set <code class="docutils literal notranslate"><span class="pre">True</span></code> if its weights are already trained, to keep them too.</p></li>
 </ul>
 </dd>
 </dl>
