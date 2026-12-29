@@ -769,6 +769,8 @@ Unreleased
 - With stable-pretraining installed, Lightning checkpoints saved to a URL such as
   ``s3://`` or ``memory://`` went to a local folder named after the URL. Only
   local paths use the atomic save now; other URLs use Lightning's own save.
+- ``Manager.save_checkpoint`` expands a leading ``~``, so the checkpoint uploaded to
+  W&B is the one it just saved.
 - ``spt run <config> -m`` (SLURM multirun) failed with ``No such option: -m``.
   The docs now use ``spt run`` and the current ``OnlineProbe`` / ``OnlineKNN``
   arguments.
