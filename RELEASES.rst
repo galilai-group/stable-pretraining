@@ -551,6 +551,12 @@ Unreleased
 
 **Performance**
 
+- ``sinkhorn_knopp`` and ``SwAVLoss.sinkhorn`` now track scaling in 1-D vectors
+  via read-only GEMVs with in-place exponentiation/scaling and a DDP-safe
+  global max-shift (handling empty ranks cleanly); ``BarlowTwinsLoss`` avoids
+  the strided ``off_diagonal`` reduction; ``WMSE`` offloads the small
+  ``[D, D]`` ``torch.linalg.eigh`` to CPU on MPS so it runs without
+  ``PYTORCH_ENABLE_MPS_FALLBACK=1``.
 - ``VICReg(fused_vicreg=True)`` and ``VICRegLoss(fused=True)`` optionally use
   Triton to reduce covariance memory for wide projections on CUDA.
   PyTorch remains the default.
