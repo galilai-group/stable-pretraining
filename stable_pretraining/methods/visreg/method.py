@@ -76,7 +76,11 @@ class VISReg(Method):
         VISReg terms: ``(1 - λ) * inv + λ * visreg`` (default: 0.9)
     :param pretrained: Load pretrained timm weights
     :param drop_path_rate: Stochastic depth rate for the backbone (default: 0.1)
-    :param fused_visreg: Use the optional fused Metal kernel on MPS (default: False)
+    :param fused_visreg: Use the optional first-order fused Metal kernel on MPS
+        (default: False). Requires full precision (float32; autocast falls back
+        to PyTorch) and a batch size whose next power of two fits within the
+        GPU's threadgroup limit (up to 1024). Leave disabled for higher-order
+        gradients.
 
     Example::
 

@@ -28,7 +28,9 @@ class EppsPulley(nn.Module):
 
     :param t_max: Integration upper bound.
     :param n_points: Number of integration points.
-    :param fused: Use the optional fused kernel (Triton on CUDA, Metal on MPS).
+    :param fused: Use the optional first-order fused kernel (Triton on CUDA,
+        Metal on MPS). The Metal path requires full precision (float32;
+        autocast falls back to PyTorch) and single-device execution.
     """
 
     def __init__(self, t_max: float = 3.0, n_points: int = 17, fused: bool = False):
@@ -65,6 +67,7 @@ class EppsPulley(nn.Module):
             distributed.get_world_size() != 1
             or x.device.type != "mps"
             or torch.compiler.is_compiling()
+            or torch.is_autocast_enabled("mps")
             or x.dtype != torch.float32
             or self.t.dtype != torch.float32
         ):
@@ -116,7 +119,9 @@ class SlicedEppsPulley(nn.Module):
     :param num_slices: Number of random 1-D projections.
     :param t_max: EP integration upper bound.
     :param n_points: EP quadrature nodes.
-    :param fused: Request fused Epps-Pulley statistics.
+    :param fused: Request first-order fused Epps-Pulley statistics (Triton on
+        CUDA, or full-precision Metal on MPS where autocast falls back to
+        PyTorch).
     """
 
     def __init__(

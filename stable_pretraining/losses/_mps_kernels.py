@@ -1,9 +1,11 @@
 """Optional Metal (MPS) fused kernels for distribution regularizers.
 
 Isolated leaf module that compiles inline Metal shaders via
-``torch.mps.compile_shader`` (PyTorch >= 2.6) on first use. Callers check
-:func:`mps_kernels_available` and fall back transparently to the canonical
-pure-PyTorch path on CPU, CUDA, older PyTorch versions, or unsupported shapes.
+``torch.mps.compile_shader`` (PyTorch >= 2.6) on first use. Both kernels
+require full precision (``float32``; MPS autocast falls back to PyTorch) and
+support first-order gradients only (``once_differentiable``). Callers fall back
+transparently to the canonical pure-PyTorch path on CPU, CUDA, older PyTorch
+versions, autocast, or unsupported shapes.
 """
 
 from __future__ import annotations
@@ -130,10 +132,15 @@ kernel void visreg_shape_bitonic(
     if ((int)tid < B) {
         float diff = vals[tid] - target[tid];
         float scale = 2.0f / float(M * B);
-        grad_p[base + idxs[tid]] = diff * scale;
+        if ((int)idxs[tid] < B) {
+            grad_p[base + idxs[tid]] = diff * scale;
+        }
         vals[tid] = diff * diff;
     } else {
-        vals[tid] = 0.0f;
+        if ((int)idxs[tid] < B) {
+            grad_p[base + idxs[tid]] = vals[tid];
+        }
+        vals[tid] = isnan(vals[tid]) ? NAN : 0.0f;
     }
     threadgroup_barrier(mem_flags::mem_threadgroup);
 
@@ -189,6 +196,7 @@ class _FusedEppsPulleyMPS(torch.autograd.Function):
         return out
 
     @staticmethod
+    @torch.autograd.function.once_differentiable
     def backward(ctx, grad_out: torch.Tensor):
         x_c, t_c, phi_c, w_c, cos_m, sin_m = ctx.saved_tensors
         N, S = x_c.shape
@@ -236,6 +244,7 @@ class _FusedVISRegShapeMPS(torch.autograd.Function):
         return row_loss.mean()
 
     @staticmethod
+    @torch.autograd.function.once_differentiable
     def backward(ctx, grad_out: torch.Tensor):
         (grad_p,) = ctx.saved_tensors
         return grad_p * grad_out, None
@@ -248,6 +257,9 @@ def epps_pulley_mps(
     weights: torch.Tensor,
 ) -> torch.Tensor:
     """Fused MPS Metal implementation of univariate Epps-Pulley statistics.
+
+    Requires full precision (``float32``; autocast falls back to PyTorch) and
+    supports first-order gradients only.
 
     Args:
         x: Projected samples of shape ``[N, S]`` on MPS in float32.
@@ -263,16 +275,24 @@ def epps_pulley_mps(
 
 def can_use_visreg_mps_kernel(p: torch.Tensor) -> bool:
     """Return True if ``p`` (``[V, B, K]``) can use the fused MPS sort kernel."""
-    return (
-        p.device.type == "mps"
-        and p.dtype == torch.float32
-        and 1 <= p.shape[1] <= _VISREG_MAX_BATCH
-        and mps_kernels_available()
-    )
+    if (
+        p.device.type != "mps"
+        or p.dtype != torch.float32
+        or torch.is_autocast_enabled("mps")
+        or not (1 <= p.shape[1] <= _VISREG_MAX_BATCH)
+        or not mps_kernels_available()
+    ):
+        return False
+    n_pad = 1 << (p.shape[1] - 1).bit_length()
+    max_threads = _visreg_shape_lib().visreg_shape_bitonic.max_threads_per_threadgroup
+    return n_pad <= max_threads
 
 
 def visreg_shape_loss_mps(p: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
     """Fused MPS Metal implementation of the VISReg sorted-quantile MSE term.
+
+    Requires full precision (``float32``; autocast falls back to PyTorch) and
+    supports first-order gradients only.
 
     Args:
         p: Projected embeddings of shape ``[V, B, K]`` on MPS in float32.

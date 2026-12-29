@@ -67,11 +67,13 @@ class LeJEPA(Method):
     :param lamb: SIGReg weight λ (default: 0.02)
     :param pretrained: Load pretrained timm weights
     :param fused_sigreg: Use Triton for first-order SIGReg on NVIDIA Ampere or
-        newer GPUs, including DDP and mixed precision. Requires FP32 buffers
-        and at most 33 quadrature points. On H200, fusion can be slower at
-        256 samples and typically helps from about 1,024 samples per GPU.
-        Unsupported inputs and torch.compile fall back to PyTorch. Leave
-        disabled for higher-order gradients.
+        newer GPUs (including DDP and mixed precision), or Metal on Apple
+        Silicon (MPS, PyTorch >= 2.6). Triton requires FP32 buffers and at most
+        33 quadrature points; on H200, fusion can be slower at 256 samples and
+        typically helps from about 1,024 samples per GPU. The Metal path
+        requires full precision (FP32; autocast falls back to PyTorch) and
+        single-device execution. Unsupported inputs and torch.compile fall back
+        to PyTorch. Leave disabled for higher-order gradients.
 
     Example::
 

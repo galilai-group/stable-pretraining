@@ -1,9 +1,13 @@
 """Unit tests for MPS Metal kernels (VISReg and Epps-Pulley / SIGReg)."""
 
 import math
+from types import SimpleNamespace
+from unittest.mock import patch
+
 import pytest
 import torch
 
+from stable_pretraining.losses import _mps_kernels
 from stable_pretraining.losses._mps_kernels import (
     can_use_visreg_mps_kernel,
     epps_pulley_mps,
@@ -53,6 +57,25 @@ def test_can_use_visreg_mps_kernel_guards():
 
 @pytest.mark.unit
 @pytest.mark.skipif(not MPS_AVAILABLE, reason="MPS compile_shader unavailable")
+def test_visreg_mps_kernel_respects_max_threads_per_threadgroup():
+    fake_lib = SimpleNamespace(
+        visreg_shape_bitonic=SimpleNamespace(max_threads_per_threadgroup=64)
+    )
+    with patch.object(_mps_kernels, "_visreg_shape_lib", return_value=fake_lib):
+        assert can_use_visreg_mps_kernel(torch.randn(2, 64, 8, device="mps"))
+        assert not can_use_visreg_mps_kernel(torch.randn(2, 65, 8, device="mps"))
+
+        loss_fn = VISRegLoss(num_projections=16, fused=True).to("mps")
+        z = torch.randn(2, 65, 8, device="mps", requires_grad=True)
+        with pytest.warns(UserWarning, match="Falling back to PyTorch"):
+            loss = loss_fn(z)
+        loss.backward()
+        assert torch.isfinite(loss)
+        assert torch.isfinite(z.grad).all()
+
+
+@pytest.mark.unit
+@pytest.mark.skipif(not MPS_AVAILABLE, reason="MPS compile_shader unavailable")
 @pytest.mark.parametrize("B", [1, 17, 100, 255, 256, 512, 1024])
 def test_visreg_mps_kernel_matches_pytorch_exact(B):
     torch.manual_seed(0)
@@ -71,6 +94,73 @@ def test_visreg_mps_kernel_matches_pytorch_exact(B):
 
     torch.testing.assert_close(loss_mtl, loss_ref, rtol=1e-5, atol=1e-5)
     torch.testing.assert_close(p_mtl.grad, p_ref.grad, rtol=1e-5, atol=1e-5)
+
+
+@pytest.mark.unit
+@pytest.mark.skipif(not MPS_AVAILABLE, reason="MPS compile_shader unavailable")
+@pytest.mark.parametrize("bad_val", [float("nan"), float("inf")])
+def test_visreg_mps_kernel_nonfinite_non_pow2_no_oob(bad_val):
+    torch.manual_seed(0)
+    V, B, K = 3, 100, 8
+    q = torch.linspace(1, B, B, device="mps", dtype=torch.float32) / (B + 1)
+    target = torch.erfinv(2 * q - 1).mul_(math.sqrt(2))
+
+    # Inject bad_val into a middle slice and the final slice to catch both
+    # next-row corruption and end-of-buffer writes.
+    p_data = torch.randn(V, B, K, device="mps")
+    p_data[1, 0, 3] = bad_val
+    p_data[V - 1, B - 1, K - 1] = bad_val
+
+    p_mtl = p_data.clone().requires_grad_(True)
+    p_ref = p_data.clone().requires_grad_(True)
+
+    loss_mtl = visreg_shape_loss_mps(p_mtl, target)
+    loss_mtl.backward()
+    loss_ref = (p_ref.sort(dim=1).values - target.view(1, B, 1)).pow(2).mean()
+    loss_ref.backward()
+
+    assert not torch.isfinite(loss_mtl)
+    # Neighboring finite slices must remain uncorrupted and match PyTorch.
+    torch.testing.assert_close(p_mtl.grad[0], p_ref.grad[0], rtol=1e-5, atol=1e-5)
+    torch.testing.assert_close(
+        p_mtl.grad[1, :, 4], p_ref.grad[1, :, 4], rtol=1e-5, atol=1e-5
+    )
+
+
+@pytest.mark.unit
+@pytest.mark.skipif(not MPS_AVAILABLE, reason="MPS compile_shader unavailable")
+def test_mps_kernels_once_differentiable():
+    B = 32
+    q = torch.linspace(1, B, B, device="mps", dtype=torch.float32) / (B + 1)
+    target = torch.erfinv(2 * q - 1).mul_(math.sqrt(2))
+    p = torch.randn(2, B, 8, device="mps", requires_grad=True)
+    loss_v = visreg_shape_loss_mps(p, target)
+    (grad_p,) = torch.autograd.grad(loss_v, p, create_graph=True)
+    assert not grad_p.requires_grad
+
+    ep = EppsPulley(t_max=3.0, n_points=17, fused=True).to("mps")
+    x = torch.randn(B, 16, device="mps", requires_grad=True)
+    loss_e = ep(x).mean()
+    (grad_x,) = torch.autograd.grad(loss_e, x, create_graph=True)
+    assert not grad_x.requires_grad
+
+
+@pytest.mark.unit
+@pytest.mark.skipif(not MPS_AVAILABLE, reason="MPS compile_shader unavailable")
+def test_mps_autocast_falls_back_to_pytorch():
+    visreg = VISRegLoss(num_projections=16, fused=True).to("mps")
+    z = torch.randn(2, 32, 8, device="mps", requires_grad=True)
+    with torch.autocast("mps", dtype=torch.float16):
+        with pytest.warns(UserWarning, match="Falling back to PyTorch"):
+            loss_v = visreg(z)
+    assert torch.isfinite(loss_v)
+
+    ep = EppsPulley(t_max=3.0, n_points=17, fused=True).to("mps")
+    x = torch.randn(32, 16, device="mps", requires_grad=True)
+    with torch.autocast("mps", dtype=torch.float16):
+        with pytest.warns(UserWarning, match="Falling back to PyTorch"):
+            out_e = ep(x)
+    assert torch.isfinite(out_e).all()
 
 
 @pytest.mark.unit

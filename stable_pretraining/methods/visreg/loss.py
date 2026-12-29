@@ -30,7 +30,11 @@ class VISRegLoss(nn.Module):
     :param lambda_scale: Weight on the scale (unit-variance) term (default: 1.0).
     :param lambda_shape: Weight on the shape (sliced-quantile) term (default: 1.0).
     :param lambda_center: Weight on the center (zero-mean) term (default: 1.0).
-    :param fused: Use the optional fused Metal sort kernel on MPS (default: False).
+    :param fused: Use the optional first-order fused Metal sort kernel on MPS
+        (default: False). Requires full precision (float32; autocast falls back
+        to PyTorch) and a batch size whose next power of two fits within the
+        GPU's threadgroup limit (up to 1024). Leave disabled for higher-order
+        gradients.
 
     Note:
         Statistics are computed over the batch dimension of each view
