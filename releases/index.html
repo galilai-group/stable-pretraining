@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Releases &#8212; stable-pretraining 0.1.dev1+g812d97ea6 documentation</title>
+    <title>Releases &#8212; stable-pretraining 0.1.dev1+gc54a1aca9 documentation</title>
   
   
   
@@ -43,7 +43,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../_static/documentation_options.js?v=e1a9c6c6"></script>
+    <script src="../_static/documentation_options.js?v=554d422c"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -181,7 +181,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g812d97ea6 documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+gc54a1aca9 documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -1304,6 +1304,11 @@ revert on failure.</p></li>
 </ul>
 <p><strong>Bug fixes</strong></p>
 <ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">VISReg</span></code> docstring examples now pass separate 224px global and 96px local
+views (instead of passing <code class="docutils literal notranslate"><span class="pre">all_images</span></code> as local views); <code class="docutils literal notranslate"><span class="pre">VISReg</span></code> and
+<code class="docutils literal notranslate"><span class="pre">MAE</span></code> Lightning examples now fit the preset modules directly instead of
+nesting them inside another <code class="docutils literal notranslate"><span class="pre">pl.LightningModule</span></code> (follow-up to #523
+review).</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">DINOv1Loss</span></code>: the teacher center was not saved in checkpoints, so a resumed
 DINO, iBOT or MIM-Refiner run restarted with no center. It is now saved, and
 restored except under <code class="docutils literal notranslate"><span class="pre">strategy=&quot;fsdp2&quot;</span></code>.</p></li>

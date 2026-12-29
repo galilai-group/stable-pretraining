@@ -7,7 +7,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>stable_pretraining.methods.mae.method &#8212; stable-pretraining 0.1.dev1+g812d97ea6 documentation</title>
+    <title>stable_pretraining.methods.mae.method &#8212; stable-pretraining 0.1.dev1+gc54a1aca9 documentation</title>
   
   
   
@@ -42,7 +42,7 @@
   <link rel="preload" as="script" href="../../../../../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../../../../../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../../../../../_static/documentation_options.js?v=e1a9c6c6"></script>
+    <script src="../../../../../_static/documentation_options.js?v=554d422c"></script>
     <script src="../../../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../../../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -176,7 +176,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g812d97ea6 documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+gc54a1aca9 documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -559,11 +559,12 @@
 
 <span class="sd">Example::</span>
 
+<span class="sd">    import torch</span>
 <span class="sd">    from stable_pretraining.methods import MAE</span>
-<span class="sd">    import lightning as pl</span>
 
 <span class="sd">    # Create model</span>
 <span class="sd">    model = MAE("vit_base_patch16_224", mask_ratio=0.75)</span>
+<span class="sd">    images = torch.randn(4, 3, 224, 224)</span>
 
 <span class="sd">    # Training</span>
 <span class="sd">    model.train()</span>
@@ -630,17 +631,16 @@
 
 <span class="sd">    Example with Lightning::</span>
 
-<span class="sd">        class MAELightning(pl.LightningModule):</span>
-<span class="sd">            def __init__(self):</span>
-<span class="sd">                super().__init__()</span>
-<span class="sd">                self.model = MAE("vit_base_patch16_224")</span>
+<span class="sd">        import lightning as pl</span>
+<span class="sd">        import stable_pretraining as spt</span>
 
-<span class="sd">            def training_step(self, batch, batch_idx):</span>
-<span class="sd">                images = batch[0] if isinstance(batch, (list, tuple)) else batch</span>
-<span class="sd">                return self.model(images).loss</span>
+<span class="sd">        model = spt.MAE("vit_base_patch16_224")</span>
+<span class="sd">        model.optim = {"optimizer": {"type": "AdamW", "lr": 1.5e-4}}</span>
+<span class="sd">        trainer = pl.Trainer(max_epochs=10)</span>
+<span class="sd">        trainer.fit(model, train_loader)</span>
 
-<span class="sd">            def configure_optimizers(self):</span>
-<span class="sd">                return torch.optim.AdamW(self.parameters(), lr=1.5e-4)</span>
+<span class="sd">    Training expects batches shaped as dicts with ``"image"`` (and optional</span>
+<span class="sd">    ``"label"``); see :func:`~stable_pretraining.forward.mae`.</span>
 <span class="sd">    """</span>
 
     <span class="n">forward_fn</span> <span class="o">=</span> <span class="n">mae</span>
