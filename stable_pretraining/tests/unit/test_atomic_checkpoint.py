@@ -1,5 +1,6 @@
 """Unit tests for the atomic checkpoint save helper."""
 
+import os
 from unittest.mock import patch
 
 import pytest
@@ -109,6 +110,32 @@ class TestInstallAtomicCheckpointSave:
             TorchCheckpointIO().save_checkpoint(
                 {"x": 1}, str(tmp_path / "x.pt"), storage_options={"foo": 1}
             )
+
+    @pytest.mark.parametrize(
+        "scheme, name",
+        [
+            ("memory://", "c.pt"),
+            ("file://", "c.pt"),
+            ("local://", "c.pt"),
+            ("", "a::1.pt"),
+        ],
+    )
+    def test_patched_save_is_readable(self, tmp_path, monkeypatch, scheme, name):
+        """Files are written where Lightning reads them, local ones atomically."""
+        from lightning.pytorch.plugins.io.torch_plugin import TorchCheckpointIO
+
+        if os.name == "nt" and "::" in name:
+            pytest.skip("Windows file names cannot contain ':'")
+        install_atomic_checkpoint_save()
+        monkeypatch.chdir(tmp_path)  # a URL taken for a relative path lands here
+        path = f"{scheme}{tmp_path.as_posix()}/{name}"
+        io = TorchCheckpointIO()
+        with patch("os.replace", wraps=os.replace) as replace:
+            io.save_checkpoint({"k": "v"}, path)
+        assert io.load_checkpoint(path, weights_only=False) == {"k": "v"}
+        assert replace.called == (scheme != "memory://")
+        with pytest.raises(TypeError):  # not a file called "None"
+            io.save_checkpoint({}, None)
 
     def test_async_inner_inherits_patch(self, tmp_path):
         """Default ``AsyncCheckpointIO`` inner is ``TorchCheckpointIO``.
