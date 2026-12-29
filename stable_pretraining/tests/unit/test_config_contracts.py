@@ -89,6 +89,23 @@ def test_config_entrypoint_sets_requested_precision_and_returns_components():
         torch.set_float32_matmul_precision(previous)
 
 
+@pytest.mark.parametrize("seed", [0, "42", None])
+def test_config_seed_is_set_before_modules_are_built(seed, monkeypatch):
+    # stands in for a TPU: torch.manual_seed would seed all accelerators
+    accelerator_seeds = []
+    monkeypatch.setattr(torch.cuda, "manual_seed_all", accelerator_seeds.append)
+    cfg = {
+        "seed": seed,
+        "extra": {"_target_": "torch.nn.Linear", "in_features": 4, "out_features": 2},
+    }
+    torch.default_generator.manual_seed(1)
+    weight = config.instantiate_from_config(cfg)["extra"].weight
+    assert not accelerator_seeds
+    # without a seed, the model must be built from the generator as it was
+    torch.default_generator.manual_seed(int(1 if seed is None else seed))
+    assert torch.equal(weight, nn.Linear(4, 2).weight)
+
+
 @pytest.mark.parametrize("world_size,rank", [(0, 0), (1, 0), (2, 0), (2, 1)])
 def test_checkpoint_hparams_match_on_all_distributed_paths(
     tmp_path, monkeypatch, world_size, rank
