@@ -94,6 +94,141 @@ def _rename_legacy_vit_keys(module, state_dict, prefix, *args) -> None:
             state_dict[new_key] = state_dict.pop(key)
 
 
+def remap_vit_adamw_state(
+    model: nn.Module,
+    optimizer_state: dict,
+    *,
+    saved_param_names: Optional[Iterable[str]] = None,
+) -> dict:
+    """Align a saved AdamW group with the current model.parameters() order.
+
+    In Lightning, replace the relevant entry in ``checkpoint["optimizer_states"]``
+    in ``on_load_checkpoint`` only if optimizer states are present. Keep
+    ``StrictCheckpointCallback`` in strict mode if installed. Its non-strict
+    filtering discards unmatched legacy weights and clears optimizer states.
+
+    Supply the original names only for the initial migration. After saving
+    the remapped optimizer, omit ``saved_param_names`` on subsequent loads.
+    The group now carries its own ``param_names`` in the new order.
+
+    Example:
+        For an spt.Module with the main optimizer stored at index 0, and a
+        legacy checkpoint whose state_dict parameter order is known to match
+        that optimizer (with unchanged buffer names)::
+
+            def on_load_checkpoint(self, checkpoint):
+                states = checkpoint.get("optimizer_states", [])
+                if not states:
+                    return
+                state = states[0]  # main optimizer only; leave probe states alone
+                names = None
+                if "param_names" not in state["param_groups"][0]:
+                    buffers = set(dict(self.named_buffers()))
+                    prefixes = ("callbacks_modules.", "callbacks_metrics.")
+                    names = [
+                        name
+                        for name in checkpoint["state_dict"]
+                        if not name.startswith(prefixes) and name not in buffers
+                    ]
+                states[0] = remap_vit_adamw_state(self, state, saved_param_names=names)
+
+        Import this helper from ``stable_pretraining.backbone``. Do not infer
+        legacy names this way when buffer names or registration order changed,
+        the optimizer used a different parameter order, or parameters were
+        tied. Supply the actual saved names instead, or start a fresh optimizer
+        if the original order is unknown.
+
+    Args:
+        model: Current ViT or enclosing module. The destination optimizer must
+            contain a single group in model.parameters() order, excluding
+            parameters under callbacks_modules. and callbacks_metrics. as
+            in the main optimizer of spt.Module.
+        optimizer_state: Valid AdamW state dict for the main optimizer before
+            restoration, not the separate callback optimizer states.
+            The group fields alone cannot identify the optimizer class.
+        saved_param_names: Names in the original optimizer order, required if
+            the group lacks param_names. Exclude callback parameters and buffers
+            from names reconstructed from checkpoint weight keys; only do so
+            when their original order is known to match.
+
+    Returns:
+        A new state dict sharing the original moment tensors.
+
+    Raises:
+        ValueError: If the mapping is ambiguous or a moment has the wrong shape.
+    """
+    groups = optimizer_state["param_groups"]
+    if len(groups) != 1:
+        raise ValueError("Expected a single AdamW parameter group")
+    group = groups[0]
+    if not {"betas", "eps", "weight_decay"}.issubset(group):
+        raise ValueError("Expected an AdamW parameter group")
+    ids = group["params"]
+    names = group.get("param_names")
+    if saved_param_names is not None:
+        supplied = list(saved_param_names)
+        if names is not None and list(names) != supplied:
+            raise ValueError("Conflicting saved parameter names")
+        names = supplied
+    if names is None:
+        raise ValueError("Provide saved_param_names in original optimizer order")
+    by_name = dict(zip(names, ids, strict=True))
+    group_ids = set(ids)
+    if len(by_name) != len(ids) or len(group_ids) != len(ids):
+        raise ValueError("Duplicate parameter names or IDs")
+    # AdamW creates state lazily, so parameters without gradients may be absent.
+    if optimizer_state["state"].keys() - group_ids:
+        raise ValueError("AdamW state contains IDs outside the parameter group")
+    for path, module in model.named_modules():
+        if (
+            ViTModel is not None
+            and isinstance(module, ViTModel)
+            and hasattr(module, "layers")
+        ):
+            _rename_legacy_vit_keys(module, by_name, f"{path}." if path else "")
+
+    callback_prefixes = ("callbacks_modules.", "callbacks_metrics.")
+    named_params = dict(model.named_parameters())
+    callback_ids = {
+        id(param)
+        for name, param in named_params.items()
+        if name.startswith(callback_prefixes)
+    }
+    params = {
+        name: param
+        for name, param in named_params.items()
+        if not name.startswith(callback_prefixes)
+    }
+    if by_name.keys() != params.keys():
+        raise ValueError("Saved names must match all model parameters")
+    moments = ["exp_avg", "exp_avg_sq"]
+    if group.get("amsgrad"):
+        moments.append("max_exp_avg_sq")
+    for name, param in params.items():
+        state = optimizer_state["state"].get(by_name[name], {})
+        if not state:
+            continue
+        for key in moments:
+            if not torch.is_tensor(state.get(key)) or state[key].shape != param.shape:
+                raise ValueError(f"Missing or incompatible {key} for {name}")
+        if "step" not in state:
+            raise ValueError(f"Missing AdamW step for {name}")
+
+    # PyTorch zips saved IDs with live parameters by position, ignoring names.
+    # Wrappers can override parameters() independently of named_parameters().
+    name_by_id = {id(param): name for name, param in params.items()}
+    order = [
+        name_by_id.get(id(param))
+        for param in model.parameters()
+        if id(param) not in callback_ids
+    ]
+    if len(order) != len(params) or set(order) != params.keys():
+        raise ValueError("parameters() must yield each named parameter exactly once")
+    aligned = dict(group, params=[by_name[name] for name in order], param_names=order)
+    states = {key: dict(value) for key, value in optimizer_state["state"].items()}
+    return dict(optimizer_state, state=states, param_groups=[aligned])
+
+
 def vit_hf(
     size: str = "tiny",
     patch_size: int = 16,
@@ -116,7 +251,7 @@ def vit_hf(
         This migration covers model weights only. Transformers 5.9 changed the
         parameter order. Restoring optimizer state by position can attach it to
         the wrong parameters. When upgrading across 5.9, start with a fresh
-        optimizer unless you explicitly remap its state by parameter name.
+        optimizer or use :func:`remap_vit_adamw_state` for a single AdamW group.
 
     Args:
         size: Model size - "tiny", "small", "base", or "large"

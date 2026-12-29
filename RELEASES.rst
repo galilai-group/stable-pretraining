@@ -774,8 +774,12 @@ Unreleased
   output redirected to a file or pipe no longer contains raw ANSI escape codes.
 - ``vit_hf``: state dicts saved with transformers < 5.9 load again with
   ``load_state_dict`` under newer versions (#527). This restores model weights only.
-  Transformers 5.9 changed the parameter order. When upgrading across 5.9,
-  reinitialize the optimizer unless you remap its state by parameter name.
+  Transformers 5.9 changed the parameter order. To resume with a single
+  AdamW group built from ``model.parameters()`` (excluding separate
+  ``spt.Module`` callback parameters), use
+  ``stable_pretraining.backbone.remap_vit_adamw_state`` before loading the
+  main optimizer. It needs the original optimizer parameter names in order.
+  If that order is unknown, start with a fresh optimizer.
 
 **Dependencies**
 
