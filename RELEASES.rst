@@ -702,6 +702,11 @@ Unreleased
 
 **Bug fixes**
 
+- ``VISReg`` docstring examples now pass separate 224px global and 96px local
+  views (instead of passing ``all_images`` as local views); ``VISReg`` and
+  ``MAE`` Lightning examples now fit the preset modules directly instead of
+  nesting them inside another ``pl.LightningModule`` (follow-up to #523
+  review).
 - ``DINOv1Loss``: the teacher center was not saved in checkpoints, so a resumed
   DINO, iBOT or MIM-Refiner run restarted with no center. It is now saved, and
   restored except under ``strategy="fsdp2"``.
