@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Releases &#8212; stable-pretraining 0.1.dev1+g24c10f0a1 documentation</title>
+    <title>Releases &#8212; stable-pretraining 0.1.dev1+ga9531baa6 documentation</title>
   
   
   
@@ -43,7 +43,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../_static/documentation_options.js?v=6b2d1be0"></script>
+    <script src="../_static/documentation_options.js?v=165e9d06"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -181,7 +181,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g24c10f0a1 documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+ga9531baa6 documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -224,6 +224,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../api/gen_modules/stable_pretraining.backbone.capi_backbone/">capi_backbone</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../api/gen_modules/stable_pretraining.backbone.from_timm/">from_timm</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../api/gen_modules/stable_pretraining.backbone.from_torchvision/">from_torchvision</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../api/gen_modules/stable_pretraining.backbone.remap_vit_adamw_state/">remap_vit_adamw_state</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../api/gen_modules/stable_pretraining.backbone.set_embedding_dim/">set_embedding_dim</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../api/gen_modules/stable_pretraining.backbone.TeacherStudentWrapper/">TeacherStudentWrapper</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../api/gen_modules/stable_pretraining.backbone.DirectPredictor/">DirectPredictor</a></li>
@@ -1375,8 +1376,12 @@ names and values when stdout is a TTY and <code class="docutils literal notransl
 output redirected to a file or pipe no longer contains raw ANSI escape codes.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">vit_hf</span></code>: state dicts saved with transformers &lt; 5.9 load again with
 <code class="docutils literal notranslate"><span class="pre">load_state_dict</span></code> under newer versions (#527). This restores model weights only.
-Transformers 5.9 changed the parameter order. When upgrading across 5.9,
-reinitialize the optimizer unless you remap its state by parameter name.</p></li>
+Transformers 5.9 changed the parameter order. To resume with a single
+AdamW group built from <code class="docutils literal notranslate"><span class="pre">model.parameters()</span></code> (excluding separate
+<code class="docutils literal notranslate"><span class="pre">spt.Module</span></code> callback parameters), use
+<code class="docutils literal notranslate"><span class="pre">stable_pretraining.backbone.remap_vit_adamw_state</span></code> before loading the
+main optimizer. It needs the original optimizer parameter names in order.
+If that order is unknown, start with a fresh optimizer.</p></li>
 </ul>
 <p><strong>Dependencies</strong></p>
 <ul class="simple">

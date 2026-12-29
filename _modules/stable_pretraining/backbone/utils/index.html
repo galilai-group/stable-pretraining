@@ -7,7 +7,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>stable_pretraining.backbone.utils &#8212; stable-pretraining 0.1.dev1+g24c10f0a1 documentation</title>
+    <title>stable_pretraining.backbone.utils &#8212; stable-pretraining 0.1.dev1+ga9531baa6 documentation</title>
   
   
   
@@ -42,7 +42,7 @@
   <link rel="preload" as="script" href="../../../../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../../../../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../../../../_static/documentation_options.js?v=6b2d1be0"></script>
+    <script src="../../../../_static/documentation_options.js?v=165e9d06"></script>
     <script src="../../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -176,7 +176,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g24c10f0a1 documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+ga9531baa6 documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -219,6 +219,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.backbone.capi_backbone/">capi_backbone</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.backbone.from_timm/">from_timm</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.backbone.from_torchvision/">from_torchvision</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.backbone.remap_vit_adamw_state/">remap_vit_adamw_state</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.backbone.set_embedding_dim/">set_embedding_dim</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.backbone.TeacherStudentWrapper/">TeacherStudentWrapper</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../../api/gen_modules/stable_pretraining.backbone.DirectPredictor/">DirectPredictor</a></li>
@@ -644,6 +645,144 @@
             <span class="n">state_dict</span><span class="p">[</span><span class="n">new_key</span><span class="p">]</span> <span class="o">=</span> <span class="n">state_dict</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
 
 
+<div class="viewcode-block" id="remap_vit_adamw_state">
+<a class="viewcode-back" href="../../../../api/gen_modules/stable_pretraining.backbone.remap_vit_adamw_state/#stable_pretraining.backbone.remap_vit_adamw_state">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">remap_vit_adamw_state</span><span class="p">(</span>
+    <span class="n">model</span><span class="p">:</span> <span class="n">nn</span><span class="o">.</span><span class="n">Module</span><span class="p">,</span>
+    <span class="n">optimizer_state</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">saved_param_names</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Align a saved AdamW group with the current model.parameters() order.</span>
+
+<span class="sd">    In Lightning, replace the relevant entry in ``checkpoint["optimizer_states"]``</span>
+<span class="sd">    in ``on_load_checkpoint`` only if optimizer states are present. Keep</span>
+<span class="sd">    ``StrictCheckpointCallback`` in strict mode if installed. Its non-strict</span>
+<span class="sd">    filtering discards unmatched legacy weights and clears optimizer states.</span>
+
+<span class="sd">    Supply the original names only for the initial migration. After saving</span>
+<span class="sd">    the remapped optimizer, omit ``saved_param_names`` on subsequent loads.</span>
+<span class="sd">    The group now carries its own ``param_names`` in the new order.</span>
+
+<span class="sd">    Example:</span>
+<span class="sd">        For an spt.Module with the main optimizer stored at index 0, and a</span>
+<span class="sd">        legacy checkpoint whose state_dict parameter order is known to match</span>
+<span class="sd">        that optimizer (with unchanged buffer names)::</span>
+
+<span class="sd">            def on_load_checkpoint(self, checkpoint):</span>
+<span class="sd">                states = checkpoint.get("optimizer_states", [])</span>
+<span class="sd">                if not states:</span>
+<span class="sd">                    return</span>
+<span class="sd">                state = states[0]  # main optimizer only; leave probe states alone</span>
+<span class="sd">                names = None</span>
+<span class="sd">                if "param_names" not in state["param_groups"][0]:</span>
+<span class="sd">                    buffers = set(dict(self.named_buffers()))</span>
+<span class="sd">                    prefixes = ("callbacks_modules.", "callbacks_metrics.")</span>
+<span class="sd">                    names = [</span>
+<span class="sd">                        name</span>
+<span class="sd">                        for name in checkpoint["state_dict"]</span>
+<span class="sd">                        if not name.startswith(prefixes) and name not in buffers</span>
+<span class="sd">                    ]</span>
+<span class="sd">                states[0] = remap_vit_adamw_state(self, state, saved_param_names=names)</span>
+
+<span class="sd">        Import this helper from ``stable_pretraining.backbone``. Do not infer</span>
+<span class="sd">        legacy names this way when buffer names or registration order changed,</span>
+<span class="sd">        the optimizer used a different parameter order, or parameters were</span>
+<span class="sd">        tied. Supply the actual saved names instead, or start a fresh optimizer</span>
+<span class="sd">        if the original order is unknown.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        model: Current ViT or enclosing module. The destination optimizer must</span>
+<span class="sd">            contain a single group in model.parameters() order, excluding</span>
+<span class="sd">            parameters under callbacks_modules. and callbacks_metrics. as</span>
+<span class="sd">            in the main optimizer of spt.Module.</span>
+<span class="sd">        optimizer_state: Valid AdamW state dict for the main optimizer before</span>
+<span class="sd">            restoration, not the separate callback optimizer states.</span>
+<span class="sd">            The group fields alone cannot identify the optimizer class.</span>
+<span class="sd">        saved_param_names: Names in the original optimizer order, required if</span>
+<span class="sd">            the group lacks param_names. Exclude callback parameters and buffers</span>
+<span class="sd">            from names reconstructed from checkpoint weight keys; only do so</span>
+<span class="sd">            when their original order is known to match.</span>
+
+<span class="sd">    Returns:</span>
+<span class="sd">        A new state dict sharing the original moment tensors.</span>
+
+<span class="sd">    Raises:</span>
+<span class="sd">        ValueError: If the mapping is ambiguous or a moment has the wrong shape.</span>
+<span class="sd">    """</span>
+    <span class="n">groups</span> <span class="o">=</span> <span class="n">optimizer_state</span><span class="p">[</span><span class="s2">"param_groups"</span><span class="p">]</span>
+    <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">groups</span><span class="p">)</span> <span class="o">!=</span> <span class="mi">1</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Expected a single AdamW parameter group"</span><span class="p">)</span>
+    <span class="n">group</span> <span class="o">=</span> <span class="n">groups</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="p">{</span><span class="s2">"betas"</span><span class="p">,</span> <span class="s2">"eps"</span><span class="p">,</span> <span class="s2">"weight_decay"</span><span class="p">}</span><span class="o">.</span><span class="n">issubset</span><span class="p">(</span><span class="n">group</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Expected an AdamW parameter group"</span><span class="p">)</span>
+    <span class="n">ids</span> <span class="o">=</span> <span class="n">group</span><span class="p">[</span><span class="s2">"params"</span><span class="p">]</span>
+    <span class="n">names</span> <span class="o">=</span> <span class="n">group</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"param_names"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">saved_param_names</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">supplied</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">saved_param_names</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">names</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="nb">list</span><span class="p">(</span><span class="n">names</span><span class="p">)</span> <span class="o">!=</span> <span class="n">supplied</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Conflicting saved parameter names"</span><span class="p">)</span>
+        <span class="n">names</span> <span class="o">=</span> <span class="n">supplied</span>
+    <span class="k">if</span> <span class="n">names</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Provide saved_param_names in original optimizer order"</span><span class="p">)</span>
+    <span class="n">by_name</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="nb">zip</span><span class="p">(</span><span class="n">names</span><span class="p">,</span> <span class="n">ids</span><span class="p">,</span> <span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span>
+    <span class="n">group_ids</span> <span class="o">=</span> <span class="nb">set</span><span class="p">(</span><span class="n">ids</span><span class="p">)</span>
+    <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">by_name</span><span class="p">)</span> <span class="o">!=</span> <span class="nb">len</span><span class="p">(</span><span class="n">ids</span><span class="p">)</span> <span class="ow">or</span> <span class="nb">len</span><span class="p">(</span><span class="n">group_ids</span><span class="p">)</span> <span class="o">!=</span> <span class="nb">len</span><span class="p">(</span><span class="n">ids</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Duplicate parameter names or IDs"</span><span class="p">)</span>
+    <span class="c1"># AdamW creates state lazily, so parameters without gradients may be absent.</span>
+    <span class="k">if</span> <span class="n">optimizer_state</span><span class="p">[</span><span class="s2">"state"</span><span class="p">]</span><span class="o">.</span><span class="n">keys</span><span class="p">()</span> <span class="o">-</span> <span class="n">group_ids</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"AdamW state contains IDs outside the parameter group"</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">path</span><span class="p">,</span> <span class="n">module</span> <span class="ow">in</span> <span class="n">model</span><span class="o">.</span><span class="n">named_modules</span><span class="p">():</span>
+        <span class="k">if</span> <span class="p">(</span>
+            <span class="n">ViTModel</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
+            <span class="ow">and</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">module</span><span class="p">,</span> <span class="n">ViTModel</span><span class="p">)</span>
+            <span class="ow">and</span> <span class="nb">hasattr</span><span class="p">(</span><span class="n">module</span><span class="p">,</span> <span class="s2">"layers"</span><span class="p">)</span>
+        <span class="p">):</span>
+            <span class="n">_rename_legacy_vit_keys</span><span class="p">(</span><span class="n">module</span><span class="p">,</span> <span class="n">by_name</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s2">."</span> <span class="k">if</span> <span class="n">path</span> <span class="k">else</span> <span class="s2">""</span><span class="p">)</span>
+
+    <span class="n">callback_prefixes</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"callbacks_modules."</span><span class="p">,</span> <span class="s2">"callbacks_metrics."</span><span class="p">)</span>
+    <span class="n">named_params</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">named_parameters</span><span class="p">())</span>
+    <span class="n">callback_ids</span> <span class="o">=</span> <span class="p">{</span>
+        <span class="nb">id</span><span class="p">(</span><span class="n">param</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">param</span> <span class="ow">in</span> <span class="n">named_params</span><span class="o">.</span><span class="n">items</span><span class="p">()</span>
+        <span class="k">if</span> <span class="n">name</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="n">callback_prefixes</span><span class="p">)</span>
+    <span class="p">}</span>
+    <span class="n">params</span> <span class="o">=</span> <span class="p">{</span>
+        <span class="n">name</span><span class="p">:</span> <span class="n">param</span>
+        <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">param</span> <span class="ow">in</span> <span class="n">named_params</span><span class="o">.</span><span class="n">items</span><span class="p">()</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">name</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="n">callback_prefixes</span><span class="p">)</span>
+    <span class="p">}</span>
+    <span class="k">if</span> <span class="n">by_name</span><span class="o">.</span><span class="n">keys</span><span class="p">()</span> <span class="o">!=</span> <span class="n">params</span><span class="o">.</span><span class="n">keys</span><span class="p">():</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Saved names must match all model parameters"</span><span class="p">)</span>
+    <span class="n">moments</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"exp_avg"</span><span class="p">,</span> <span class="s2">"exp_avg_sq"</span><span class="p">]</span>
+    <span class="k">if</span> <span class="n">group</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"amsgrad"</span><span class="p">):</span>
+        <span class="n">moments</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">"max_exp_avg_sq"</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">param</span> <span class="ow">in</span> <span class="n">params</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+        <span class="n">state</span> <span class="o">=</span> <span class="n">optimizer_state</span><span class="p">[</span><span class="s2">"state"</span><span class="p">]</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">by_name</span><span class="p">[</span><span class="n">name</span><span class="p">],</span> <span class="p">{})</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">state</span><span class="p">:</span>
+            <span class="k">continue</span>
+        <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">moments</span><span class="p">:</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">torch</span><span class="o">.</span><span class="n">is_tensor</span><span class="p">(</span><span class="n">state</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">key</span><span class="p">))</span> <span class="ow">or</span> <span class="n">state</span><span class="p">[</span><span class="n">key</span><span class="p">]</span><span class="o">.</span><span class="n">shape</span> <span class="o">!=</span> <span class="n">param</span><span class="o">.</span><span class="n">shape</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Missing or incompatible </span><span class="si">{</span><span class="n">key</span><span class="si">}</span><span class="s2"> for </span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="s2">"step"</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">state</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Missing AdamW step for </span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+
+    <span class="c1"># PyTorch zips saved IDs with live parameters by position, ignoring names.</span>
+    <span class="c1"># Wrappers can override parameters() independently of named_parameters().</span>
+    <span class="n">name_by_id</span> <span class="o">=</span> <span class="p">{</span><span class="nb">id</span><span class="p">(</span><span class="n">param</span><span class="p">):</span> <span class="n">name</span> <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">param</span> <span class="ow">in</span> <span class="n">params</span><span class="o">.</span><span class="n">items</span><span class="p">()}</span>
+    <span class="n">order</span> <span class="o">=</span> <span class="p">[</span>
+        <span class="n">name_by_id</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="nb">id</span><span class="p">(</span><span class="n">param</span><span class="p">))</span>
+        <span class="k">for</span> <span class="n">param</span> <span class="ow">in</span> <span class="n">model</span><span class="o">.</span><span class="n">parameters</span><span class="p">()</span>
+        <span class="k">if</span> <span class="nb">id</span><span class="p">(</span><span class="n">param</span><span class="p">)</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">callback_ids</span>
+    <span class="p">]</span>
+    <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">order</span><span class="p">)</span> <span class="o">!=</span> <span class="nb">len</span><span class="p">(</span><span class="n">params</span><span class="p">)</span> <span class="ow">or</span> <span class="nb">set</span><span class="p">(</span><span class="n">order</span><span class="p">)</span> <span class="o">!=</span> <span class="n">params</span><span class="o">.</span><span class="n">keys</span><span class="p">():</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"parameters() must yield each named parameter exactly once"</span><span class="p">)</span>
+    <span class="n">aligned</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">group</span><span class="p">,</span> <span class="n">params</span><span class="o">=</span><span class="p">[</span><span class="n">by_name</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">order</span><span class="p">],</span> <span class="n">param_names</span><span class="o">=</span><span class="n">order</span><span class="p">)</span>
+    <span class="n">states</span> <span class="o">=</span> <span class="p">{</span><span class="n">key</span><span class="p">:</span> <span class="nb">dict</span><span class="p">(</span><span class="n">value</span><span class="p">)</span> <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">optimizer_state</span><span class="p">[</span><span class="s2">"state"</span><span class="p">]</span><span class="o">.</span><span class="n">items</span><span class="p">()}</span>
+    <span class="k">return</span> <span class="nb">dict</span><span class="p">(</span><span class="n">optimizer_state</span><span class="p">,</span> <span class="n">state</span><span class="o">=</span><span class="n">states</span><span class="p">,</span> <span class="n">param_groups</span><span class="o">=</span><span class="p">[</span><span class="n">aligned</span><span class="p">])</span></div>
+
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">vit_hf</span><span class="p">(</span>
     <span class="n">size</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"tiny"</span><span class="p">,</span>
     <span class="n">patch_size</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">16</span><span class="p">,</span>
@@ -666,7 +805,7 @@
 <span class="sd">        This migration covers model weights only. Transformers 5.9 changed the</span>
 <span class="sd">        parameter order. Restoring optimizer state by position can attach it to</span>
 <span class="sd">        the wrong parameters. When upgrading across 5.9, start with a fresh</span>
-<span class="sd">        optimizer unless you explicitly remap its state by parameter name.</span>
+<span class="sd">        optimizer or use :func:`remap_vit_adamw_state` for a single AdamW group.</span>
 
 <span class="sd">    Args:</span>
 <span class="sd">        size: Model size - "tiny", "small", "base", or "large"</span>
