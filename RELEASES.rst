@@ -776,6 +776,8 @@ Unreleased
   2048 equally used dimensions, now 2051). New values are not comparable with older runs.
 - ``ImageRetrieval`` ignored correct matches with a cosine similarity of 0 or less in
   metrics such as mAP and recall. They now count like any other match.
+- ``NNCLR`` added the current batch to its queue before the nearest-neighbor search, so
+  each first view was its own neighbor. The search now comes first, as in the paper.
 - ``ImageRetrieval`` with ``bf16-true`` or ``16-true`` precision crashed if ``features_dim``
   was set, and otherwise compared rounded similarities, so its metrics were wrong. It now
   stores float32 features. This also fixes a crash with ``bf16-mixed`` on CPU.

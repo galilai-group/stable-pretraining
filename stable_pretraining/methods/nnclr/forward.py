@@ -169,9 +169,9 @@ def _nearest_neighbour(query: torch.Tensor, support: torch.Tensor) -> torch.Tens
 def _nnclr_own_queue_loss(self, queue, embeddings) -> torch.Tensor:
     """NNCLR loss with a queue owned by the module (the NNCLR class).
 
-    The first view's detached projections are appended to ``queue`` before the
-    nearest-neighbour lookup. While the queue holds fewer than two entries, the
-    other view's projection is the target.
+    The first view's detached projections are appended to ``queue`` after the
+    nearest-neighbour lookup, so that the current batch is not searched. While the
+    queue holds fewer than two entries, the other view's projection is the target.
     """
     h1, h2 = embeddings
     z1 = self.projector(h1)
@@ -179,15 +179,14 @@ def _nnclr_own_queue_loss(self, queue, embeddings) -> torch.Tensor:
     p1 = self.predictor(z1)
     p2 = self.predictor(z2)
 
-    # Maintain queue with current projections (detached)
-    with torch.no_grad():
-        support = queue.append(z1.detach().to(torch.float32))
+    support = queue.get()
     # Need at least a couple of items in the queue before NN lookup is meaningful;
-    # fall back to z2/z1 directly during warmup.
+    # fall back to z1/z2 directly during warmup.
     if support.shape[0] < 2:
-        target1, target2 = z2.detach(), z1.detach()
+        target1, target2 = z1.detach(), z2.detach()
     else:
         target1 = _nearest_neighbour(z1.detach(), support).to(z1.dtype)
         target2 = _nearest_neighbour(z2.detach(), support).to(z2.dtype)
+    queue.append(z1.detach().to(torch.float32))
 
     return (self.nnclr_loss(p1, target2) + self.nnclr_loss(p2, target1)) / 2
