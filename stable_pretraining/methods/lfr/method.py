@@ -169,7 +169,9 @@ def _signature(projector: nn.Module, sample: torch.Tensor) -> torch.Tensor:
 
 def _greedy_dpp(signatures: torch.Tensor, count: int) -> list[int]:
     """Greedy MAP selection of a DPP whose kernel is the signatures' Gram matrix."""
-    kernel = (signatures @ signatures.T).double()
+    # Run the small [P, P] Gram selection on CPU float64: MPS lacks float64,
+    # and the loop reads scalars via .item() at every step.
+    kernel = (signatures @ signatures.T).cpu().double()
     # Signatures have unit norm, so every candidate ties at the first step;
     # start from the first candidate instead of breaking the tie by rounding.
     selected: list[int] = [0]

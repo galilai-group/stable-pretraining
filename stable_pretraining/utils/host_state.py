@@ -29,7 +29,11 @@ class HostStateMixin:
                 self._version_of(b) for b in buffers
             ]:
                 return dict(values)
-        numbers = torch.stack([b.double() for b in buffers]).tolist()
+        try:
+            numbers = torch.stack([b.double() for b in buffers]).tolist()
+        except TypeError:
+            # Backends without float64 (e.g. MPS) cannot stack mixed buffers in double.
+            numbers = [b.item() for b in buffers]
         values = {
             name: number if buffer.is_floating_point() else int(number)
             for name, buffer, number in zip(self._state_names, buffers, numbers)
