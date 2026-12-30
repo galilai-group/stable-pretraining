@@ -180,7 +180,10 @@ def _check_vicreg(rank, rendezvous, backend, dtype):
         world_size=2,
         timeout=timedelta(seconds=120),
     )
-    try:
+
+    # Run the body in its own function so its DDP model is freed before the
+    # process group is destroyed (its destructor can hang the worker at exit).
+    def _run() -> None:
         model = DistributedDataParallel(layer, device_ids=[rank] if gpu else None)
         x, y = model(local).to(dtype).unbind()
         got = _fused(loss, x, y) if gpu else loss(x, y)
@@ -195,6 +198,9 @@ def _check_vicreg(rank, rendezvous, backend, dtype):
         ):
             tol = 0.008 if dtype == torch.bfloat16 else 1e-5
             assert (actual - expected).norm() <= tol * expected.norm()
+
+    try:
+        _run()
     finally:
         dist.destroy_process_group()
 
