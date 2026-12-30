@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Releases &#8212; stable-pretraining 0.1.dev1+g9d5b7318c documentation</title>
+    <title>Releases &#8212; stable-pretraining 0.1.dev1+gd617691e7 documentation</title>
   
   
   
@@ -43,7 +43,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../_static/documentation_options.js?v=15cf06f9"></script>
+    <script src="../_static/documentation_options.js?v=ade537ef"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -181,7 +181,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g9d5b7318c documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+gd617691e7 documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -1312,6 +1312,8 @@ revert on failure.</p></li>
 </ul>
 <p><strong>Bug fixes</strong></p>
 <ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">LeHami</span></code> keeps its leapfrog step in fp32 under mixed precision on Apple GPUs
+(MPS) too. Autocast was only turned off on CUDA and CPU.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">spt</span> <span class="pre">run</span></code> and <code class="docutils literal notranslate"><span class="pre">instantiate_from_config</span></code>: the config <code class="docutils literal notranslate"><span class="pre">seed</span></code> was set only after
 the model was built, so initial weights differed between runs. They now follow the seed.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">VISReg</span></code> docstring examples now pass separate 224px global and 96px local
