@@ -708,6 +708,8 @@ Unreleased
 
 **Bug fixes**
 
+- ``LeHami`` keeps its leapfrog step in fp32 under mixed precision on Apple GPUs
+  (MPS) too. Autocast was only turned off on CUDA and CPU.
 - ``VISReg`` docstring examples now pass separate 224px global and 96px local
   views (instead of passing ``all_images`` as local views); ``VISReg`` and
   ``MAE`` Lightning examples now fit the preset modules directly instead of
