@@ -76,7 +76,7 @@ class OnlineImageDecoder(OnlineProbe):
     reconstructed image at the key ``"recon_preds"``.
 
     Args:
-        module: The :class:`~stable_pretraining.LightningModule` being trained.
+        module: The :class:`~stable_pretraining.Module` being trained.
         name: Unique identifier (used for logging, prediction key, metric
             namespace, and stored under ``pl_module.callbacks_modules[name]``).
         input: Key in ``batch`` or ``outputs`` holding the embedding.
