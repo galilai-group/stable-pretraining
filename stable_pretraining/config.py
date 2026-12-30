@@ -164,6 +164,11 @@ def instantiate_from_config(cfg: Union[dict, omegaconf.DictConfig]) -> Any:
         torch.set_float32_matmul_precision(cfg.matmul_precision)
         rank_zero_warn(f"Set float32 matmul precision to: {cfg.matmul_precision}")
 
+    # Seed before building so that initial weights follow the seed too. CPU only:
+    # torch.manual_seed would initialize a TPU before the Manager starts its workers.
+    if "seed" in cfg and cfg.seed is not None:
+        torch.default_generator.manual_seed(int(cfg.seed))
+
     # Instantiate all components
     components = recursive_instantiate(cfg)
 

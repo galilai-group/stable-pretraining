@@ -708,6 +708,8 @@ Unreleased
 
 **Bug fixes**
 
+- ``spt run`` and ``instantiate_from_config``: the config ``seed`` was set only after
+  the model was built, so initial weights differed between runs. They now follow the seed.
 - ``VISReg`` docstring examples now pass separate 224px global and 96px local
   views (instead of passing ``all_images`` as local views); ``VISReg`` and
   ``MAE`` Lightning examples now fit the preset modules directly instead of
