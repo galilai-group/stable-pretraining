@@ -69,8 +69,18 @@ class SSLEYLoss(nn.Module):
             if n < 2:
                 raise ValueError("SSL-EY requires at least two global samples")
             x, y = x - x.mean(dim=0), y - y.mean(dim=0)
-            cross_covariance = 2 * (x.T @ y) / (n - 1)
-            covariance = (x.T @ x) / (n - 1) + (y.T @ y) / (n - 1)
-            return -2 * torch.trace(cross_covariance) + torch.trace(
-                covariance @ covariance
-            )
+            if not self.force_float32:
+                cross_covariance = 2 * (x.T @ y) / (n - 1)
+                covariance = (x.T @ x) / (n - 1) + (y.T @ y) / (n - 1)
+                return -2 * torch.trace(cross_covariance) + torch.trace(
+                    covariance @ covariance
+                )
+            cross_trace = 2 * (x * y).sum() / (n - 1)
+            # Symmetric V = (X^T X + Y^T Y) / (N - 1) has tr(V^2) = ||V||_F^2 =
+            # ||Z Z^T||_F^2 / (N - 1)^2 for Z = [X; Y]; use the smaller Gram matrix.
+            if 2 * n < x.shape[1]:
+                z = torch.cat((x, y), dim=0)
+                gram = (z @ z.T) / (n - 1)
+            else:
+                gram = (x.T @ x) / (n - 1) + (y.T @ y) / (n - 1)
+            return -2 * cross_trace + gram.square().sum()
