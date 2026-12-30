@@ -14,6 +14,7 @@ from typing import Union
 
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
 
 from stable_pretraining.backbone import from_timm
 from stable_pretraining.callbacks.queues import UnsortedQueue
@@ -92,6 +93,11 @@ class PIRL(Method):
         self.proj_image = nn.Linear(embed_dim, projector_dim, bias=False)
         self.proj_jigsaw = nn.Linear(embed_dim, projector_dim, bias=False)
 
+        # A full queue of random unit vectors, so the first steps have negatives.
         self.queue = UnsortedQueue(
             max_length=queue_length, shape=(projector_dim,), dtype=torch.float32
         )
+        with torch.no_grad():
+            self.queue.append(
+                F.normalize(torch.randn(queue_length, projector_dim), dim=-1)
+            )
