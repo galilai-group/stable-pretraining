@@ -7,7 +7,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>stable_pretraining.callbacks.image_retrieval &#8212; stable-pretraining 0.1.dev1+g47be4f545 documentation</title>
+    <title>stable_pretraining.callbacks.image_retrieval &#8212; stable-pretraining 0.1.dev1+gdac3765d0 documentation</title>
   
   
   
@@ -42,7 +42,7 @@
   <link rel="preload" as="script" href="../../../../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../../../../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../../../../_static/documentation_options.js?v=1f67d861"></script>
+    <script src="../../../../_static/documentation_options.js?v=5fe310f6"></script>
     <script src="../../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -176,7 +176,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g47be4f545 documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+gdac3765d0 documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -583,7 +583,8 @@
 
         <span class="k">with</span> <span class="n">torch</span><span class="o">.</span><span class="n">no_grad</span><span class="p">():</span>
             <span class="n">norm</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">callbacks_modules</span><span class="p">[</span><span class="n">name</span><span class="p">][</span><span class="s2">"normalizer"</span><span class="p">](</span><span class="n">batch</span><span class="p">[</span><span class="nb">input</span><span class="p">])</span>
-            <span class="n">norm</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">functional</span><span class="o">.</span><span class="n">normalize</span><span class="p">(</span><span class="n">norm</span><span class="p">,</span> <span class="n">dim</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">p</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
+            <span class="c1"># Half precision would round nearby similarities to the same score.</span>
+            <span class="n">norm</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">functional</span><span class="o">.</span><span class="n">normalize</span><span class="p">(</span><span class="n">norm</span><span class="o">.</span><span class="n">float</span><span class="p">(),</span> <span class="n">dim</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">p</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
 
         <span class="n">idx</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">all_gather</span><span class="p">(</span><span class="n">batch</span><span class="p">[</span><span class="s2">"sample_idx"</span><span class="p">])</span>
         <span class="n">norm</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">all_gather</span><span class="p">(</span><span class="n">norm</span><span class="p">)</span>
@@ -605,7 +606,9 @@
                     <span class="p">)</span>
                 <span class="n">dataset_size</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">trainer</span><span class="o">.</span><span class="n">datamodule</span><span class="o">.</span><span class="n">val</span><span class="o">.</span><span class="n">dataset</span><span class="p">)</span>
                 <span class="n">callback</span><span class="o">.</span><span class="n">embeds</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span>
-                    <span class="p">(</span><span class="n">dataset_size</span><span class="p">,</span> <span class="n">inferred_dim</span><span class="p">),</span> <span class="n">device</span><span class="o">=</span><span class="n">norm</span><span class="o">.</span><span class="n">device</span>
+                    <span class="p">(</span><span class="n">dataset_size</span><span class="p">,</span> <span class="n">inferred_dim</span><span class="p">),</span>
+                    <span class="n">device</span><span class="o">=</span><span class="n">norm</span><span class="o">.</span><span class="n">device</span><span class="p">,</span>
+                    <span class="n">dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">float32</span><span class="p">,</span>
                 <span class="p">)</span>
                 <span class="n">callback</span><span class="o">.</span><span class="n">features_dim</span> <span class="o">=</span> <span class="n">inferred_dim</span>
             <span class="n">callback</span><span class="o">.</span><span class="n">embeds</span><span class="p">[</span><span class="n">idx</span><span class="p">]</span> <span class="o">=</span> <span class="n">norm</span>
@@ -741,7 +744,9 @@
             <span class="n">val_dataset</span> <span class="o">=</span> <span class="n">pl_module</span><span class="o">.</span><span class="n">trainer</span><span class="o">.</span><span class="n">datamodule</span><span class="o">.</span><span class="n">val</span><span class="o">.</span><span class="n">dataset</span>
             <span class="n">dataset_size</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">val_dataset</span><span class="p">)</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">embeds</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span>
-                <span class="p">(</span><span class="n">dataset_size</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">features_dim</span><span class="p">),</span> <span class="n">device</span><span class="o">=</span><span class="n">pl_module</span><span class="o">.</span><span class="n">device</span>
+                <span class="p">(</span><span class="n">dataset_size</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">features_dim</span><span class="p">),</span>
+                <span class="n">device</span><span class="o">=</span><span class="n">pl_module</span><span class="o">.</span><span class="n">device</span><span class="p">,</span>
+                <span class="n">dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">float32</span><span class="p">,</span>
             <span class="p">)</span></div>
 
 
