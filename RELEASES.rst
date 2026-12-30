@@ -2,6 +2,12 @@
 Unreleased
 ----------
 
+**World models**
+
+- ``LeHami.rollout`` can predict the frames before the context
+  (``backward=True``) and take several smaller leapfrog steps per frame
+  (``substeps``). ``SeparableHamiltonianFlow`` takes an optional step size ``dt``.
+
 **SPT Web**
 
 - Refresh charts and run comparisons, distinguish duplicate names with run IDs,
