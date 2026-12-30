@@ -5,6 +5,7 @@ import torch
 from torch import nn
 
 from stable_pretraining.methods.lewm import LeWM, LeWMOutput
+from stable_pretraining.methods.lewm.components.architecture import Attention
 
 pytestmark = pytest.mark.unit
 
@@ -212,3 +213,57 @@ def test_lewm_rollout_shapes():
         out = method.model.rollout(info, torch.randn(b, s, t, 3), history_size=h)
     assert out["predicted_emb"].shape == (b, s, t + 1, 8)
     assert torch.isfinite(out["predicted_emb"]).all()
+
+
+def _planner():
+    """A small LeWM in eval mode whose predictor depends on the actions."""
+    torch.manual_seed(0)
+    jepa = _make_method(predictor_depth=2).model.eval()
+    for p in jepa.predictor.parameters():  # the gates of AdaLN-zero start at 0
+        nn.init.normal_(p, std=0.5)
+    return jepa
+
+
+def _start_and_goal(context=1):
+    def images():
+        return torch.randn(2, 1, context, 3, 8, 8).expand(-1, 5, -1, -1, -1, -1)
+
+    return {"pixels": images(), "goal": images()}
+
+
+@pytest.mark.parametrize("context", [1, 3, 5])
+def test_lewm_rollout_matches_full_windows(context):
+    """Computing only what the next frame needs gives the official predictions."""
+    jepa = _planner()
+    info = _start_and_goal(context)
+    actions = torch.randn(2, 5, 6, 3)
+
+    actual = jepa.rollout(info, actions)["predicted_emb"].flatten(0, 1)
+
+    emb = info["emb"].flatten(0, 1)
+    act_emb = jepa.action_encoder(actions.flatten(0, 1))
+    for t in range(context, 7):
+        window = slice(max(0, t - 3), t)
+        pred = jepa.predict(emb[:, window], act_emb[:, window])
+        emb = torch.cat([emb, pred[:, -1:]], dim=1)
+    torch.testing.assert_close(actual, emb)
+
+
+def test_lewm_get_cost_encodes_images_once():
+    """A plan encodes start and goal once."""
+    jepa = _planner()
+    calls = []
+    jepa.encoder.register_forward_hook(lambda *args: calls.append(1))
+    info = {k: v[:1] for k, v in _start_and_goal().items()}
+    for _ in range(3):
+        assert jepa.get_cost(info, torch.randn(1, 5, 6, 3)).shape == (1, 5)
+    assert len(calls) == 2
+
+
+@pytest.mark.parametrize("causal", [True, False])
+@pytest.mark.parametrize("frames", [1, 3, 40])
+def test_lewm_attention_side_by_side(causal, frames):
+    """Sequences that share a row in eval mode do not see each other."""
+    attention, x = Attention(8, heads=2, dim_head=4), torch.randn(6, frames, 8)
+    expected = attention.train()(x, causal)
+    torch.testing.assert_close(attention.eval()(x, causal), expected)

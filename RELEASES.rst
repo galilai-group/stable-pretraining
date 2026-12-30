@@ -46,6 +46,11 @@ Unreleased
     in PyTorch, unless you changed ``torch.set_float32_matmul_precision``.
   - A ``Speed`` section in the log lists what was chosen, and the reason.
 
+- Planning with ``LeWM`` is faster (2 times on a T4, 1.5 times on an A100), with the same
+  costs up to rounding. The predictor attends to many short windows at once, as PyTorch's
+  GPU kernels compute at least 64 x 64 scores for each. ``get_cost`` keeps the image
+  embeddings in ``info_dict``, so pass a new dict for new images.
+
 - New callback ``MFUMonitor``: logs model FLOPs utilization, samples/s, step time and
   how often the GPU runs out of work, and warns whether data, Python or the network is
   the cause. FLOPs are counted once; after that it never waits for the GPU.

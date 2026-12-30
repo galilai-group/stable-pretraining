@@ -90,47 +90,30 @@ class JEPA(nn.Module):
         action_sequence: (B, S, T, action_dim)
          - S is the number of action plan samples
          - T is the time horizon.
-        """
-        assert "pixels" in info, "pixels not in info_dict"
-        H = info["pixels"].size(2)
-        B, S, T = action_sequence.shape[:3]
-        act_0, act_future = torch.split(action_sequence, [H, T - H], dim=2)
-        info["action"] = act_0
-        n_steps = T - H
 
-        # copy and encode initial info dict
-        _init = {k: v[:, 0] for k, v in info.items() if torch.is_tensor(v)}
-        _init = self.encode(_init)
-        emb = info["emb"] = _init["emb"].unsqueeze(1).expand(B, S, -1, -1)
-        _init = {k: detach_clone(v) for k, v in _init.items()}
+        The images are encoded once: ``info`` keeps their embeddings as ``emb``.
+        """
+        B, S, T = action_sequence.shape[:3]
+        if "emb" not in info:
+            assert "pixels" in info, "pixels not in info_dict"
+            emb = self.encode({"pixels": info["pixels"][:, 0]})["emb"].detach()
+            info["emb"] = emb.unsqueeze(1).expand(-1, S, -1, -1)
+        H = info["emb"].size(2)
+        assert H <= T, f"{H} context frames need at least {H} actions, got {T}"
+        info["action"] = action_sequence[:, :, :H]
 
         # flatten batch and sample dimensions for rollout
-        emb = emb.flatten(0, 1).clone()
-        act = act_0.flatten(0, 1)
-        act_future = act_future.flatten(0, 1)
+        emb = info["emb"].flatten(0, 1)  # (BS, H, D)
+        act_emb = self.action_encoder(action_sequence.flatten(0, 1))  # (BS, T, A_emb)
 
-        # rollout predictor autoregressively for n_steps
-        HS = history_size
-        for t in range(n_steps):
-            act_emb = self.action_encoder(act)
-            emb_trunc = emb[:, -HS:]  # (BS, HS, D)
-            act_trunc = act_emb[:, -HS:]  # (BS, HS, A_emb)
-            pred_emb = self.predict(emb_trunc, act_trunc)[:, -1:]  # (BS, 1, D)
-            emb = torch.cat([emb, pred_emb], dim=1)  # (BS, T+1, D)
-
-            next_act = act_future[:, t : t + 1, :]  # (BS, 1, action_dim)
-            act = torch.cat([act, next_act], dim=1)  # (BS, T+1, action_dim)
-
-        # predict the last state
-        act_emb = self.action_encoder(act)  # (BS, T, A_emb)
-        emb_trunc = emb[:, -HS:]  # (BS, HS, D)
-        act_trunc = act_emb[:, -HS:]  # (BS, HS, A_emb)
-        pred_emb = self.predict(emb_trunc, act_trunc)[:, -1:]  # (BS, 1, D)
-        emb = torch.cat([emb, pred_emb], dim=1)
+        # rollout predictor autoregressively
+        for t in range(H, T + 1):
+            window = slice(max(0, t - history_size), t)
+            pred_emb = self.predict(emb[:, window], act_emb[:, window])[:, -1:]
+            emb = torch.cat([emb, pred_emb], dim=1)  # (BS, t+1, D)
 
         # unflatten batch and sample dimensions
-        pred_rollout = emb.unflatten(0, (B, S))
-        info["predicted_emb"] = pred_rollout
+        info["predicted_emb"] = emb.unflatten(0, (B, S))
 
         return info
 
@@ -151,7 +134,11 @@ class JEPA(nn.Module):
         return cost
 
     def get_cost(self, info_dict: dict, action_candidates: torch.Tensor):
-        """Compute the cost of action candidates given an info dict with goal and initial state."""
+        """Compute the cost of action candidates given an info dict with goal and initial state.
+
+        ``info_dict`` keeps the image embeddings, so pass the same one for a whole plan
+        and a new one for new images.
+        """
         assert "goal" in info_dict, "goal not in info_dict"
 
         device = next(self.parameters()).device
@@ -159,17 +146,10 @@ class JEPA(nn.Module):
             if torch.is_tensor(info_dict[k]):
                 info_dict[k] = info_dict[k].to(device)
 
-        goal = {k: v[:, 0] for k, v in info_dict.items() if torch.is_tensor(v)}
-        goal["pixels"] = goal["goal"]
+        if "goal_emb" not in info_dict:
+            goal = self.encode({"pixels": info_dict["goal"][:, 0]})
+            info_dict["goal_emb"] = goal["emb"]
 
-        for k in info_dict:
-            if k.startswith("goal_"):
-                goal[k[len("goal_") :]] = goal.pop(k)
-
-        goal.pop("action")
-        goal = self.encode(goal)
-
-        info_dict["goal_emb"] = goal["emb"]
         info_dict = self.rollout(info_dict, action_candidates)
 
         cost = self.criterion(info_dict)
