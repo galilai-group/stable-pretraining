@@ -710,6 +710,8 @@ Unreleased
 
 **Bug fixes**
 
+- ``OnlineImageDecoder`` docstring converted to Google style, resolving the
+  Sphinx/docutils indentation error and warnings.
 - ``spt run`` and ``instantiate_from_config``: the config ``seed`` was set only after
   the model was built, so initial weights differed between runs. They now follow the seed.
 - ``VISReg`` docstring examples now pass separate 224px global and 96px local

@@ -75,66 +75,57 @@ class OnlineImageDecoder(OnlineProbe):
     For example, ``OnlineImageDecoder(name="recon", ...)`` exposes the
     reconstructed image at the key ``"recon_preds"``.
 
-    Parameters
-    ----------
-    module
-        The :class:`~stable_pretraining.LightningModule` being trained.
-    name
-        Unique identifier (used for logging, prediction key, metric
-        namespace, and stored under ``pl_module.callbacks_modules[name]``).
-    input
-        Key in ``batch`` or ``outputs`` holding the embedding.
-        ``(B, D)`` for CNN decoding, ``(B, P, D)`` for ViT decoding.
-    target
-        Key in ``batch`` or ``outputs`` holding the target image,
-        shape ``(B, C, H, W)`` matching ``image_shape``.
-    image_shape
-        ``(channels, height, width)`` of the reconstruction target.
-        Currently ``height == width`` (square images only).
-    embed_dim
-        Feature dimension ``D`` of the input embedding.
-    kind
-        ``"auto"`` (default), ``"cnn"``, or ``"vit"``. ``"auto"`` resolves
-        to ``"vit"`` if ``patch_size`` is set, otherwise ``"cnn"``.
-    patch_size
-        Patch side length for the ViT decoder. Must divide ``image_shape[1]``.
-    decoder_kwargs
-        Extra kwargs forwarded to the underlying decoder
-        (e.g. ``base_channels``, ``decoder_dim``, ``depth``).
-    loss
-        Reconstruction loss. Defaults to MSE with a shape-mismatch guard.
-    metrics
-        Defaults to :class:`torchmetrics.MeanSquaredError`.
-    optimizer, scheduler, accumulate_grad_batches, gradient_clip_val,
-    gradient_clip_algorithm, verbose
-        Forwarded to :class:`OnlineProbe`. Optimizer defaults to
-        ``Adam(lr=1e-3, weight_decay=0)`` (a more sensible choice for a
-        conv/transformer decoder than the probe's default LARS).
+    Args:
+        module: The :class:`~stable_pretraining.LightningModule` being trained.
+        name: Unique identifier (used for logging, prediction key, metric
+            namespace, and stored under ``pl_module.callbacks_modules[name]``).
+        input: Key in ``batch`` or ``outputs`` holding the embedding.
+            ``(B, D)`` for CNN decoding, ``(B, P, D)`` for ViT decoding.
+        target: Key in ``batch`` or ``outputs`` holding the target image,
+            shape ``(B, C, H, W)`` matching ``image_shape``.
+        image_shape: ``(channels, height, width)`` of the reconstruction target.
+            Currently ``height == width`` (square images only).
+        embed_dim: Feature dimension ``D`` of the input embedding.
+        kind: ``"auto"`` (default), ``"cnn"``, or ``"vit"``. ``"auto"`` resolves
+            to ``"vit"`` if ``patch_size`` is set, otherwise ``"cnn"``.
+        patch_size: Patch side length for the ViT decoder. Must divide
+            ``image_shape[1]``.
+        decoder_kwargs: Extra kwargs forwarded to the underlying decoder
+            (e.g. ``base_channels``, ``decoder_dim``, ``depth``).
+        loss: Reconstruction loss. Defaults to MSE with a shape-mismatch guard.
+        metrics: Defaults to :class:`torchmetrics.MeanSquaredError`.
+        optimizer: Forwarded to :class:`OnlineProbe`. Defaults to
+            ``Adam(lr=1e-3, weight_decay=0)`` (a more sensible choice for a
+            conv/transformer decoder than the probe's default LARS).
+        scheduler: Forwarded to :class:`OnlineProbe`.
+        accumulate_grad_batches: Forwarded to :class:`OnlineProbe`.
+        gradient_clip_val: Forwarded to :class:`OnlineProbe`.
+        gradient_clip_algorithm: Forwarded to :class:`OnlineProbe`.
+        verbose: Forwarded to :class:`OnlineProbe`.
 
-    Example:
-    -------
-    Decode a pooled vector to a 64x64 RGB image::
+    Examples:
+        Decode a pooled vector to a 64x64 RGB image::
 
-        spt.callbacks.OnlineImageDecoder(
-            module=module,
-            name="recon_rgb",
-            input="embedding",
-            target="image",
-            image_shape=(3, 64, 64),
-            embed_dim=768,
-        )
+            spt.callbacks.OnlineImageDecoder(
+                module=module,
+                name="recon_rgb",
+                input="embedding",
+                target="image",
+                image_shape=(3, 64, 64),
+                embed_dim=768,
+            )
 
-    Decode a token grid to a 96x96 depth map::
+        Decode a token grid to a 96x96 depth map::
 
-        spt.callbacks.OnlineImageDecoder(
-            module=module,
-            name="recon_depth",
-            input="patch_tokens",
-            target="depth",
-            image_shape=(1, 96, 96),
-            embed_dim=384,
-            patch_size=8,  # triggers the ViT decoder
-        )
+            spt.callbacks.OnlineImageDecoder(
+                module=module,
+                name="recon_depth",
+                input="patch_tokens",
+                target="depth",
+                image_shape=(1, 96, 96),
+                embed_dim=384,
+                patch_size=8,  # triggers the ViT decoder
+            )
     """
 
     def __init__(
