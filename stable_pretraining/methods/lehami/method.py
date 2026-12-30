@@ -237,7 +237,9 @@ class LeHami(Method):
                 lead up to the first one. ``None`` when ``action_dim`` is 0.
             steps: Number of steps ``K`` when there are no actions.
             substeps: Leapfrog steps per frame, each of size ``dt / substeps``.
-                More of them follow the learned Hamiltonian more closely.
+                More of them follow the learned Hamiltonian more closely, but
+                the model is trained with one step per frame, so they can
+                predict the frames less well when the motion per frame is large.
             backward: Predict the frames before the context instead of those
                 after it.
 
@@ -249,7 +251,7 @@ class LeHami(Method):
             raise ValueError(f"substeps must be at least 1, got {substeps}")
         if context.shape[1] < CAUSAL_WINDOW:
             raise ValueError(f"rollout needs {CAUSAL_WINDOW} context frames")
-        dt = self.dt / substeps
+        dt = self.flow.dt / substeps
         if backward:
             # The causal stencil on reversed frames, with a negative spacing,
             # gives the momentum at the first frame from that frame and later ones.
@@ -259,7 +261,9 @@ class LeHami(Method):
         else:
             q = self.encode(context[:, -CAUSAL_WINDOW:])
             p_t = causal_momentum(q, self.dt)
-        q_t = q[:, -1]
+        # At least fp32 between steps: in fp16/bf16, small steps round away.
+        dtype = torch.promote_types(q.dtype, torch.float32)
+        q_t, p_t = q[:, -1].to(dtype), p_t.to(dtype)
         u = self._embed_actions(actions, q.dtype)
         if backward and u is not None:
             u = u.flip(1)
@@ -270,6 +274,6 @@ class LeHami(Method):
         for k in range(steps):
             for _ in range(substeps):
                 q_t, p_t = self.flow(q_t, p_t, None if u is None else u[:, k], dt)
-            qs.append(q_t)
-            ps.append(p_t)
+            qs.append(q_t.to(q.dtype))
+            ps.append(p_t.to(q.dtype))
         return torch.stack(qs, 1), torch.stack(ps, 1)

@@ -328,6 +328,42 @@ def test_backward_rollout_uses_actions_from_last_to_first():
     assert torch.allclose(q_t, frames[:, 0], atol=1e-10)
 
 
+@pytest.mark.parametrize("backward", [False, True])
+def test_rollout_on_long_context_in_inference_mode(backward):
+    model = _spring_model()
+    frames = torch.randn(2, 7, 2, dtype=torch.float64)
+    used = frames[:, :4] if backward else frames[:, -4:]
+    kwargs = dict(steps=3, substeps=2, backward=backward)
+    with torch.no_grad():
+        q, p = model.rollout(used, **kwargs)
+    with torch.inference_mode():
+        q_inf, p_inf = model.rollout(frames, **kwargs)
+    assert torch.equal(q, q_inf) and torch.equal(p, p_inf)
+
+
+@pytest.mark.parametrize("backward", [False, True])
+def test_rollout_uses_the_step_size_of_the_flow(backward):
+    model = _spring_model()
+    model.flow.dt = 0.2
+    with torch.no_grad():
+        q, p = model.rollout(
+            torch.randn(2, 4, 2, dtype=torch.float64), steps=2, backward=backward
+        )
+        q_next, _ = model.flow(q[:, 0], p[:, 0], dt=-0.2 if backward else 0.2)
+    assert torch.allclose(q[:, 1], q_next)
+
+
+@pytest.mark.parametrize("backward", [False, True])
+def test_substeps_are_not_lost_in_low_precision(backward):
+    model = _spring_model()
+    frames = _spring(torch.arange(4, dtype=torch.float64) * 0.05)[0].bfloat16()
+    with torch.no_grad():
+        q, _ = model.rollout(frames, steps=10, backward=backward)
+        q_sub, _ = model.rollout(frames, steps=10, substeps=64, backward=backward)
+    assert q_sub.dtype == torch.bfloat16
+    assert torch.allclose(q_sub, q, atol=1e-2)
+
+
 def test_rollout_rejects_zero_substeps():
     with pytest.raises(ValueError, match="substeps"):
         _spring_model().rollout(torch.zeros(1, 4, 2), steps=1, substeps=0)
