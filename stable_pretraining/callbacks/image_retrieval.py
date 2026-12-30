@@ -32,7 +32,8 @@ def wrap_validation_step(fn, input, name, callback):
 
         with torch.no_grad():
             norm = self.callbacks_modules[name]["normalizer"](batch[input])
-            norm = torch.nn.functional.normalize(norm, dim=1, p=2)
+            # Half precision would round nearby similarities to the same score.
+            norm = torch.nn.functional.normalize(norm.float(), dim=1, p=2)
 
         idx = self.all_gather(batch["sample_idx"])
         norm = self.all_gather(norm)
@@ -54,7 +55,9 @@ def wrap_validation_step(fn, input, name, callback):
                     )
                 dataset_size = len(self.trainer.datamodule.val.dataset)
                 callback.embeds = torch.zeros(
-                    (dataset_size, inferred_dim), device=norm.device
+                    (dataset_size, inferred_dim),
+                    device=norm.device,
+                    dtype=torch.float32,
                 )
                 callback.features_dim = inferred_dim
             callback.embeds[idx] = norm
@@ -186,7 +189,9 @@ class ImageRetrieval(Callback):
             val_dataset = pl_module.trainer.datamodule.val.dataset
             dataset_size = len(val_dataset)
             self.embeds = torch.zeros(
-                (dataset_size, self.features_dim), device=pl_module.device
+                (dataset_size, self.features_dim),
+                device=pl_module.device,
+                dtype=torch.float32,
             )
 
     def on_validation_epoch_end(

@@ -84,6 +84,8 @@ Unreleased
   image, like ``torchvision``, instead of one per batch.
 - Two-view methods call the backbone once for all views when that cannot change the
   result (no batch normalization, forward hook or custom layer).
+- ``DINOv2``, ``DINOv3`` and ``iBOT`` run the patch head on the masked patches only, the
+  ones that the loss uses. Same loss up to float rounding with the built-in heads.
 - ``transforms.GaussianBlur`` blurs rows then columns for kernels of 7 and more
   (8 times faster for a 23x23 kernel; pixels differ by at most 1/255).
 - ``OnlineProbe``, ``OnlineQueue``, ``HardwareMonitor``, ``TeacherStudentCallback``,
@@ -710,6 +712,8 @@ Unreleased
 
 - ``LeHami`` keeps its leapfrog step in fp32 under mixed precision on Apple GPUs
   (MPS) too. Autocast was only turned off on CUDA and CPU.
+- ``spt run`` and ``instantiate_from_config``: the config ``seed`` was set only after
+  the model was built, so initial weights differed between runs. They now follow the seed.
 - ``VISReg`` docstring examples now pass separate 224px global and 96px local
   views (instead of passing ``all_images`` as local views); ``VISReg`` and
   ``MAE`` Lightning examples now fit the preset modules directly instead of
@@ -776,6 +780,11 @@ Unreleased
   2048 equally used dimensions, now 2051). New values are not comparable with older runs.
 - ``ImageRetrieval`` ignored correct matches with a cosine similarity of 0 or less in
   metrics such as mAP and recall. They now count like any other match.
+- ``NNCLR`` added the current batch to its queue before the nearest-neighbor search, so
+  each first view was its own neighbor. The search now comes first, as in the paper.
+- ``ImageRetrieval`` with ``bf16-true`` or ``16-true`` precision crashed if ``features_dim``
+  was set, and otherwise compared rounded similarities, so its metrics were wrong. It now
+  stores float32 features. This also fixes a crash with ``bf16-mixed`` on CPU.
 - With stable-pretraining installed, Lightning checkpoints saved to a URL such as
   ``s3://`` or ``memory://`` went to a local folder named after the URL. Only
   local paths use the atomic save now; other URLs use Lightning's own save.
