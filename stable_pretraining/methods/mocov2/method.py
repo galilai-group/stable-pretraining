@@ -13,6 +13,7 @@ from typing import Sequence, Union
 
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
 
 from stable_pretraining.backbone import TeacherStudentWrapper, from_timm
 from stable_pretraining.callbacks.queues import UnsortedQueue
@@ -100,6 +101,9 @@ class MoCov2(Method):
             base_ema_coefficient=ema_decay_start,
             final_ema_coefficient=ema_decay_end,
         )
+        # A full queue of random unit vectors, so the first steps have negatives.
         self.queue = UnsortedQueue(
             max_length=queue_length, shape=(proj_out,), dtype=torch.float32
         )
+        with torch.no_grad():
+            self.queue.append(F.normalize(torch.randn(queue_length, proj_out), dim=-1))

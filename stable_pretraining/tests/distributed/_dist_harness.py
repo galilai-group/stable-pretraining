@@ -1670,6 +1670,48 @@ def w_msf_ddp_step_keeps_ranks_in_sync(rank, world_size):
         assert torch.equal(other, bank)
 
 
+def _check_queue_gets_keys_of_every_rank(package, projections):
+    """After a DDP step, the queue starts with the keys of rank 0, then rank 1, ..."""
+    from importlib import import_module
+
+    from torch.nn.functional import normalize
+    from torch.nn.parallel import DistributedDataParallel
+
+    from stable_pretraining.utils import all_gather
+
+    model = import_module(f"stable_pretraining.tests.methods.{package}.smoke").build()
+    model.train()
+    ddp = DistributedDataParallel(model)
+    for step in range(2):
+        g = torch.Generator().manual_seed(10 * step + dist.get_rank())
+        images = [torch.randn(4, 3, 16, 16, generator=g) for _ in range(2)]
+        with torch.no_grad():
+            before = model.queue.get().clone()
+        pointer = int(model.queue.pointer)
+        keys = []
+        handle = projections(model).register_forward_hook(
+            lambda module, args, out: keys.append(normalize(out.detach(), dim=-1))
+        )
+        ddp(*images).loss.backward()
+        handle.remove()
+        expected = torch.cat(all_gather(keys[0]))
+        assert not torch.allclose(expected[:4], expected[4:8])
+        rows = (pointer + torch.arange(len(expected))) % len(before)
+        before[rows] = expected
+        for other in all_gather(before):
+            torch.testing.assert_close(model.queue.get(), other)
+
+
+def w_mocov2_queue_gets_keys_of_every_rank(rank, world_size):
+    """MoCo v2 enqueues the momentum-encoder keys of all ranks."""
+    _check_queue_gets_keys_of_every_rank("mocov2", lambda m: m.projector.teacher)
+
+
+def w_pirl_queue_gets_keys_of_every_rank(rank, world_size):
+    """PIRL enqueues the image projections of all ranks."""
+    _check_queue_gets_keys_of_every_rank("pirl", lambda m: m.proj_image)
+
+
 def w_jem_global_regularizer_matches_global(rank, world_size):
     """JEM's global regularizer under DDP equals the one of the whole batch.
 
