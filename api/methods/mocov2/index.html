@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>MoCov2 &#8212; stable-pretraining 0.1.dev1+g4b277adfb documentation</title>
+    <title>MoCov2 &#8212; stable-pretraining 0.1.dev1+g9d5b7318c documentation</title>
   
   
   
@@ -43,7 +43,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../../../_static/documentation_options.js?v=fc39b0e9"></script>
+    <script src="../../../_static/documentation_options.js?v=15cf06f9"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -181,7 +181,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g4b277adfb documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+g9d5b7318c documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -675,8 +675,9 @@
 <dd><p>Forward function for MoCo v2 (Momentum Contrast with a key queue).</p>
 <p>The online encoder embeds the first view into a query; the momentum
 encoder embeds the second view into its key. The query is contrasted
-(InfoNCE) against its key and the keys stored in a FIFO queue; the current
-keys are appended to the queue before the loss is computed.</p>
+(InfoNCE) against its key and the keys of earlier batches stored in a FIFO
+queue. The current keys (gathered from all ranks under DDP) are appended
+to the queue afterwards.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
@@ -712,7 +713,9 @@ only embeds).</p></li>
 <p>Introduced in <span class="bibtex-citation" id="id3">[<a class="reference internal" href="../../../bibliography/#id52" title="Xinlei Chen, Haoqi Fan, Ross Girshick, and Kaiming He. Improved baselines with momentum contrastive learning. arXiv preprint arXiv:2003.04297, 2020.">Chen <em>et al.</em>, 2020</a>]</span>. Only <code class="docutils literal notranslate"><span class="pre">views[0]</span></code> is a query
 and only <code class="docutils literal notranslate"><span class="pre">views[1]</span></code> is a key (the loss is not symmetrized). Use
 <code class="xref py py-class docutils literal notranslate"><span class="pre">TeacherStudentCallback</span></code> to
-update the momentum encoder. The queue is updated only in training.</p>
+update the momentum encoder. The queue is updated only in training.
+With an empty queue the loss is 0, as there are no negatives;
+<a class="reference internal" href="#stable_pretraining.methods.MoCov2" title="stable_pretraining.methods.MoCov2"><code class="xref py py-class docutils literal notranslate"><span class="pre">MoCov2</span></code></a> fills it with random keys.</p>
 </div>
 </dd></dl>
 

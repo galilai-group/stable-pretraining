@@ -7,7 +7,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>stable_pretraining.methods.mocov2.forward &#8212; stable-pretraining 0.1.dev1+g4b277adfb documentation</title>
+    <title>stable_pretraining.methods.mocov2.forward &#8212; stable-pretraining 0.1.dev1+g9d5b7318c documentation</title>
   
   
   
@@ -42,7 +42,7 @@
   <link rel="preload" as="script" href="../../../../../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../../../../../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../../../../../_static/documentation_options.js?v=fc39b0e9"></script>
+    <script src="../../../../../_static/documentation_options.js?v=15cf06f9"></script>
     <script src="../../../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../../../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -176,7 +176,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g4b277adfb documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+g9d5b7318c documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -557,6 +557,7 @@
 <span class="kn">import</span><span class="w"> </span><span class="nn">torch.nn.functional</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">F</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">stable_pretraining.methods._common</span><span class="w"> </span><span class="kn">import</span> <span class="n">_get_views_list</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">stable_pretraining.utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">all_gather</span>
 
 <span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"mocov2"</span><span class="p">]</span>
 
@@ -568,8 +569,9 @@
 
 <span class="sd">    The online encoder embeds the first view into a query; the momentum</span>
 <span class="sd">    encoder embeds the second view into its key. The query is contrasted</span>
-<span class="sd">    (InfoNCE) against its key and the keys stored in a FIFO queue; the current</span>
-<span class="sd">    keys are appended to the queue before the loss is computed.</span>
+<span class="sd">    (InfoNCE) against its key and the keys of earlier batches stored in a FIFO</span>
+<span class="sd">    queue. The current keys (gathered from all ranks under DDP) are appended</span>
+<span class="sd">    to the queue afterwards.</span>
 
 <span class="sd">    Args:</span>
 <span class="sd">        self: Module instance (automatically bound) with required attributes:</span>
@@ -597,6 +599,8 @@
 <span class="sd">        and only ``views[1]`` is a key (the loss is not symmetrized). Use</span>
 <span class="sd">        :class:`~stable_pretraining.callbacks.TeacherStudentCallback` to</span>
 <span class="sd">        update the momentum encoder. The queue is updated only in training.</span>
+<span class="sd">        With an empty queue the loss is 0, as there are no negatives;</span>
+<span class="sd">        :class:`~stable_pretraining.methods.MoCov2` fills it with random keys.</span>
 <span class="sd">    """</span>
     <span class="n">out</span> <span class="o">=</span> <span class="p">{}</span>
 
@@ -632,7 +636,10 @@
     <span class="k">with</span> <span class="n">torch</span><span class="o">.</span><span class="n">no_grad</span><span class="p">():</span>
         <span class="n">k</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">projector</span><span class="o">.</span><span class="n">forward_teacher</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">backbone</span><span class="o">.</span><span class="n">forward_teacher</span><span class="p">(</span><span class="n">view2</span><span class="p">))</span>
         <span class="n">k</span> <span class="o">=</span> <span class="n">F</span><span class="o">.</span><span class="n">normalize</span><span class="p">(</span><span class="n">k</span><span class="p">,</span> <span class="n">dim</span><span class="o">=-</span><span class="mi">1</span><span class="p">)</span>
-        <span class="n">queue_keys</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">queue</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">k</span><span class="o">.</span><span class="n">detach</span><span class="p">()</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">float32</span><span class="p">))</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="n">q</span><span class="o">.</span><span class="n">dtype</span><span class="p">)</span>
+        <span class="c1"># Snapshot the queue so this batch's keys cannot act as their own negatives.</span>
+        <span class="n">queue_keys</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">queue</span><span class="o">.</span><span class="n">get</span><span class="p">()</span><span class="o">.</span><span class="n">clone</span><span class="p">()</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="n">q</span><span class="o">.</span><span class="n">dtype</span><span class="p">)</span>
+        <span class="n">keys</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">(</span><span class="n">all_gather</span><span class="p">(</span><span class="n">k</span><span class="o">.</span><span class="n">detach</span><span class="p">()),</span> <span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">queue</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">keys</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">float32</span><span class="p">))</span>
 
     <span class="c1"># InfoNCE: positive = matched key, negatives = queue</span>
     <span class="n">logits_pos</span> <span class="o">=</span> <span class="p">(</span><span class="n">q</span> <span class="o">*</span> <span class="n">k</span><span class="p">)</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">dim</span><span class="o">=-</span><span class="mi">1</span><span class="p">,</span> <span class="n">keepdim</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>  <span class="c1"># [B, 1]</span>

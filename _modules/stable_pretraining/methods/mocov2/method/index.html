@@ -7,7 +7,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>stable_pretraining.methods.mocov2.method &#8212; stable-pretraining 0.1.dev1+g4b277adfb documentation</title>
+    <title>stable_pretraining.methods.mocov2.method &#8212; stable-pretraining 0.1.dev1+g9d5b7318c documentation</title>
   
   
   
@@ -42,7 +42,7 @@
   <link rel="preload" as="script" href="../../../../../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../../../../../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../../../../../_static/documentation_options.js?v=fc39b0e9"></script>
+    <script src="../../../../../_static/documentation_options.js?v=15cf06f9"></script>
     <script src="../../../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../../../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -176,7 +176,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g4b277adfb documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+g9d5b7318c documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -564,6 +564,7 @@
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">torch</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">torch.nn</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">nn</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">torch.nn.functional</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">F</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">stable_pretraining.backbone</span><span class="w"> </span><span class="kn">import</span> <span class="n">TeacherStudentWrapper</span><span class="p">,</span> <span class="n">from_timm</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">stable_pretraining.callbacks.queues</span><span class="w"> </span><span class="kn">import</span> <span class="n">UnsortedQueue</span>
@@ -653,9 +654,12 @@
             <span class="n">base_ema_coefficient</span><span class="o">=</span><span class="n">ema_decay_start</span><span class="p">,</span>
             <span class="n">final_ema_coefficient</span><span class="o">=</span><span class="n">ema_decay_end</span><span class="p">,</span>
         <span class="p">)</span>
+        <span class="c1"># A full queue of random unit vectors, so the first steps have negatives.</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">queue</span> <span class="o">=</span> <span class="n">UnsortedQueue</span><span class="p">(</span>
             <span class="n">max_length</span><span class="o">=</span><span class="n">queue_length</span><span class="p">,</span> <span class="n">shape</span><span class="o">=</span><span class="p">(</span><span class="n">proj_out</span><span class="p">,),</span> <span class="n">dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">float32</span>
-        <span class="p">)</span></div>
+        <span class="p">)</span>
+        <span class="k">with</span> <span class="n">torch</span><span class="o">.</span><span class="n">no_grad</span><span class="p">():</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">queue</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">F</span><span class="o">.</span><span class="n">normalize</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">randn</span><span class="p">(</span><span class="n">queue_length</span><span class="p">,</span> <span class="n">proj_out</span><span class="p">),</span> <span class="n">dim</span><span class="o">=-</span><span class="mi">1</span><span class="p">))</span></div>
 
 </pre></div>
 

@@ -7,7 +7,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>stable_pretraining.methods.pirl.forward &#8212; stable-pretraining 0.1.dev1+g4b277adfb documentation</title>
+    <title>stable_pretraining.methods.pirl.forward &#8212; stable-pretraining 0.1.dev1+g9d5b7318c documentation</title>
   
   
   
@@ -42,7 +42,7 @@
   <link rel="preload" as="script" href="../../../../../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../../../../../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../../../../../_static/documentation_options.js?v=fc39b0e9"></script>
+    <script src="../../../../../_static/documentation_options.js?v=15cf06f9"></script>
     <script src="../../../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../../../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -176,7 +176,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g4b277adfb documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+g9d5b7318c documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -557,6 +557,7 @@
 <span class="kn">import</span><span class="w"> </span><span class="nn">torch.nn.functional</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">F</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">stable_pretraining.methods._common</span><span class="w"> </span><span class="kn">import</span> <span class="n">_get_views_list</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">stable_pretraining.utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">all_gather</span>
 
 <span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"pirl"</span><span class="p">]</span>
 
@@ -630,9 +631,10 @@
 
 <span class="sd">    Note:</span>
 <span class="sd">        Introduced in the PIRL paper :cite:`misra2020self`. The memory bank is</span>
-<span class="sd">        a FIFO queue of image projections that includes the current batch, so</span>
-<span class="sd">        each image also meets its own key among the negatives. It is kept</span>
-<span class="sd">        per GPU (not gathered across DDP ranks).</span>
+<span class="sd">        a FIFO queue of image projections from earlier batches, gathered from</span>
+<span class="sd">        all ranks under DDP. With an empty queue the loss is 0, as there are no</span>
+<span class="sd">        negatives; :class:`~stable_pretraining.methods.PIRL` fills it with</span>
+<span class="sd">        random keys.</span>
 
 <span class="sd">    Example:</span>
 <span class="sd">        ::</span>
@@ -673,7 +675,10 @@
     <span class="n">z_jig</span> <span class="o">=</span> <span class="n">F</span><span class="o">.</span><span class="n">normalize</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">proj_jigsaw</span><span class="p">(</span><span class="n">h_jig</span><span class="p">),</span> <span class="n">dim</span><span class="o">=-</span><span class="mi">1</span><span class="p">)</span>
 
     <span class="k">with</span> <span class="n">torch</span><span class="o">.</span><span class="n">no_grad</span><span class="p">():</span>
-        <span class="n">queue_keys</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">queue</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">z_img</span><span class="o">.</span><span class="n">detach</span><span class="p">()</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">float32</span><span class="p">))</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="n">z_img</span><span class="o">.</span><span class="n">dtype</span><span class="p">)</span>
+        <span class="c1"># Snapshot the queue so this batch's keys cannot act as their own negatives.</span>
+        <span class="n">queue_keys</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">queue</span><span class="o">.</span><span class="n">get</span><span class="p">()</span><span class="o">.</span><span class="n">clone</span><span class="p">()</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="n">z_img</span><span class="o">.</span><span class="n">dtype</span><span class="p">)</span>
+        <span class="n">keys</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">(</span><span class="n">all_gather</span><span class="p">(</span><span class="n">z_img</span><span class="o">.</span><span class="n">detach</span><span class="p">()),</span> <span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">queue</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">keys</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">float32</span><span class="p">))</span>
 
     <span class="c1"># NCE 1: jigsaw vs (positive=image, negatives=queue)</span>
     <span class="n">pos1</span> <span class="o">=</span> <span class="p">(</span><span class="n">z_jig</span> <span class="o">*</span> <span class="n">z_img</span><span class="o">.</span><span class="n">detach</span><span class="p">())</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">dim</span><span class="o">=-</span><span class="mi">1</span><span class="p">,</span> <span class="n">keepdim</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
@@ -682,7 +687,7 @@
     <span class="n">tgt</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="n">z_jig</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">long</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="n">z_jig</span><span class="o">.</span><span class="n">device</span><span class="p">)</span>
     <span class="n">loss1</span> <span class="o">=</span> <span class="n">F</span><span class="o">.</span><span class="n">cross_entropy</span><span class="p">(</span><span class="n">logits1</span><span class="p">,</span> <span class="n">tgt</span><span class="p">)</span>
 
-    <span class="c1"># NCE 2: image vs (positive=image-itself in queue, negatives=other queue)</span>
+    <span class="c1"># NCE 2: image vs (positive=image itself, negatives=queue)</span>
     <span class="n">pos2</span> <span class="o">=</span> <span class="p">(</span><span class="n">z_img</span> <span class="o">*</span> <span class="n">z_img</span><span class="o">.</span><span class="n">detach</span><span class="p">())</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">dim</span><span class="o">=-</span><span class="mi">1</span><span class="p">,</span> <span class="n">keepdim</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">neg2</span> <span class="o">=</span> <span class="n">z_img</span> <span class="o">@</span> <span class="n">queue_keys</span><span class="o">.</span><span class="n">T</span>
     <span class="n">logits2</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">([</span><span class="n">pos2</span><span class="p">,</span> <span class="n">neg2</span><span class="p">],</span> <span class="n">dim</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span> <span class="o">/</span> <span class="bp">self</span><span class="o">.</span><span class="n">temperature</span>
