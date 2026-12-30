@@ -21,7 +21,10 @@ import torch
 import torch.nn as nn
 import torchmetrics
 
-from stable_pretraining.callbacks.image_retrieval import ImageRetrieval
+from stable_pretraining.callbacks.image_retrieval import (
+    ImageRetrieval,
+    wrap_validation_step,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -207,6 +210,35 @@ class TestImageRetrievalCorrectness:
         cb.on_validation_epoch_end(trainer=None, pl_module=pl_module)
         assert metrics["mAP"].compute() == pytest.approx((1 / 1 + 2 / 4) / 2)
         assert metrics["R@4"].compute() == pytest.approx(1)
+
+    @pytest.mark.parametrize("features_dim", [None, 4])
+    @pytest.mark.parametrize("default_dtype", [torch.float32, torch.bfloat16])
+    def test_half_precision_features_are_stored_in_float32(
+        self, features_dim, default_dtype
+    ):
+        """bf16-mixed gives bf16 features; bf16-true also changes the default dtype."""
+        cb = _make_callback("img_ret", "easy", features_dim=features_dim)
+        pl_module = _make_pl_module(None, "img_ret", {})
+        pl_module.trainer.datamodule.val.dataset = range(6)
+        pl_module.callbacks_modules = {"img_ret": {"normalizer": nn.Identity()}}
+        pl_module.all_gather = lambda x: x
+        step = wrap_validation_step(
+            lambda batch, batch_idx: batch, "embedding", "img_ret", cb
+        )
+        features = torch.randn(3, 4, dtype=torch.bfloat16)
+        batch = {"embedding": features, "sample_idx": torch.tensor([4, 0, 2])}
+
+        cb.on_validation_epoch_start(None, pl_module)
+        previous = torch.get_default_dtype()
+        torch.set_default_dtype(default_dtype)
+        try:
+            step(pl_module, batch, 0)
+        finally:
+            torch.set_default_dtype(previous)
+
+        assert cb.embeds.dtype == torch.float32
+        expected = nn.functional.normalize(features.float(), dim=1)
+        torch.testing.assert_close(cb.embeds[[4, 0, 2]], expected)
 
 
 @pytest.mark.unit
