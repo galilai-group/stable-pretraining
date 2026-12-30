@@ -169,6 +169,31 @@ def test_flow_runs_in_fp32_on_bf16_inputs():
     assert torch.isfinite(q_next.float()).all() and torch.isfinite(p_next.float()).all()
 
 
+@pytest.mark.parametrize(
+    "device, dtype",
+    [
+        ("cpu", torch.bfloat16),
+        pytest.param(
+            "mps",
+            torch.float16,
+            marks=pytest.mark.skipif(
+                not torch.backends.mps.is_available(), reason="needs MPS"
+            ),
+        ),
+    ],
+)
+def test_flow_ignores_autocast(device, dtype):
+    """The gradients of ``H`` run in fp32 even when autocast is on."""
+    flow = SeparableHamiltonianFlow(D, hidden_dim=32).to(device)
+    q, p = torch.randn(2, 5, D, device=device)
+    seen = set()
+    for net in (flow.kinetic_net, flow.potential_net):
+        net[0].register_forward_hook(lambda module, args, out: seen.add(out.dtype))
+    with torch.no_grad(), torch.autocast(device, dtype=dtype):
+        flow(q, p)
+    assert seen == {torch.float32}
+
+
 def test_flow_outputs_are_detached_without_grad():
     flow = _flow()
     q = torch.randn(2, D, dtype=torch.float64, requires_grad=True)

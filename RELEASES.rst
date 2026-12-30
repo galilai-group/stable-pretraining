@@ -710,6 +710,8 @@ Unreleased
 
 **Bug fixes**
 
+- ``LeHami`` keeps its leapfrog step in fp32 under mixed precision on Apple GPUs
+  (MPS) too. Autocast was only turned off on CUDA and CPU.
 - ``spt run`` and ``instantiate_from_config``: the config ``seed`` was set only after
   the model was built, so initial weights differed between runs. They now follow the seed.
 - ``VISReg`` docstring examples now pass separate 224px global and 96px local
