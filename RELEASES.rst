@@ -783,6 +783,10 @@ Unreleased
 - ``ImageRetrieval`` with ``bf16-true`` or ``16-true`` precision crashed if ``features_dim``
   was set, and otherwise compared rounded similarities, so its metrics were wrong. It now
   stores float32 features. This also fixes a crash with ``bf16-mixed`` on CPU.
+- ``MoCov2`` and ``PIRL`` added the current batch to their queue before computing the loss,
+  so each sample's own key was also one of its negatives. The negatives now come from
+  earlier batches only, as in the papers, and the queue starts full of random keys.
+  With several GPUs, the queue now gets the keys of all GPUs instead of only the first.
 - With stable-pretraining installed, Lightning checkpoints saved to a URL such as
   ``s3://`` or ``memory://`` went to a local folder named after the URL. Only
   local paths use the atomic save now; other URLs use Lightning's own save.

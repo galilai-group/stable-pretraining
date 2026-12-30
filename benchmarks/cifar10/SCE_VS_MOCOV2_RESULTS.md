@@ -61,7 +61,7 @@ The script saves the resolved configuration, per-epoch loss logs, final kNN resu
 
 - SCE achieves **53.62%** frozen 5-NN accuracy versus **34.49%** for the identically initialized untrained baseline, demonstrating substantial improvement in representation usefulness under this evaluation.
 - The existing MoCo v2 implementation reaches **55.68%**. The two methods optimize different objectives, so their raw training-loss values are **not directly comparable**.
-- The repository's MoCo v2 implementation queues current-batch keys *before* its loss, whereas SCE reads the previous queue and inserts current keys *after* its loss. This implementation difference should be considered when comparing results.
+- When these results were measured, the repository's MoCo v2 implementation queued current-batch keys *before* its loss, whereas SCE reads the previous queue and inserts current keys *after* its loss. MoCo v2 now does the same as SCE, so its result here is from the old order.
 - Only one random seed, half the CIFAR-10 training split, and frozen kNN evaluation were used. No confidence intervals, linear-probe evaluation, full-dataset training, or hyperparameter search are claimed.
 - Actual data order and augmentation draws are deterministically seeded by the script, but exact bitwise reproducibility across software/hardware environments is not guaranteed.
 
