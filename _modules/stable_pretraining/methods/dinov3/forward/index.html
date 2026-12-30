@@ -7,7 +7,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>stable_pretraining.methods.dinov3.forward &#8212; stable-pretraining 0.1.dev1+gbbb9358bf documentation</title>
+    <title>stable_pretraining.methods.dinov3.forward &#8212; stable-pretraining 0.1.dev1+g4b277adfb documentation</title>
   
   
   
@@ -42,7 +42,7 @@
   <link rel="preload" as="script" href="../../../../../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../../../../../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../../../../../_static/documentation_options.js?v=66175507"></script>
+    <script src="../../../../../_static/documentation_options.js?v=fc39b0e9"></script>
     <script src="../../../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../../../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -176,7 +176,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+gbbb9358bf documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+g4b277adfb documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -648,15 +648,13 @@
         <span class="n">t_feats</span> <span class="o">=</span> <span class="n">_encode</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">backbone</span><span class="o">.</span><span class="n">teacher</span><span class="p">,</span> <span class="n">global_imgs</span><span class="p">,</span> <span class="n">mask</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
         <span class="n">t_cls</span><span class="p">,</span> <span class="n">t_patches</span> <span class="o">=</span> <span class="n">_split_cls_patches</span><span class="p">(</span><span class="n">t_feats</span><span class="p">,</span> <span class="n">n_special</span><span class="p">)</span>
         <span class="n">t_cls_logits</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">cls_head</span><span class="o">.</span><span class="n">forward_teacher</span><span class="p">(</span><span class="n">t_cls</span><span class="p">)</span><span class="o">.</span><span class="n">view</span><span class="p">(</span><span class="n">n_global</span><span class="p">,</span> <span class="n">B</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">)</span>
-        <span class="n">t_patch_logits</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">patch_head</span><span class="o">.</span><span class="n">forward_teacher</span><span class="p">(</span><span class="n">t_patches</span><span class="o">.</span><span class="n">flatten</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">))</span>
-        <span class="n">t_patch_logits</span> <span class="o">=</span> <span class="n">t_patch_logits</span><span class="o">.</span><span class="n">view</span><span class="p">(</span><span class="n">t_patches</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">t_patches</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="o">-</span><span class="mi">1</span><span class="p">)</span>
+        <span class="n">t_patch_logits</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">patch_head</span><span class="o">.</span><span class="n">forward_teacher</span><span class="p">(</span><span class="n">t_patches</span><span class="p">[</span><span class="n">mask</span><span class="o">.</span><span class="n">bool</span><span class="p">()])</span>
 
     <span class="c1"># Student globals (with patch mask) → CLS + patch logits.</span>
     <span class="n">s_feats_g</span> <span class="o">=</span> <span class="n">_encode</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">backbone</span><span class="o">.</span><span class="n">student</span><span class="p">,</span> <span class="n">global_imgs</span><span class="p">,</span> <span class="n">mask</span><span class="o">=</span><span class="n">mask</span><span class="p">)</span>
     <span class="n">s_cls_g</span><span class="p">,</span> <span class="n">s_patches_g</span> <span class="o">=</span> <span class="n">_split_cls_patches</span><span class="p">(</span><span class="n">s_feats_g</span><span class="p">,</span> <span class="n">n_special</span><span class="p">)</span>
     <span class="n">s_cls_logits_g</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">cls_head</span><span class="o">.</span><span class="n">forward_student</span><span class="p">(</span><span class="n">s_cls_g</span><span class="p">)</span><span class="o">.</span><span class="n">view</span><span class="p">(</span><span class="n">n_global</span><span class="p">,</span> <span class="n">B</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">)</span>
-    <span class="n">s_patch_logits</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">patch_head</span><span class="o">.</span><span class="n">forward_student</span><span class="p">(</span><span class="n">s_patches_g</span><span class="o">.</span><span class="n">flatten</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">))</span>
-    <span class="n">s_patch_logits</span> <span class="o">=</span> <span class="n">s_patch_logits</span><span class="o">.</span><span class="n">view</span><span class="p">(</span><span class="n">s_patches_g</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">s_patches_g</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="o">-</span><span class="mi">1</span><span class="p">)</span>
+    <span class="n">s_patch_logits</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">patch_head</span><span class="o">.</span><span class="n">forward_student</span><span class="p">(</span><span class="n">s_patches_g</span><span class="p">[</span><span class="n">mask</span><span class="o">.</span><span class="n">bool</span><span class="p">()])</span>
 
     <span class="c1"># Student locals contribute only to the CLS-level Sinkhorn loss.</span>
     <span class="k">if</span> <span class="n">n_local</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
@@ -674,15 +672,12 @@
     <span class="p">)</span>
     <span class="n">loss_cls</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">dinov2_loss</span><span class="o">.</span><span class="n">dino_loss</span><span class="p">(</span><span class="n">s_cls_logits</span><span class="p">,</span> <span class="n">teacher_cls_probs</span><span class="p">)</span>
 
-    <span class="n">mask_flat</span> <span class="o">=</span> <span class="n">mask</span><span class="o">.</span><span class="n">bool</span><span class="p">()</span><span class="o">.</span><span class="n">view</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">)</span>
-    <span class="n">s_patch_flat</span> <span class="o">=</span> <span class="n">s_patch_logits</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="n">s_patch_logits</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">])[</span><span class="n">mask_flat</span><span class="p">]</span>
-    <span class="n">t_patch_flat</span> <span class="o">=</span> <span class="n">t_patch_logits</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="n">t_patch_logits</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">])[</span><span class="n">mask_flat</span><span class="p">]</span>
     <span class="n">teacher_patch_probs</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">dinov2_loss</span><span class="o">.</span><span class="n">ibot_loss</span><span class="o">.</span><span class="n">sinkhorn_knopp_teacher</span><span class="p">(</span>
-        <span class="n">t_patch_flat</span><span class="p">,</span>
+        <span class="n">t_patch_logits</span><span class="p">,</span>
         <span class="n">teacher_temp</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">temperature_teacher</span><span class="p">,</span>
-        <span class="n">num_samples</span><span class="o">=</span><span class="n">t_patch_flat</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span>
+        <span class="n">num_samples</span><span class="o">=</span><span class="n">t_patch_logits</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span>
     <span class="p">)</span>
-    <span class="n">loss_patch</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">dinov2_loss</span><span class="o">.</span><span class="n">ibot_loss</span><span class="p">(</span><span class="n">s_patch_flat</span><span class="p">,</span> <span class="n">teacher_patch_probs</span><span class="p">)</span>
+    <span class="n">loss_patch</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">dinov2_loss</span><span class="o">.</span><span class="n">ibot_loss</span><span class="p">(</span><span class="n">s_patch_logits</span><span class="p">,</span> <span class="n">teacher_patch_probs</span><span class="p">)</span>
 
     <span class="c1"># KoLeo on student CLS features (single set, B samples).</span>
     <span class="c1"># KoLeo on the *first global* student CLS embedding only — locals</span>
