@@ -712,6 +712,8 @@ Unreleased
 
 - ``OnlineImageDecoder`` docstring converted to Google style, resolving the
   Sphinx/docutils indentation error and warnings.
+- In batched ``LeWM`` planning, ``get_cost`` now scores each task's action
+  candidates against that task's own goal (#559).
 - ``LeHami`` keeps its leapfrog step in fp32 under mixed precision on Apple GPUs
   (MPS) too. Autocast was only turned off on CUDA and CPU.
 - ``spt run`` and ``instantiate_from_config``: the config ``seed`` was set only after
