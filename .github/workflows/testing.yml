@@ -1,9 +1,9 @@
 name: Testing
+env:
+  STABLE_DATASETS_GIT: git+https://github.com/galilai-group/stable-datasets@35d7190a0c47d2ea9cad3b881b1ae45778837db9
 on:
   workflow_dispatch:
   pull_request:
-    branches:
-      - "main"
   push:
     branches:
       - "main"
@@ -38,7 +38,9 @@ jobs:
         with:
           enable-cache: true
       - name: Install 'stable_pretraining' package
-        run: uv sync --locked --extra trackio --extra swanlab
+        run: uv sync --locked --extra trackio --extra swanlab --extra fused-data
+      - name: Install stable-datasets (fused loader tests)
+        run: uv pip install "${{ env.STABLE_DATASETS_GIT }}"
       - name: Run Unit Tests (shard ${{ matrix.shard }}/4)
         env:
           COVERAGE_FILE: .coverage.${{ matrix.shard }}
@@ -64,7 +66,9 @@ jobs:
         with:
           enable-cache: true
       - name: Install JAX test dependencies
-        run: uv sync --locked --extra jax
+        run: uv sync --locked --extra jax --extra fused-data
+      - name: Install stable-datasets (fused loader tests)
+        run: uv pip install "${{ env.STABLE_DATASETS_GIT }}"
       - name: Run JAX unit tests
         env:
           JAX_PLATFORMS: cpu
@@ -133,7 +137,9 @@ jobs:
         with:
           enable-cache: true
       - name: Install 'stable_pretraining' package
-        run: uv sync --locked --extra trackio --extra swanlab
+        run: uv sync --locked --extra trackio --extra swanlab --extra fused-data
+      - name: Install stable-datasets (fused loader tests)
+        run: uv pip install "${{ env.STABLE_DATASETS_GIT }}"
       - name: Run Integration Tests
         run: uv run --no-sync pytest stable_pretraining/ -m integration --verbose
 
@@ -152,6 +158,8 @@ jobs:
         with:
           enable-cache: true
       - name: Install 'stable_pretraining' package
-        run: uv sync --locked --extra trackio --extra swanlab
+        run: uv sync --locked --extra trackio --extra swanlab --extra fused-data
+      - name: Install stable-datasets (fused loader tests)
+        run: uv pip install "${{ env.STABLE_DATASETS_GIT }}"
       - name: Run Regression Tests
         run: uv run --no-sync pytest stable_pretraining/tests/ -m regression --verbose

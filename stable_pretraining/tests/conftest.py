@@ -105,6 +105,27 @@ def temp_dir(tmp_path_factory):
 
 
 @pytest.fixture(autouse=True)
+def _reset_performance_fallback_tracking():
+    from stable_pretraining.data.pipeline._fallbacks import reset_fallbacks
+
+    reset_fallbacks()
+    try:
+        from stable_datasets.core.fallbacks import reset_fallbacks as _sds_reset
+
+        _sds_reset()
+    except ImportError:
+        pass
+    yield
+    reset_fallbacks()
+    try:
+        from stable_datasets.core.fallbacks import reset_fallbacks as _sds_reset
+
+        _sds_reset()
+    except ImportError:
+        pass
+
+
+@pytest.fixture(autouse=True)
 def _isolate_spt_config(tmp_path):
     """Point spt ``cache_dir`` at a fresh tmp folder for every test.
 
