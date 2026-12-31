@@ -7,7 +7,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>stable_pretraining.callbacks.image_decoder &#8212; stable-pretraining 0.1.dev1+g739ddda79 documentation</title>
+    <title>stable_pretraining.callbacks.image_decoder &#8212; stable-pretraining 0.1.dev1+g1e21115ad documentation</title>
   
   
   
@@ -42,7 +42,7 @@
   <link rel="preload" as="script" href="../../../../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../../../../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../../../../_static/documentation_options.js?v=cbb8823b"></script>
+    <script src="../../../../_static/documentation_options.js?v=f7465b33"></script>
     <script src="../../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -176,7 +176,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g739ddda79 documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+g1e21115ad documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -628,66 +628,57 @@
 <span class="sd">    For example, ``OnlineImageDecoder(name="recon", ...)`` exposes the</span>
 <span class="sd">    reconstructed image at the key ``"recon_preds"``.</span>
 
-<span class="sd">    Parameters</span>
-<span class="sd">    ----------</span>
-<span class="sd">    module</span>
-<span class="sd">        The :class:`~stable_pretraining.LightningModule` being trained.</span>
-<span class="sd">    name</span>
-<span class="sd">        Unique identifier (used for logging, prediction key, metric</span>
-<span class="sd">        namespace, and stored under ``pl_module.callbacks_modules[name]``).</span>
-<span class="sd">    input</span>
-<span class="sd">        Key in ``batch`` or ``outputs`` holding the embedding.</span>
-<span class="sd">        ``(B, D)`` for CNN decoding, ``(B, P, D)`` for ViT decoding.</span>
-<span class="sd">    target</span>
-<span class="sd">        Key in ``batch`` or ``outputs`` holding the target image,</span>
-<span class="sd">        shape ``(B, C, H, W)`` matching ``image_shape``.</span>
-<span class="sd">    image_shape</span>
-<span class="sd">        ``(channels, height, width)`` of the reconstruction target.</span>
-<span class="sd">        Currently ``height == width`` (square images only).</span>
-<span class="sd">    embed_dim</span>
-<span class="sd">        Feature dimension ``D`` of the input embedding.</span>
-<span class="sd">    kind</span>
-<span class="sd">        ``"auto"`` (default), ``"cnn"``, or ``"vit"``. ``"auto"`` resolves</span>
-<span class="sd">        to ``"vit"`` if ``patch_size`` is set, otherwise ``"cnn"``.</span>
-<span class="sd">    patch_size</span>
-<span class="sd">        Patch side length for the ViT decoder. Must divide ``image_shape[1]``.</span>
-<span class="sd">    decoder_kwargs</span>
-<span class="sd">        Extra kwargs forwarded to the underlying decoder</span>
-<span class="sd">        (e.g. ``base_channels``, ``decoder_dim``, ``depth``).</span>
-<span class="sd">    loss</span>
-<span class="sd">        Reconstruction loss. Defaults to MSE with a shape-mismatch guard.</span>
-<span class="sd">    metrics</span>
-<span class="sd">        Defaults to :class:`torchmetrics.MeanSquaredError`.</span>
-<span class="sd">    optimizer, scheduler, accumulate_grad_batches, gradient_clip_val,</span>
-<span class="sd">    gradient_clip_algorithm, verbose</span>
-<span class="sd">        Forwarded to :class:`OnlineProbe`. Optimizer defaults to</span>
-<span class="sd">        ``Adam(lr=1e-3, weight_decay=0)`` (a more sensible choice for a</span>
-<span class="sd">        conv/transformer decoder than the probe's default LARS).</span>
+<span class="sd">    Args:</span>
+<span class="sd">        module: The :class:`~stable_pretraining.Module` being trained.</span>
+<span class="sd">        name: Unique identifier (used for logging, prediction key, metric</span>
+<span class="sd">            namespace, and stored under ``pl_module.callbacks_modules[name]``).</span>
+<span class="sd">        input: Key in ``batch`` or ``outputs`` holding the embedding.</span>
+<span class="sd">            ``(B, D)`` for CNN decoding, ``(B, P, D)`` for ViT decoding.</span>
+<span class="sd">        target: Key in ``batch`` or ``outputs`` holding the target image,</span>
+<span class="sd">            shape ``(B, C, H, W)`` matching ``image_shape``.</span>
+<span class="sd">        image_shape: ``(channels, height, width)`` of the reconstruction target.</span>
+<span class="sd">            Currently ``height == width`` (square images only).</span>
+<span class="sd">        embed_dim: Feature dimension ``D`` of the input embedding.</span>
+<span class="sd">        kind: ``"auto"`` (default), ``"cnn"``, or ``"vit"``. ``"auto"`` resolves</span>
+<span class="sd">            to ``"vit"`` if ``patch_size`` is set, otherwise ``"cnn"``.</span>
+<span class="sd">        patch_size: Patch side length for the ViT decoder. Must divide</span>
+<span class="sd">            ``image_shape[1]``.</span>
+<span class="sd">        decoder_kwargs: Extra kwargs forwarded to the underlying decoder</span>
+<span class="sd">            (e.g. ``base_channels``, ``decoder_dim``, ``depth``).</span>
+<span class="sd">        loss: Reconstruction loss. Defaults to MSE with a shape-mismatch guard.</span>
+<span class="sd">        metrics: Defaults to :class:`torchmetrics.MeanSquaredError`.</span>
+<span class="sd">        optimizer: Forwarded to :class:`OnlineProbe`. Defaults to</span>
+<span class="sd">            ``Adam(lr=1e-3, weight_decay=0)`` (a more sensible choice for a</span>
+<span class="sd">            conv/transformer decoder than the probe's default LARS).</span>
+<span class="sd">        scheduler: Forwarded to :class:`OnlineProbe`.</span>
+<span class="sd">        accumulate_grad_batches: Forwarded to :class:`OnlineProbe`.</span>
+<span class="sd">        gradient_clip_val: Forwarded to :class:`OnlineProbe`.</span>
+<span class="sd">        gradient_clip_algorithm: Forwarded to :class:`OnlineProbe`.</span>
+<span class="sd">        verbose: Forwarded to :class:`OnlineProbe`.</span>
 
-<span class="sd">    Example:</span>
-<span class="sd">    -------</span>
-<span class="sd">    Decode a pooled vector to a 64x64 RGB image::</span>
+<span class="sd">    Examples:</span>
+<span class="sd">        Decode a pooled vector to a 64x64 RGB image::</span>
 
-<span class="sd">        spt.callbacks.OnlineImageDecoder(</span>
-<span class="sd">            module=module,</span>
-<span class="sd">            name="recon_rgb",</span>
-<span class="sd">            input="embedding",</span>
-<span class="sd">            target="image",</span>
-<span class="sd">            image_shape=(3, 64, 64),</span>
-<span class="sd">            embed_dim=768,</span>
-<span class="sd">        )</span>
+<span class="sd">            spt.callbacks.OnlineImageDecoder(</span>
+<span class="sd">                module=module,</span>
+<span class="sd">                name="recon_rgb",</span>
+<span class="sd">                input="embedding",</span>
+<span class="sd">                target="image",</span>
+<span class="sd">                image_shape=(3, 64, 64),</span>
+<span class="sd">                embed_dim=768,</span>
+<span class="sd">            )</span>
 
-<span class="sd">    Decode a token grid to a 96x96 depth map::</span>
+<span class="sd">        Decode a token grid to a 96x96 depth map::</span>
 
-<span class="sd">        spt.callbacks.OnlineImageDecoder(</span>
-<span class="sd">            module=module,</span>
-<span class="sd">            name="recon_depth",</span>
-<span class="sd">            input="patch_tokens",</span>
-<span class="sd">            target="depth",</span>
-<span class="sd">            image_shape=(1, 96, 96),</span>
-<span class="sd">            embed_dim=384,</span>
-<span class="sd">            patch_size=8,  # triggers the ViT decoder</span>
-<span class="sd">        )</span>
+<span class="sd">            spt.callbacks.OnlineImageDecoder(</span>
+<span class="sd">                module=module,</span>
+<span class="sd">                name="recon_depth",</span>
+<span class="sd">                input="patch_tokens",</span>
+<span class="sd">                target="depth",</span>
+<span class="sd">                image_shape=(1, 96, 96),</span>
+<span class="sd">                embed_dim=384,</span>
+<span class="sd">                patch_size=8,  # triggers the ViT decoder</span>
+<span class="sd">            )</span>
 <span class="sd">    """</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span>

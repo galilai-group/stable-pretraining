@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>OnlineImageDecoder &#8212; stable-pretraining 0.1.dev1+g739ddda79 documentation</title>
+    <title>OnlineImageDecoder &#8212; stable-pretraining 0.1.dev1+g1e21115ad documentation</title>
   
   
   
@@ -43,7 +43,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../../../_static/documentation_options.js?v=cbb8823b"></script>
+    <script src="../../../_static/documentation_options.js?v=f7465b33"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -181,7 +181,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g739ddda79 documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+g1e21115ad documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -633,7 +633,7 @@ reconstructed image at the key <code class="docutils literal notranslate"><span 
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
-<li><p><strong>module</strong> – The <code class="xref py py-class docutils literal notranslate"><span class="pre">LightningModule</span></code> being trained.</p></li>
+<li><p><strong>module</strong> – The <code class="xref py py-class docutils literal notranslate"><span class="pre">Module</span></code> being trained.</p></li>
 <li><p><strong>name</strong> – Unique identifier (used for logging, prediction key, metric
 namespace, and stored under <code class="docutils literal notranslate"><span class="pre">pl_module.callbacks_modules[name]</span></code>).</p></li>
 <li><p><strong>input</strong> – Key in <code class="docutils literal notranslate"><span class="pre">batch</span></code> or <code class="docutils literal notranslate"><span class="pre">outputs</span></code> holding the embedding.
@@ -645,58 +645,47 @@ Currently <code class="docutils literal notranslate"><span class="pre">height</s
 <li><p><strong>embed_dim</strong> – Feature dimension <code class="docutils literal notranslate"><span class="pre">D</span></code> of the input embedding.</p></li>
 <li><p><strong>kind</strong> – <code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code> (default), <code class="docutils literal notranslate"><span class="pre">&quot;cnn&quot;</span></code>, or <code class="docutils literal notranslate"><span class="pre">&quot;vit&quot;</span></code>. <code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code> resolves
 to <code class="docutils literal notranslate"><span class="pre">&quot;vit&quot;</span></code> if <code class="docutils literal notranslate"><span class="pre">patch_size</span></code> is set, otherwise <code class="docutils literal notranslate"><span class="pre">&quot;cnn&quot;</span></code>.</p></li>
-<li><p><strong>patch_size</strong> – Patch side length for the ViT decoder. Must divide <code class="docutils literal notranslate"><span class="pre">image_shape[1]</span></code>.</p></li>
+<li><p><strong>patch_size</strong> – Patch side length for the ViT decoder. Must divide
+<code class="docutils literal notranslate"><span class="pre">image_shape[1]</span></code>.</p></li>
 <li><p><strong>decoder_kwargs</strong> – Extra kwargs forwarded to the underlying decoder
 (e.g. <code class="docutils literal notranslate"><span class="pre">base_channels</span></code>, <code class="docutils literal notranslate"><span class="pre">decoder_dim</span></code>, <code class="docutils literal notranslate"><span class="pre">depth</span></code>).</p></li>
 <li><p><strong>loss</strong> – Reconstruction loss. Defaults to MSE with a shape-mismatch guard.</p></li>
 <li><p><strong>metrics</strong> – Defaults to <code class="xref py py-class docutils literal notranslate"><span class="pre">torchmetrics.MeanSquaredError</span></code>.</p></li>
-<li><p><strong>optimizer</strong></p></li>
-<li><p><strong>scheduler</strong></p></li>
-<li><p><strong>accumulate_grad_batches</strong></p></li>
-<li><p><strong>gradient_clip_val</strong></p></li>
-</ul>
-</dd>
-</dl>
-<p>:param :
-:param gradient_clip_algorithm: Forwarded to <a class="reference internal" href="../stable_pretraining.callbacks.OnlineProbe/#stable_pretraining.callbacks.OnlineProbe" title="stable_pretraining.callbacks.OnlineProbe"><code class="xref py py-class docutils literal notranslate"><span class="pre">OnlineProbe</span></code></a>. Optimizer defaults to</p>
-<blockquote>
-<div><p><code class="docutils literal notranslate"><span class="pre">Adam(lr=1e-3,</span> <span class="pre">weight_decay=0)</span></code> (a more sensible choice for a
-conv/transformer decoder than the probe’s default LARS).</p>
-</div></blockquote>
-<dl class="field-list simple">
-<dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><ul class="simple">
-<li><p><strong>verbose</strong> – Forwarded to <a class="reference internal" href="../stable_pretraining.callbacks.OnlineProbe/#stable_pretraining.callbacks.OnlineProbe" title="stable_pretraining.callbacks.OnlineProbe"><code class="xref py py-class docutils literal notranslate"><span class="pre">OnlineProbe</span></code></a>. Optimizer defaults to
+<li><p><strong>optimizer</strong> – Forwarded to <a class="reference internal" href="../stable_pretraining.callbacks.OnlineProbe/#stable_pretraining.callbacks.OnlineProbe" title="stable_pretraining.callbacks.OnlineProbe"><code class="xref py py-class docutils literal notranslate"><span class="pre">OnlineProbe</span></code></a>. Defaults to
 <code class="docutils literal notranslate"><span class="pre">Adam(lr=1e-3,</span> <span class="pre">weight_decay=0)</span></code> (a more sensible choice for a
 conv/transformer decoder than the probe’s default LARS).</p></li>
-<li><p><strong>Example</strong></p></li>
-<li><p><strong>-------</strong></p></li>
-<li><p><strong>image::</strong> (<em>Decode a pooled vector to a 64x64 RGB</em>) – <dl class="simple">
-<dt>spt.callbacks.OnlineImageDecoder(</dt><dd><p>module=module,
-name=”recon_rgb”,
-input=”embedding”,
-target=”image”,
-image_shape=(3, 64, 64),
-embed_dim=768,</p>
-</dd>
-</dl>
-<p>)</p>
-</p></li>
-<li><p><strong>map::</strong> (<em>Decode a token grid to a 96x96 depth</em>) – <dl class="simple">
-<dt>spt.callbacks.OnlineImageDecoder(</dt><dd><p>module=module,
-name=”recon_depth”,
-input=”patch_tokens”,
-target=”depth”,
-image_shape=(1, 96, 96),
-embed_dim=384,
-patch_size=8,  # triggers the ViT decoder</p>
-</dd>
-</dl>
-<p>)</p>
-</p></li>
+<li><p><strong>scheduler</strong> – Forwarded to <a class="reference internal" href="../stable_pretraining.callbacks.OnlineProbe/#stable_pretraining.callbacks.OnlineProbe" title="stable_pretraining.callbacks.OnlineProbe"><code class="xref py py-class docutils literal notranslate"><span class="pre">OnlineProbe</span></code></a>.</p></li>
+<li><p><strong>accumulate_grad_batches</strong> – Forwarded to <a class="reference internal" href="../stable_pretraining.callbacks.OnlineProbe/#stable_pretraining.callbacks.OnlineProbe" title="stable_pretraining.callbacks.OnlineProbe"><code class="xref py py-class docutils literal notranslate"><span class="pre">OnlineProbe</span></code></a>.</p></li>
+<li><p><strong>gradient_clip_val</strong> – Forwarded to <a class="reference internal" href="../stable_pretraining.callbacks.OnlineProbe/#stable_pretraining.callbacks.OnlineProbe" title="stable_pretraining.callbacks.OnlineProbe"><code class="xref py py-class docutils literal notranslate"><span class="pre">OnlineProbe</span></code></a>.</p></li>
+<li><p><strong>gradient_clip_algorithm</strong> – Forwarded to <a class="reference internal" href="../stable_pretraining.callbacks.OnlineProbe/#stable_pretraining.callbacks.OnlineProbe" title="stable_pretraining.callbacks.OnlineProbe"><code class="xref py py-class docutils literal notranslate"><span class="pre">OnlineProbe</span></code></a>.</p></li>
+<li><p><strong>verbose</strong> – Forwarded to <a class="reference internal" href="../stable_pretraining.callbacks.OnlineProbe/#stable_pretraining.callbacks.OnlineProbe" title="stable_pretraining.callbacks.OnlineProbe"><code class="xref py py-class docutils literal notranslate"><span class="pre">OnlineProbe</span></code></a>.</p></li>
 </ul>
 </dd>
 </dl>
+<p class="rubric">Examples</p>
+<p>Decode a pooled vector to a 64x64 RGB image:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">spt</span><span class="o">.</span><span class="n">callbacks</span><span class="o">.</span><span class="n">OnlineImageDecoder</span><span class="p">(</span>
+    <span class="n">module</span><span class="o">=</span><span class="n">module</span><span class="p">,</span>
+    <span class="n">name</span><span class="o">=</span><span class="s2">"recon_rgb"</span><span class="p">,</span>
+    <span class="nb">input</span><span class="o">=</span><span class="s2">"embedding"</span><span class="p">,</span>
+    <span class="n">target</span><span class="o">=</span><span class="s2">"image"</span><span class="p">,</span>
+    <span class="n">image_shape</span><span class="o">=</span><span class="p">(</span><span class="mi">3</span><span class="p">,</span> <span class="mi">64</span><span class="p">,</span> <span class="mi">64</span><span class="p">),</span>
+    <span class="n">embed_dim</span><span class="o">=</span><span class="mi">768</span><span class="p">,</span>
+<span class="p">)</span>
+</pre></div>
+</div>
+<p>Decode a token grid to a 96x96 depth map:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">spt</span><span class="o">.</span><span class="n">callbacks</span><span class="o">.</span><span class="n">OnlineImageDecoder</span><span class="p">(</span>
+    <span class="n">module</span><span class="o">=</span><span class="n">module</span><span class="p">,</span>
+    <span class="n">name</span><span class="o">=</span><span class="s2">"recon_depth"</span><span class="p">,</span>
+    <span class="nb">input</span><span class="o">=</span><span class="s2">"patch_tokens"</span><span class="p">,</span>
+    <span class="n">target</span><span class="o">=</span><span class="s2">"depth"</span><span class="p">,</span>
+    <span class="n">image_shape</span><span class="o">=</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">96</span><span class="p">,</span> <span class="mi">96</span><span class="p">),</span>
+    <span class="n">embed_dim</span><span class="o">=</span><span class="mi">384</span><span class="p">,</span>
+    <span class="n">patch_size</span><span class="o">=</span><span class="mi">8</span><span class="p">,</span>  <span class="c1"># triggers the ViT decoder</span>
+<span class="p">)</span>
+</pre></div>
+</div>
 </dd></dl>
 
 <span class="target" id="sphx-glr-backref-stable-pretraining-callbacks-onlineimagedecoder"></span></section>
