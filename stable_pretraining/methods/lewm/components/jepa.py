@@ -97,7 +97,8 @@ class JEPA(nn.Module):
         if "emb" not in info:
             assert "pixels" in info, "pixels not in info_dict"
             emb = self.encode({"pixels": info["pixels"][:, 0]})["emb"].detach()
-            info["emb"] = emb.unsqueeze(1).expand(-1, S, -1, -1)
+            info["emb"] = emb.unsqueeze(1)
+        info["emb"] = info["emb"][:, :1].expand(-1, S, -1, -1)
         H = info["emb"].size(2)
         assert H <= T, f"{H} context frames need at least {H} actions, got {T}"
         info["action"] = action_sequence[:, :, :H]

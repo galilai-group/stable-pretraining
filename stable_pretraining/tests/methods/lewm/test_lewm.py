@@ -260,6 +260,16 @@ def test_lewm_get_cost_encodes_images_once():
     assert len(calls) == 2
 
 
+def test_lewm_get_cost_with_another_number_of_candidates():
+    """The same dict can be used again with fewer or more candidates."""
+    jepa = _planner()
+    info = {k: v[:1] for k, v in _start_and_goal().items()}
+    new, actions = dict(info), torch.randn(1, 5, 6, 3)
+    for n in (3, 2, 5):
+        cost = jepa.get_cost(info, actions[:, :n])
+    torch.testing.assert_close(cost, jepa.get_cost(new, actions))
+
+
 @pytest.mark.parametrize("causal", [True, False])
 @pytest.mark.parametrize("frames", [1, 3, 40])
 def test_lewm_attention_side_by_side(causal, frames):
