@@ -202,6 +202,38 @@ def test_sigreg_reference():
     torch.testing.assert_close(actual, expected)
 
 
+@pytest.mark.parametrize("candidates", [2, 3])
+@torch.inference_mode()
+def test_lewm_get_cost_matches_individual_calls(candidates: int) -> None:
+    """Batching two tasks must preserve each task's planning costs."""
+    torch.manual_seed(0)
+    model = _make_method().eval().model
+    pixels, _ = _clip(b=2, t=4)
+    frames = pixels[:, None].expand(-1, candidates, -1, -1, -1, -1)
+    plans = torch.randn(2, candidates, 5, 3)
+
+    def score(rows: slice) -> torch.Tensor:
+        info = {
+            "pixels": frames[rows, :, :3],
+            "goal": frames[rows, :, 3:],
+            "action": plans[rows, :, :3],
+        }
+        return model.get_cost(info, plans[rows])
+
+    separate = torch.cat([score(slice(0, 1)), score(slice(1, 2))])
+    torch.testing.assert_close(score(slice(None)), separate)
+
+
+def test_lewm_criterion_preserves_per_candidate_goals() -> None:
+    """An explicit goal for each candidate must stay paired with that candidate."""
+    info = {
+        "predicted_emb": torch.tensor([[[[1.0]], [[2.0]]]]),
+        "goal_emb": torch.tensor([[[[3.0]], [[5.0]]]]),
+    }
+    cost = _make_method().model.criterion(info)
+    torch.testing.assert_close(cost, torch.tensor([[4.0, 9.0]]))
+
+
 def test_lewm_rollout_shapes():
     """The upstream planning rollout predicts one latent per future step."""
     method = _make_method()
