@@ -7,7 +7,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>stable_pretraining.methods.twist.loss &#8212; stable-pretraining 0.1.dev1+g707e2ed7d documentation</title>
+    <title>stable_pretraining.methods.twist.loss &#8212; stable-pretraining 0.1.dev1+g00a26ca6f documentation</title>
   
   
   
@@ -42,7 +42,7 @@
   <link rel="preload" as="script" href="../../../../../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../../../../../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../../../../../_static/documentation_options.js?v=fc3a400f"></script>
+    <script src="../../../../../_static/documentation_options.js?v=206e4600"></script>
     <script src="../../../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../../../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -176,7 +176,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g707e2ed7d documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+g00a26ca6f documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -554,6 +554,7 @@
 <span class="kn">import</span><span class="w"> </span><span class="nn">torch</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">torch.nn.functional</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">F</span>
 
+<span class="kn">from</span><span class="w"> </span><span class="nn">stable_pretraining.losses.utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">check_paired</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">stable_pretraining.utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">all_reduce</span><span class="p">,</span> <span class="n">get_world_size</span>
 
 <span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"TWISTLoss"</span><span class="p">]</span>
@@ -684,6 +685,7 @@
 <span class="sd">            dict[str, torch.Tensor]: Scalars ``"consistency"``, ``"sharpness"``</span>
 <span class="sd">            and ``"diversity"`` (unweighted) plus the weighted ``"loss"``.</span>
 <span class="sd">        """</span>
+        <span class="n">check_paired</span><span class="p">(</span><span class="n">z_i</span><span class="p">,</span> <span class="n">z_j</span><span class="p">)</span>
         <span class="c1"># At least float32: half inputs are promoted, float64 inputs stay exact.</span>
         <span class="n">dtype</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">promote_types</span><span class="p">(</span>
             <span class="n">torch</span><span class="o">.</span><span class="n">promote_types</span><span class="p">(</span><span class="n">z_i</span><span class="o">.</span><span class="n">dtype</span><span class="p">,</span> <span class="n">z_j</span><span class="o">.</span><span class="n">dtype</span><span class="p">),</span> <span class="n">torch</span><span class="o">.</span><span class="n">float32</span>

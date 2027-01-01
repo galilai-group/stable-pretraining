@@ -7,7 +7,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>stable_pretraining.callbacks.writer &#8212; stable-pretraining 0.1.dev1+g707e2ed7d documentation</title>
+    <title>stable_pretraining.callbacks.writer &#8212; stable-pretraining 0.1.dev1+g00a26ca6f documentation</title>
   
   
   
@@ -42,7 +42,7 @@
   <link rel="preload" as="script" href="../../../../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../../../../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../../../../_static/documentation_options.js?v=fc3a400f"></script>
+    <script src="../../../../_static/documentation_options.js?v=206e4600"></script>
     <script src="../../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -176,7 +176,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g707e2ed7d documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+g00a26ca6f documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -670,7 +670,8 @@
             <span class="k">else</span> <span class="kc">False</span>
         <span class="p">)</span>
 
-        <span class="n">is_last_epoch</span> <span class="o">=</span> <span class="n">current_epoch</span> <span class="o">==</span> <span class="n">max_epochs</span> <span class="o">-</span> <span class="mi">1</span>
+        <span class="c1"># max_epochs is None when only validating, testing or predicting</span>
+        <span class="n">is_last_epoch</span> <span class="o">=</span> <span class="n">max_epochs</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">current_epoch</span> <span class="o">==</span> <span class="n">max_epochs</span> <span class="o">-</span> <span class="mi">1</span>
         <span class="n">save_last_epoch</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">save_last_epoch</span> <span class="ow">and</span> <span class="n">is_last_epoch</span>
 
         <span class="k">return</span> <span class="nb">any</span><span class="p">([</span><span class="n">save_every_epoch</span><span class="p">,</span> <span class="n">save_k_epoch</span><span class="p">,</span> <span class="n">save_last_epoch</span><span class="p">])</span>

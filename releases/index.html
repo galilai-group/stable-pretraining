@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Releases &#8212; stable-pretraining 0.1.dev1+g707e2ed7d documentation</title>
+    <title>Releases &#8212; stable-pretraining 0.1.dev1+g00a26ca6f documentation</title>
   
   
   
@@ -43,7 +43,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../_static/documentation_options.js?v=fc3a400f"></script>
+    <script src="../_static/documentation_options.js?v=206e4600"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -181,7 +181,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g707e2ed7d documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+g00a26ca6f documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -1316,6 +1316,15 @@ revert on failure.</p></li>
 Sphinx/docutils indentation error and warnings.</p></li>
 <li><p>In batched <code class="docutils literal notranslate"><span class="pre">LeWM</span></code> planning, <code class="docutils literal notranslate"><span class="pre">get_cost</span></code> now scores each task’s action
 candidates against that task’s own goal (#559).</p></li>
+<li><p>Losses that compare two views now raise a <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> when the views have different
+shapes. Several of them, such as <code class="docutils literal notranslate"><span class="pre">BYOLLoss</span></code>, <code class="docutils literal notranslate"><span class="pre">NTXEntLoss</span></code>, <code class="docutils literal notranslate"><span class="pre">SwAVLoss</span></code> and
+<code class="docutils literal notranslate"><span class="pre">RINCELoss</span></code>, returned a number computed from the wrong pairs.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">VICRegLoss</span></code>, <code class="docutils literal notranslate"><span class="pre">VIbCRegLoss</span></code>, <code class="docutils literal notranslate"><span class="pre">BarlowTwinsLoss</span></code> and <code class="docutils literal notranslate"><span class="pre">SACRegLoss</span></code> (<code class="docutils literal notranslate"><span class="pre">LambdaJEPA</span></code>)
+raise a <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> on a single sample, for example a last batch of one. They
+returned NaN, which then spread to the model weights.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">MultiBlockMasking</span></code> returned the inverse of <code class="docutils literal notranslate"><span class="pre">ids_restore</span></code>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">OnlineWriter</span></code> crashed in <code class="docutils literal notranslate"><span class="pre">trainer.validate()</span></code>, <code class="docutils literal notranslate"><span class="pre">test()</span></code> and <code class="docutils literal notranslate"><span class="pre">predict()</span></code> when the
+trainer had no <code class="docutils literal notranslate"><span class="pre">max_epochs</span></code>.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">LeHami</span></code> keeps its leapfrog step in fp32 under mixed precision on Apple GPUs
 (MPS) too. Autocast was only turned off on CUDA and CPU.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">spt</span> <span class="pre">run</span></code> and <code class="docutils literal notranslate"><span class="pre">instantiate_from_config</span></code>: the config <code class="docutils literal notranslate"><span class="pre">seed</span></code> was set only after

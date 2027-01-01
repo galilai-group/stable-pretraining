@@ -7,7 +7,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>stable_pretraining.losses.utils &#8212; stable-pretraining 0.1.dev1+g707e2ed7d documentation</title>
+    <title>stable_pretraining.losses.utils &#8212; stable-pretraining 0.1.dev1+g00a26ca6f documentation</title>
   
   
   
@@ -42,7 +42,7 @@
   <link rel="preload" as="script" href="../../../../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../../../../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../../../../_static/documentation_options.js?v=fc3a400f"></script>
+    <script src="../../../../_static/documentation_options.js?v=206e4600"></script>
     <script src="../../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -176,7 +176,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g707e2ed7d documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+g00a26ca6f documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -569,6 +569,19 @@
     <span class="k">return</span> <span class="n">x</span><span class="o">.</span><span class="n">flatten</span><span class="p">()[:</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">view</span><span class="p">(</span><span class="n">n</span> <span class="o">-</span> <span class="mi">1</span><span class="p">,</span> <span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)[:,</span> <span class="mi">1</span><span class="p">:]</span><span class="o">.</span><span class="n">flatten</span><span class="p">()</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">check_paired</span><span class="p">(</span><span class="n">z_i</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span> <span class="n">z_j</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Raise if row ``n`` of ``z_i`` and row ``n`` of ``z_j`` cannot be a pair.</span>
+
+<span class="sd">    Without this check PyTorch broadcasts, for example, one row against all others and</span>
+<span class="sd">    the loss is a plausible number for the wrong pairs.</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="n">z_i</span><span class="o">.</span><span class="n">shape</span> <span class="o">!=</span> <span class="n">z_j</span><span class="o">.</span><span class="n">shape</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+            <span class="s2">"both views must have the same shape, got "</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="nb">tuple</span><span class="p">(</span><span class="n">z_i</span><span class="o">.</span><span class="n">shape</span><span class="p">)</span><span class="si">}</span><span class="s2"> and </span><span class="si">{</span><span class="nb">tuple</span><span class="p">(</span><span class="n">z_j</span><span class="o">.</span><span class="n">shape</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span>
+        <span class="p">)</span>
+
+
 <div class="viewcode-block" id="NegativeCosineSimilarity">
 <a class="viewcode-back" href="../../../../api/gen_modules/stable_pretraining.losses.NegativeCosineSimilarity/#stable_pretraining.losses.NegativeCosineSimilarity">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">NegativeCosineSimilarity</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">Module</span><span class="p">):</span>
@@ -590,6 +603,7 @@
 <span class="sd">        Returns:</span>
 <span class="sd">            float: The computed loss.</span>
 <span class="sd">        """</span>
+        <span class="n">check_paired</span><span class="p">(</span><span class="n">z_i</span><span class="p">,</span> <span class="n">z_j</span><span class="p">)</span>
         <span class="n">sim</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">CosineSimilarity</span><span class="p">(</span><span class="n">dim</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
         <span class="k">return</span> <span class="o">-</span><span class="n">sim</span><span class="p">(</span><span class="n">z_i</span><span class="p">,</span> <span class="n">z_j</span><span class="p">)</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span></div>
 </div>
@@ -633,6 +647,8 @@
 <span class="sd">            float: The computed loss.</span>
 <span class="sd">        """</span>
         <span class="n">z_i</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">(</span><span class="n">all_gather</span><span class="p">(</span><span class="n">z_i</span><span class="p">),</span> <span class="mi">0</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">z_i</span><span class="o">.</span><span class="n">size</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span> <span class="o">&lt;</span> <span class="mi">2</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"the variance needs at least two samples"</span><span class="p">)</span>
 
         <span class="n">z_i</span> <span class="o">=</span> <span class="n">z_i</span> <span class="o">-</span> <span class="n">z_i</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
 
