@@ -354,6 +354,21 @@ def test_rollout_uses_the_step_size_of_the_flow(backward):
 
 
 @pytest.mark.parametrize("backward", [False, True])
+def test_rollout_follows_a_spring_after_changing_flow_dt(backward):
+    """The starting momentum uses ``flow.dt`` too, so the motion stays right."""
+    model = _spring_model()
+    model.flow.dt = 0.2
+    q, p = _spring(torch.arange(14, dtype=torch.float64) * 0.2)
+    with torch.no_grad():
+        q_pred, p_pred = model.rollout(
+            q[:, 5:9], steps=5, substeps=4, backward=backward
+        )
+    frames = torch.arange(4, -1, -1) if backward else torch.arange(9, 14)
+    assert torch.allclose(q_pred, q[:, frames], atol=0.05)
+    assert torch.allclose(p_pred, p[:, frames], atol=0.05)
+
+
+@pytest.mark.parametrize("backward", [False, True])
 def test_substeps_are_not_lost_in_low_precision(backward):
     model = _spring_model()
     frames = _spring(torch.arange(4, dtype=torch.float64) * 0.05)[0].bfloat16()

@@ -256,11 +256,11 @@ class LeHami(Method):
             # The causal stencil on reversed frames, with a negative spacing,
             # gives the momentum at the first frame from that frame and later ones.
             q = self.encode(context[:, :CAUSAL_WINDOW]).flip(1)
-            p_t = causal_momentum(q, -self.dt)
+            p_t = causal_momentum(q, -self.flow.dt)
             dt = -dt
         else:
             q = self.encode(context[:, -CAUSAL_WINDOW:])
-            p_t = causal_momentum(q, self.dt)
+            p_t = causal_momentum(q, self.flow.dt)
         # At least fp32 between steps: in fp16/bf16, small steps round away.
         dtype = torch.promote_types(q.dtype, torch.float32)
         q_t, p_t = q[:, -1].to(dtype), p_t.to(dtype)
