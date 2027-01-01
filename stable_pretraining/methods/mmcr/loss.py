@@ -9,6 +9,14 @@ from torch.nn import functional as F
 from stable_pretraining.utils.distributed import all_gather, get_world_size
 
 
+def _svdvals(x: torch.Tensor) -> torch.Tensor:
+    try:
+        return torch.linalg.svdvals(x)
+    except NotImplementedError:
+        # TODO(torch>=2.14): MPS has native svdvals; keep try/except for other backends.
+        return torch.linalg.svdvals(x.cpu()).to(x.device)
+
+
 class MMCRLoss(nn.Module):
     """Compress view manifolds while expanding their centroids' nuclear norm.
 
@@ -94,8 +102,8 @@ class MMCRLoss(nn.Module):
                     )
                 z = torch.cat(all_gather(z.contiguous()), dim=0)
             centroids = z.mean(dim=1)
-            global_norm = torch.linalg.svdvals(centroids).sum()
+            global_norm = _svdvals(centroids).sum()
             if self.lmbda == 0:
                 return -global_norm
-            local_norm = torch.linalg.svdvals(z).sum(dim=-1).mean()
+            local_norm = _svdvals(z).sum(dim=-1).mean()
             return self.lmbda * local_norm - global_norm

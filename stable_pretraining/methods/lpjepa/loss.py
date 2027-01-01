@@ -123,7 +123,19 @@ class RDMReg(nn.Module):
             concentration = x.new_tensor(1 / self.p).expand_as(x)
             # The underlying Gamma kernel permits explicit RNG control
             # even on older PyTorch versions without Gamma.sample(generator=...).
-            gamma = torch._standard_gamma(concentration, generator=generator)
+            try:
+                gamma = torch._standard_gamma(concentration, generator=generator)
+            except NotImplementedError:
+                # TODO(torch>=2.13): MPS has native _standard_gamma; keep try/except for other backends.
+                seed = int(
+                    torch.randint(
+                        0, 2**31 - 1, (), device=x.device, generator=generator
+                    ).item()
+                )
+                cpu_gen = torch.Generator().manual_seed(seed)
+                gamma = torch._standard_gamma(
+                    concentration.cpu(), generator=cpu_gen
+                ).to(x.device)
             gamma.clamp_min_(torch.finfo(x.dtype).tiny)
             magnitudes = (self.p * gamma).pow(1 / self.p)
             signs = (

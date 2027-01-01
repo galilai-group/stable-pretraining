@@ -1,5 +1,6 @@
 """CorInfoMax agreement and running-covariance log-determinant loss."""
 
+import functools
 import math
 
 import torch
@@ -8,6 +9,19 @@ import torch.nn.functional as F
 from stable_pretraining.utils import all_gather, get_world_size
 
 __all__ = ["CorInfoMaxLoss"]
+
+
+@functools.cache
+def _device_supports_logdet_backward(device: torch.device) -> bool:
+    """Probe once whether ``device`` supports ``torch.logdet`` backward."""
+    # TODO(torch>=2.13): MPS has native logdet backward; keep probe for other backends.
+    with torch.inference_mode(False), torch.enable_grad():
+        eye = torch.eye(2, device=device, requires_grad=True)
+        try:
+            torch.logdet(eye).backward()
+            return True
+        except NotImplementedError:
+            return False
 
 
 class CorInfoMaxLoss(torch.nn.Module):
@@ -26,6 +40,7 @@ class CorInfoMaxLoss(torch.nn.Module):
             Raised to a covariance-scale roundoff floor when necessary.
         normalize: L2-normalize projections before both objective terms.
         statistics_dtype: Float64 (reference default) or float32 running state.
+            Use ``torch.float32`` on MPS, which does not support float64.
 
     Note:
         Current statistics remain differentiable; only retained history is
@@ -150,7 +165,14 @@ class CorInfoMaxLoss(torch.nn.Module):
                 regularizer = (
                     torch.finfo(dtype).eps * self.projection_dim * scale
                 ).clamp_min(self.epsilon)
-                determinants.append(torch.logdet(covariance + regularizer * identity))
+                reg_cov = covariance + regularizer * identity
+                if reg_cov.device.type not in (
+                    "cpu",
+                    "cuda",
+                ) and not _device_supports_logdet_backward(reg_cov.device):
+                    determinants.append(torch.logdet(reg_cov.cpu()).to(reg_cov.device))
+                else:
+                    determinants.append(torch.logdet(reg_cov))
                 updates.append((mean, covariance))
             covariance_loss = -sum(determinants) / self.projection_dim
             loss = self.sim_coeff * similarity + self.cov_coeff * covariance_loss

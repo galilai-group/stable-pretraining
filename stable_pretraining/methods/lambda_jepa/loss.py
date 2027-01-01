@@ -71,7 +71,11 @@ class SACRegLoss(torch.nn.Module):
                 device=samples.device,
                 generator=generator,
             )
-            q, _ = torch.linalg.qr(gauss)
+            try:
+                q, _ = torch.linalg.qr(gauss)
+            except NotImplementedError:
+                # TODO(torch>=2.13): MPS has native qr; keep try/except for other backends.
+                q = torch.linalg.qr(gauss.cpu()).Q.to(samples.device)
             p = samples @ q
             n, d = p.shape
             if n < 2:
@@ -80,7 +84,12 @@ class SACRegLoss(torch.nn.Module):
             centered = (p - mu) / (n - 1) ** 0.5
             ridge = self.eps**0.5 * torch.eye(d, device=p.device)
             # R^T R = Σ + εI, without forming the covariance.
-            r = torch.linalg.qr(torch.cat([centered, ridge])).R
+            stacked = torch.cat([centered, ridge])
+            try:
+                r = torch.linalg.qr(stacked).R
+            except NotImplementedError:
+                # TODO(torch>=2.13): MPS has native qr; keep try/except for other backends.
+                r = torch.linalg.qr(stacked.cpu()).R.to(stacked.device)
             logdet = 2 * r.diagonal().abs().log().sum()
             trace = centered.square().sum() + self.eps * d
             return 0.5 * (mu.square().sum() + trace - logdet - d) / d

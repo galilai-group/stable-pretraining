@@ -70,11 +70,15 @@ class DirectPredictor(nn.Module):
 
     def closed_form_weight(self, corr: torch.Tensor) -> torch.Tensor:
         r"""Predictor weight :math:`U \operatorname{diag}(p) U^\top` for ``corr``."""
-        s, u = torch.linalg.eigh(corr.double())
+        try:
+            s, u = torch.linalg.eigh(corr.double())
+        except (TypeError, NotImplementedError):
+            # Backends without float64 or eigh (e.g. MPS): offload the small [D, D] solve.
+            s, u = torch.linalg.eigh(corr.cpu().double())
         s = s.clamp(min=0)  # remove round-off negatives of a PSD matrix
         p = (s / s.max().clamp(min=torch.finfo(s.dtype).tiny)).sqrt() + self.eps
         p = p.clamp(min=_MIN_EIG)
-        return ((u * p) @ u.T).to(corr.dtype)
+        return ((u * p) @ u.T).to(device=corr.device, dtype=corr.dtype)
 
     @torch.no_grad()
     def update(self, z: torch.Tensor) -> None:

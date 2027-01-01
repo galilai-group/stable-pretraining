@@ -91,7 +91,24 @@ class AlignUniformLoss(torch.nn.Module):
 
         uniformities = []
         for embeddings in (global_i, global_j):
-            pairwise_distances = torch.pdist(embeddings, p=2).square()
+            try:
+                pairwise_distances = torch.pdist(embeddings, p=2).square()
+            except NotImplementedError:
+                # TODO(torch): drop fallback once aten::_pdist_forward is supported on MPS.
+                with torch.autocast(device_type=embeddings.device.type, enabled=False):
+                    sq_norms = embeddings.square().sum(dim=-1)
+                    sq_dist = (
+                        sq_norms[:, None]
+                        + sq_norms[None, :]
+                        - 2 * (embeddings @ embeddings.T)
+                    ).clamp_min(0.0)
+                    row, col = torch.triu_indices(
+                        embeddings.size(0),
+                        embeddings.size(0),
+                        offset=1,
+                        device=embeddings.device,
+                    )
+                    pairwise_distances = sq_dist[row, col]
             log_mean_potential = torch.logsumexp(
                 -self.t * pairwise_distances, dim=0
             ) - math.log(pairwise_distances.numel())
