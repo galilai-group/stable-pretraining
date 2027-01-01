@@ -7,7 +7,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>stable_pretraining.callbacks.utils &#8212; stable-pretraining 0.1.dev1+g958ab678e documentation</title>
+    <title>stable_pretraining.callbacks.utils &#8212; stable-pretraining 0.1.dev1+g01179e7cc documentation</title>
   
   
   
@@ -42,7 +42,7 @@
   <link rel="preload" as="script" href="../../../../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../../../../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../../../../_static/documentation_options.js?v=0bee079a"></script>
+    <script src="../../../../_static/documentation_options.js?v=965be4a0"></script>
     <script src="../../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -176,7 +176,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g958ab678e documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+g01179e7cc documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -1033,7 +1033,12 @@
                 <span class="n">callback</span><span class="o">.</span><span class="n">gradient_clip_algorithm</span>
             <span class="p">)</span>
             <span class="n">optimizers</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">callback</span><span class="o">.</span><span class="n">setup_optimizer</span><span class="p">(</span><span class="bp">self</span><span class="p">))</span>
-            <span class="n">schedulers</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">callback</span><span class="o">.</span><span class="n">setup_scheduler</span><span class="p">(</span><span class="n">optimizers</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">],</span> <span class="bp">self</span><span class="p">))</span>
+            <span class="n">scheduler</span> <span class="o">=</span> <span class="n">callback</span><span class="o">.</span><span class="n">setup_scheduler</span><span class="p">(</span><span class="n">optimizers</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">],</span> <span class="bp">self</span><span class="p">)</span>
+            <span class="n">schedulers</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">scheduler</span><span class="p">)</span>
+            <span class="n">config</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"scheduler"</span><span class="p">:</span> <span class="n">callback</span><span class="o">.</span><span class="n">_scheduler_config</span><span class="p">}</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_register_scheduler</span><span class="p">(</span>
+                <span class="n">callback</span><span class="o">.</span><span class="n">name</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_build_scheduler_config</span><span class="p">(</span><span class="n">scheduler</span><span class="p">,</span> <span class="n">config</span><span class="p">)</span>
+            <span class="p">)</span>
             <span class="k">return</span> <span class="n">optimizers</span><span class="p">,</span> <span class="n">schedulers</span>
 
         <span class="c1"># Bind the new method to the instance</span>

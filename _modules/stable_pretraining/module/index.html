@@ -7,7 +7,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>stable_pretraining.module &#8212; stable-pretraining 0.1.dev1+g958ab678e documentation</title>
+    <title>stable_pretraining.module &#8212; stable-pretraining 0.1.dev1+g01179e7cc documentation</title>
   
   
   
@@ -42,7 +42,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../../../_static/documentation_options.js?v=0bee079a"></script>
+    <script src="../../../_static/documentation_options.js?v=965be4a0"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -176,7 +176,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g958ab678e documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+g01179e7cc documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -550,6 +550,7 @@
                   
   <h1>Source code for stable_pretraining.module</h1><div class="highlight"><pre>
 <span></span><span class="kn">from</span><span class="w"> </span><span class="nn">contextlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">contextmanager</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">math</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">types</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">functools</span><span class="w"> </span><span class="kn">import</span> <span class="n">partial</span>
@@ -707,6 +708,7 @@
 <span class="sd">            "scheduler": str|dict|partial|Class, # flexible scheduler config (see below)</span>
 <span class="sd">            "interval": "step"|"epoch",          # scheduler interval</span>
 <span class="sd">            "frequency": int,                    # optimizer step frequency</span>
+<span class="sd">            "scheduler_frequency": int,          # (optional) intervals per scheduler step</span>
 <span class="sd">            "monitor": str                       # (optional) for ReduceLROnPlateau</span>
 <span class="sd">          }, ...</span>
 <span class="sd">        }</span>
@@ -726,18 +728,20 @@
 <span class="sd">      applied when params are omitted for common schedulers</span>
 <span class="sd">      (``CosineAnnealingLR``, ``OneCycleLR``, ``StepLR``,</span>
 <span class="sd">      ``ExponentialLR``, ``ReduceLROnPlateau``, ``LinearLR``,</span>
-<span class="sd">      ``ConstantLR``). For ``ReduceLROnPlateau``, a ``monitor`` key is</span>
-<span class="sd">      added (default: ``"val_loss"``). You may specify ``monitor`` either</span>
-<span class="sd">      alongside the optimizer config (top level) or inside the scheduler</span>
-<span class="sd">      dict itself.</span>
+<span class="sd">      ``ConstantLR``).</span>
+<span class="sd">    - ``ReduceLROnPlateau`` follows the logged metric ``monitor`` (default:</span>
+<span class="sd">      ``"val_loss"``). You may specify ``monitor`` either alongside the optimizer</span>
+<span class="sd">      config (top level) or inside the scheduler dict itself. It steps once per</span>
+<span class="sd">      epoch, unless you set ``interval``.</span>
 <span class="sd">    - ``interval`` is when the scheduler steps: ``"step"`` (default) is after each</span>
 <span class="sd">      step of its optimizer, ``"epoch"`` is at the end of each epoch. The smart</span>
 <span class="sd">      defaults count their lengths in this unit. Lengths that you give must be in</span>
 <span class="sd">      this unit too: ``T_max`` is a number of optimizer steps with ``"step"``, and a</span>
 <span class="sd">      number of epochs with ``"epoch"``. Use ``"step"`` for a warmup: with</span>
 <span class="sd">      ``"epoch"``, the whole first epoch has the starting learning rate.</span>
-<span class="sd">    - The resulting Lightning scheduler dict includes ``interval`` and</span>
-<span class="sd">      ``frequency`` (or ``scheduler_frequency``).</span>
+<span class="sd">    - ``scheduler_frequency`` (default: 1) steps the scheduler only every that many</span>
+<span class="sd">      intervals. It is not ``frequency``, which counts batches per optimizer step.</span>
+<span class="sd">      Use it with ``ReduceLROnPlateau`` if validation does not run in each epoch.</span>
 
 <span class="sd">    **Training loop behavior**</span>
 
@@ -780,6 +784,8 @@
         <span class="bp">self</span><span class="o">.</span><span class="n">_optimizer_gradient_clip_val</span> <span class="o">=</span> <span class="p">{}</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_optimizer_gradient_clip_algorithm</span> <span class="o">=</span> <span class="p">{}</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_optimizer_intervals</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_scheduler_frequencies</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_scheduler_monitors</span> <span class="o">=</span> <span class="p">{}</span>
         <span class="c1"># Optimizer names registered by ``TrainableCallback`` (e.g. ``OnlineProbe``).</span>
         <span class="c1"># Their ``.step()`` is dispatched on the underlying ``torch.optim.Optimizer``</span>
         <span class="c1"># rather than the Lightning wrapper so they don't advance</span>
@@ -1250,7 +1256,7 @@
                 <span class="n">schedulers</span><span class="p">[</span><span class="n">idx</span><span class="p">]</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
                 <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">_optimizer_intervals</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="s2">"step"</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"step"</span>
             <span class="p">):</span>
-                <span class="n">schedulers</span><span class="p">[</span><span class="n">idx</span><span class="p">]</span><span class="o">.</span><span class="n">step</span><span class="p">()</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">_step_scheduler</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">schedulers</span><span class="p">[</span><span class="n">idx</span><span class="p">],</span> <span class="p">(</span><span class="n">batch_idx</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span> <span class="o">//</span> <span class="n">freq</span><span class="p">)</span>
 
             <span class="c1"># Log learning rate for each optimizer</span>
             <span class="n">lr</span> <span class="o">=</span> <span class="p">(</span>
@@ -1395,11 +1401,6 @@
 <span class="sd">        """</span>
         <span class="n">epoch</span><span class="p">,</span> <span class="n">max_epochs</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">trainer</span><span class="o">.</span><span class="n">current_epoch</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">trainer</span><span class="o">.</span><span class="n">max_epochs</span>
         <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">scheduler</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_epoch_schedulers</span><span class="p">():</span>
-            <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">scheduler</span><span class="p">,</span> <span class="n">torch</span><span class="o">.</span><span class="n">optim</span><span class="o">.</span><span class="n">lr_scheduler</span><span class="o">.</span><span class="n">ReduceLROnPlateau</span><span class="p">):</span>
-                <span class="k">raise</span> <span class="ne">NotImplementedError</span><span class="p">(</span>
-                    <span class="sa">f</span><span class="s2">"Optimizer '</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">': ReduceLROnPlateau is not supported yet, "</span>
-                    <span class="s2">"because Module does not pass the monitored metric to it."</span>
-                <span class="p">)</span>
             <span class="n">steps</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">scheduler</span><span class="p">,</span> <span class="s2">"last_epoch"</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span>
             <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">trainer</span><span class="o">.</span><span class="n">global_step</span> <span class="o">&gt;</span> <span class="mi">0</span> <span class="ow">and</span> <span class="n">steps</span> <span class="o">&gt;</span> <span class="n">epoch</span> <span class="o">+</span> <span class="mi">1</span><span class="p">:</span>
                 <span class="n">logging</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span>
@@ -1411,13 +1412,52 @@
                 <span class="bp">self</span><span class="o">.</span><span class="n">_optimizer_intervals</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"step"</span>
                 <span class="k">continue</span>
             <span class="n">length</span> <span class="o">=</span> <span class="n">_schedule_length</span><span class="p">(</span><span class="n">scheduler</span><span class="p">)</span>
-            <span class="k">if</span> <span class="n">length</span> <span class="ow">and</span> <span class="mi">0</span> <span class="o">&lt;</span> <span class="n">max_epochs</span> <span class="ow">and</span> <span class="n">length</span> <span class="o">&gt;</span> <span class="nb">max</span><span class="p">(</span><span class="n">max_epochs</span><span class="p">,</span> <span class="mi">2</span><span class="p">):</span>
+            <span class="n">num_steps</span> <span class="o">=</span> <span class="n">math</span><span class="o">.</span><span class="n">ceil</span><span class="p">(</span><span class="n">max_epochs</span> <span class="o">/</span> <span class="bp">self</span><span class="o">.</span><span class="n">_scheduler_frequencies</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="mi">1</span><span class="p">))</span>
+            <span class="k">if</span> <span class="n">length</span> <span class="ow">and</span> <span class="mi">0</span> <span class="o">&lt;</span> <span class="n">max_epochs</span> <span class="ow">and</span> <span class="n">length</span> <span class="o">&gt;</span> <span class="nb">max</span><span class="p">(</span><span class="n">num_steps</span><span class="p">,</span> <span class="mi">2</span><span class="p">):</span>
                 <span class="n">logging</span><span class="o">.</span><span class="n">warning</span><span class="p">(</span>
                     <span class="sa">f</span><span class="s2">"! The scheduler of optimizer '</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">' needs </span><span class="si">{</span><span class="n">length</span><span class="si">}</span><span class="s2"> steps, but "</span>
-                    <span class="sa">f</span><span class="s2">"with interval='epoch' it steps only </span><span class="si">{</span><span class="n">max_epochs</span><span class="si">}</span><span class="s2"> times (once per "</span>
-                    <span class="s2">"epoch). If its length is a number of batches, use "</span>
-                    <span class="s2">"interval='step'."</span>
+                    <span class="sa">f</span><span class="s2">"with interval='epoch' it steps only </span><span class="si">{</span><span class="n">num_steps</span><span class="si">}</span><span class="s2"> times. If its "</span>
+                    <span class="s2">"length is a number of batches, use interval='step'."</span>
                 <span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_step_scheduler</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">scheduler</span><span class="p">,</span> <span class="n">count</span><span class="p">:</span> <span class="nb">int</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Step a scheduler, unless its ``scheduler_frequency`` skips this interval.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            name: Name of its optimizer.</span>
+<span class="sd">            scheduler: The scheduler.</span>
+<span class="sd">            count: Number of finished intervals: epochs, or optimizer steps in this epoch.</span>
+<span class="sd">        """</span>
+        <span class="k">if</span> <span class="n">count</span> <span class="o">%</span> <span class="bp">self</span><span class="o">.</span><span class="n">_scheduler_frequencies</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="k">return</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">scheduler</span><span class="p">,</span> <span class="n">torch</span><span class="o">.</span><span class="n">optim</span><span class="o">.</span><span class="n">lr_scheduler</span><span class="o">.</span><span class="n">ReduceLROnPlateau</span><span class="p">):</span>
+            <span class="n">scheduler</span><span class="o">.</span><span class="n">step</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_monitored_value</span><span class="p">(</span><span class="n">name</span><span class="p">))</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">scheduler</span><span class="o">.</span><span class="n">step</span><span class="p">()</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_monitored_value</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">name</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Return the metric that the ``ReduceLROnPlateau`` of an optimizer follows.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            name: Name of the optimizer.</span>
+
+<span class="sd">        Returns:</span>
+<span class="sd">            The last logged value, averaged over processes: each one steps its own</span>
+<span class="sd">            scheduler, and a different learning rate would pull the models apart.</span>
+<span class="sd">        """</span>
+        <span class="n">monitor</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_scheduler_monitors</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="s2">"val_loss"</span><span class="p">)</span>
+        <span class="n">metrics</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">trainer</span><span class="o">.</span><span class="n">callback_metrics</span>
+        <span class="k">if</span> <span class="n">monitor</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">metrics</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"ReduceLROnPlateau of optimizer '</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">' monitors '</span><span class="si">{</span><span class="n">monitor</span><span class="si">}</span><span class="s2">', which was "</span>
+                <span class="sa">f</span><span class="s2">"not logged yet. Available metrics: </span><span class="si">{</span><span class="nb">sorted</span><span class="p">(</span><span class="n">metrics</span><span class="p">)</span><span class="si">}</span><span class="s2">. Set `monitor` to "</span>
+                <span class="s2">"one of them. If validation does not run in each epoch, set "</span>
+                <span class="s2">"`scheduler_frequency` to `check_val_every_n_epoch`."</span>
+            <span class="p">)</span>
+        <span class="n">value</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">as_tensor</span><span class="p">(</span><span class="n">metrics</span><span class="p">[</span><span class="n">monitor</span><span class="p">],</span> <span class="n">dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">float32</span><span class="p">)</span>
+        <span class="n">strategy</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">trainer</span><span class="o">.</span><span class="n">strategy</span>
+        <span class="n">value</span> <span class="o">=</span> <span class="n">strategy</span><span class="o">.</span><span class="n">reduce</span><span class="p">(</span><span class="n">value</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="n">strategy</span><span class="o">.</span><span class="n">root_device</span><span class="p">),</span> <span class="n">reduce_op</span><span class="o">=</span><span class="s2">"mean"</span><span class="p">)</span>
+        <span class="k">return</span> <span class="nb">float</span><span class="p">(</span><span class="n">value</span><span class="p">)</span>
 
 <div class="viewcode-block" id="Module.on_train_epoch_end">
 <a class="viewcode-back" href="../../../api/gen_modules/stable_pretraining.module.Module/#stable_pretraining.module.Module.on_train_epoch_end">[docs]</a>
@@ -1429,8 +1469,8 @@
 <span class="sd">        does not matter here. Subclasses that override this hook must call</span>
 <span class="sd">        ``super().on_train_epoch_end()``.</span>
 <span class="sd">        """</span>
-        <span class="k">for</span> <span class="n">_</span><span class="p">,</span> <span class="n">scheduler</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_epoch_schedulers</span><span class="p">():</span>
-            <span class="n">scheduler</span><span class="o">.</span><span class="n">step</span><span class="p">()</span></div>
+        <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">scheduler</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_epoch_schedulers</span><span class="p">():</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_step_scheduler</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">scheduler</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">trainer</span><span class="o">.</span><span class="n">current_epoch</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span></div>
 
 
 <div class="viewcode-block" id="Module.validation_step">
@@ -1520,19 +1560,51 @@
             <span class="k">return</span> <span class="s2">"Unknown"</span>
 
     <span class="nd">@staticmethod</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">_get_interval</span><span class="p">(</span><span class="n">config</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_get_interval</span><span class="p">(</span><span class="n">config</span><span class="p">,</span> <span class="n">scheduler</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Return when the scheduler of an optimizer config steps.</span>
 
 <span class="sd">        Args:</span>
 <span class="sd">            config: Optimizer configuration, with an optional ``interval``.</span>
+<span class="sd">            scheduler (optional): The scheduler. Defaults to None (not created yet).</span>
 
 <span class="sd">        Returns:</span>
-<span class="sd">            ``"step"`` (the default) or ``"epoch"``.</span>
+<span class="sd">            ``"step"`` or ``"epoch"``. The default is ``"step"``, but ``"epoch"`` for</span>
+<span class="sd">            ``ReduceLROnPlateau``, as its metric usually changes once per epoch.</span>
 <span class="sd">        """</span>
-        <span class="n">interval</span> <span class="o">=</span> <span class="n">config</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"interval"</span><span class="p">,</span> <span class="s2">"step"</span><span class="p">)</span>
+        <span class="n">plateau</span> <span class="o">=</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">scheduler</span><span class="p">,</span> <span class="n">torch</span><span class="o">.</span><span class="n">optim</span><span class="o">.</span><span class="n">lr_scheduler</span><span class="o">.</span><span class="n">ReduceLROnPlateau</span><span class="p">)</span>
+        <span class="n">interval</span> <span class="o">=</span> <span class="n">config</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"interval"</span><span class="p">,</span> <span class="s2">"epoch"</span> <span class="k">if</span> <span class="n">plateau</span> <span class="k">else</span> <span class="s2">"step"</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">interval</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"step"</span><span class="p">,</span> <span class="s2">"epoch"</span><span class="p">):</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"`interval` must be 'step' or 'epoch', got </span><span class="si">{</span><span class="n">interval</span><span class="si">!r}</span><span class="s2">"</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">interval</span>
+
+    <span class="nd">@staticmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_get_scheduler_frequency</span><span class="p">(</span><span class="n">config</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Return how many intervals pass between two steps of the scheduler.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            config: Optimizer configuration, with an optional ``scheduler_frequency``.</span>
+
+<span class="sd">        Returns:</span>
+<span class="sd">            A positive integer, 1 by default.</span>
+<span class="sd">        """</span>
+        <span class="n">frequency</span> <span class="o">=</span> <span class="n">config</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"scheduler_frequency"</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">frequency</span><span class="p">,</span> <span class="nb">int</span><span class="p">)</span> <span class="ow">or</span> <span class="n">frequency</span> <span class="o">&lt;</span> <span class="mi">1</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"`scheduler_frequency` must be a positive integer, got </span><span class="si">{</span><span class="n">frequency</span><span class="si">!r}</span><span class="s2">"</span>
+            <span class="p">)</span>
+        <span class="k">return</span> <span class="n">frequency</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_register_scheduler</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">scheduler_dict</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Remember when to step a scheduler, and with which metric.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            name: Name of its optimizer.</span>
+<span class="sd">            scheduler_dict: Output of :meth:`_build_scheduler_config`. ``monitor`` is</span>
+<span class="sd">                removed, as Lightning warns that it ignores it.</span>
+<span class="sd">        """</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_optimizer_intervals</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="n">scheduler_dict</span><span class="p">[</span><span class="s2">"interval"</span><span class="p">]</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_scheduler_frequencies</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="n">scheduler_dict</span><span class="p">[</span><span class="s2">"frequency"</span><span class="p">]</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_scheduler_monitors</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="n">scheduler_dict</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"monitor"</span><span class="p">,</span> <span class="s2">"val_loss"</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_build_scheduler_config</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">scheduler</span><span class="p">,</span> <span class="n">config</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
 <span class="w">        </span><span class="sd">"""Build scheduler config dict for Lightning.</span>
@@ -1547,8 +1619,8 @@
 <span class="sd">        """</span>
         <span class="n">scheduler_dict</span> <span class="o">=</span> <span class="p">{</span>
             <span class="s2">"scheduler"</span><span class="p">:</span> <span class="n">scheduler</span><span class="p">,</span>
-            <span class="s2">"interval"</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_interval</span><span class="p">(</span><span class="n">config</span><span class="p">),</span>
-            <span class="s2">"frequency"</span><span class="p">:</span> <span class="n">config</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"scheduler_frequency"</span><span class="p">,</span> <span class="n">config</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"frequency"</span><span class="p">,</span> <span class="mi">1</span><span class="p">)),</span>
+            <span class="s2">"interval"</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_interval</span><span class="p">(</span><span class="n">config</span><span class="p">,</span> <span class="n">scheduler</span><span class="p">),</span>
+            <span class="s2">"frequency"</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_scheduler_frequency</span><span class="p">(</span><span class="n">config</span><span class="p">),</span>
         <span class="p">}</span>
 
         <span class="k">if</span> <span class="n">name</span><span class="p">:</span>
@@ -1556,11 +1628,10 @@
 
         <span class="c1"># Add monitor for ReduceLROnPlateau</span>
         <span class="n">scheduler_cfg</span> <span class="o">=</span> <span class="n">config</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"scheduler"</span><span class="p">,</span> <span class="s2">"CosineAnnealingLR"</span><span class="p">)</span>
-        <span class="n">scheduler_name</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_scheduler_name</span><span class="p">(</span><span class="n">scheduler_cfg</span><span class="p">,</span> <span class="n">scheduler</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">scheduler_name</span> <span class="o">==</span> <span class="s2">"ReduceLROnPlateau"</span><span class="p">:</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">scheduler</span><span class="p">,</span> <span class="n">torch</span><span class="o">.</span><span class="n">optim</span><span class="o">.</span><span class="n">lr_scheduler</span><span class="o">.</span><span class="n">ReduceLROnPlateau</span><span class="p">):</span>
             <span class="c1"># Prefer nested monitor inside scheduler dict, fallback to top-level</span>
             <span class="n">nested_monitor</span> <span class="o">=</span> <span class="kc">None</span>
-            <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">scheduler_cfg</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
+            <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">scheduler_cfg</span><span class="p">,</span> <span class="p">(</span><span class="nb">dict</span><span class="p">,</span> <span class="n">DictConfig</span><span class="p">)):</span>
                 <span class="n">nested_monitor</span> <span class="o">=</span> <span class="n">scheduler_cfg</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"monitor"</span><span class="p">)</span>
             <span class="n">scheduler_dict</span><span class="p">[</span><span class="s2">"monitor"</span><span class="p">]</span> <span class="o">=</span> <span class="n">nested_monitor</span> <span class="ow">or</span> <span class="n">config</span><span class="o">.</span><span class="n">get</span><span class="p">(</span>
                 <span class="s2">"monitor"</span><span class="p">,</span> <span class="s2">"val_loss"</span>
@@ -1757,15 +1828,14 @@
 
             <span class="c1"># Create scheduler</span>
             <span class="n">name</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_optimizer_index_to_name</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="s2">"default_0"</span><span class="p">)</span>
-            <span class="n">interval</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_interval</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">optim</span><span class="p">)</span>
-            <span class="bp">self</span><span class="o">.</span><span class="n">_optimizer_intervals</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="n">interval</span>
             <span class="n">sched_config</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">optim</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"scheduler"</span><span class="p">,</span> <span class="s2">"CosineAnnealingLR"</span><span class="p">)</span>
             <span class="n">sched</span> <span class="o">=</span> <span class="n">create_scheduler</span><span class="p">(</span>
                 <span class="n">opt</span><span class="p">,</span>
                 <span class="n">sched_config</span><span class="p">,</span>
                 <span class="n">module</span><span class="o">=</span><span class="bp">self</span><span class="p">,</span>
-                <span class="n">interval</span><span class="o">=</span><span class="n">interval</span><span class="p">,</span>
+                <span class="n">interval</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_get_interval</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">optim</span><span class="p">),</span>
                 <span class="n">frequency</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_default_frequency</span><span class="p">(),</span>
+                <span class="n">scheduler_frequency</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_get_scheduler_frequency</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">optim</span><span class="p">),</span>
             <span class="p">)</span>
             <span class="n">sched_name</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_scheduler_name</span><span class="p">(</span><span class="n">sched_config</span><span class="p">,</span> <span class="n">sched</span><span class="p">)</span>
 
@@ -1775,6 +1845,7 @@
 
             <span class="c1"># Build scheduler config dict for Lightning</span>
             <span class="n">scheduler_dict</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_build_scheduler_config</span><span class="p">(</span><span class="n">sched</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">optim</span><span class="p">)</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_register_scheduler</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">scheduler_dict</span><span class="p">)</span>
 
             <span class="c1"># Return in list/dict style compatible with lr_schedulers() access</span>
             <span class="k">return</span> <span class="p">[</span><span class="n">opt</span><span class="p">],</span> <span class="p">[</span><span class="n">scheduler_dict</span><span class="p">]</span>
@@ -1829,11 +1900,15 @@
             <span class="p">)</span>
             <span class="n">optimizers</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">opt</span><span class="p">)</span>
 
-            <span class="n">interval</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_interval</span><span class="p">(</span><span class="n">config</span><span class="p">)</span>
             <span class="n">frequency</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">config</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"frequency"</span><span class="p">,</span> <span class="mi">1</span><span class="p">))</span>
             <span class="n">sched_config</span> <span class="o">=</span> <span class="n">config</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"scheduler"</span><span class="p">,</span> <span class="s2">"CosineAnnealingLR"</span><span class="p">)</span>
             <span class="n">scheduler</span> <span class="o">=</span> <span class="n">create_scheduler</span><span class="p">(</span>
-                <span class="n">opt</span><span class="p">,</span> <span class="n">sched_config</span><span class="p">,</span> <span class="n">module</span><span class="o">=</span><span class="bp">self</span><span class="p">,</span> <span class="n">interval</span><span class="o">=</span><span class="n">interval</span><span class="p">,</span> <span class="n">frequency</span><span class="o">=</span><span class="n">frequency</span>
+                <span class="n">opt</span><span class="p">,</span>
+                <span class="n">sched_config</span><span class="p">,</span>
+                <span class="n">module</span><span class="o">=</span><span class="bp">self</span><span class="p">,</span>
+                <span class="n">interval</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_get_interval</span><span class="p">(</span><span class="n">config</span><span class="p">),</span>
+                <span class="n">frequency</span><span class="o">=</span><span class="n">frequency</span><span class="p">,</span>
+                <span class="n">scheduler_frequency</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_get_scheduler_frequency</span><span class="p">(</span><span class="n">config</span><span class="p">),</span>
             <span class="p">)</span>
             <span class="n">sched_name</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_get_scheduler_name</span><span class="p">(</span><span class="n">sched_config</span><span class="p">,</span> <span class="n">scheduler</span><span class="p">)</span>
 
@@ -1857,7 +1932,7 @@
             <span class="c1"># configs).</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_optimizer_index_to_name</span><span class="p">[</span><span class="nb">len</span><span class="p">(</span><span class="n">optimizers</span><span class="p">)</span> <span class="o">-</span> <span class="mi">1</span><span class="p">]</span> <span class="o">=</span> <span class="n">name</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_optimizer_frequencies</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="n">frequency</span>
-            <span class="bp">self</span><span class="o">.</span><span class="n">_optimizer_intervals</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="n">interval</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_register_scheduler</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">scheduler_dict</span><span class="p">)</span>
 
         <span class="k">return</span> <span class="n">optimizers</span><span class="p">,</span> <span class="n">schedulers</span></div>
 </div>

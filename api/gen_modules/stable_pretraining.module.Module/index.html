@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Module &#8212; stable-pretraining 0.1.dev1+g958ab678e documentation</title>
+    <title>Module &#8212; stable-pretraining 0.1.dev1+g01179e7cc documentation</title>
   
   
   
@@ -43,7 +43,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../../../_static/documentation_options.js?v=0bee079a"></script>
+    <script src="../../../_static/documentation_options.js?v=965be4a0"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -181,7 +181,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g958ab678e documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+g01179e7cc documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -667,6 +667,7 @@ joint loss is used for all optimizers.</p></li>
     <span class="s2">"scheduler"</span><span class="p">:</span> <span class="nb">str</span><span class="o">|</span><span class="nb">dict</span><span class="o">|</span><span class="n">partial</span><span class="o">|</span><span class="n">Class</span><span class="p">,</span> <span class="c1"># flexible scheduler config (see below)</span>
     <span class="s2">"interval"</span><span class="p">:</span> <span class="s2">"step"</span><span class="o">|</span><span class="s2">"epoch"</span><span class="p">,</span>          <span class="c1"># scheduler interval</span>
     <span class="s2">"frequency"</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>                    <span class="c1"># optimizer step frequency</span>
+    <span class="s2">"scheduler_frequency"</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>          <span class="c1"># (optional) intervals per scheduler step</span>
     <span class="s2">"monitor"</span><span class="p">:</span> <span class="nb">str</span>                       <span class="c1"># (optional) for ReduceLROnPlateau</span>
   <span class="p">},</span> <span class="o">...</span>
 <span class="p">}</span>
@@ -689,18 +690,20 @@ avoid duplication.</p></li>
 applied when params are omitted for common schedulers
 (<code class="docutils literal notranslate"><span class="pre">CosineAnnealingLR</span></code>, <code class="docutils literal notranslate"><span class="pre">OneCycleLR</span></code>, <code class="docutils literal notranslate"><span class="pre">StepLR</span></code>,
 <code class="docutils literal notranslate"><span class="pre">ExponentialLR</span></code>, <code class="docutils literal notranslate"><span class="pre">ReduceLROnPlateau</span></code>, <code class="docutils literal notranslate"><span class="pre">LinearLR</span></code>,
-<code class="docutils literal notranslate"><span class="pre">ConstantLR</span></code>). For <code class="docutils literal notranslate"><span class="pre">ReduceLROnPlateau</span></code>, a <code class="docutils literal notranslate"><span class="pre">monitor</span></code> key is
-added (default: <code class="docutils literal notranslate"><span class="pre">&quot;val_loss&quot;</span></code>). You may specify <code class="docutils literal notranslate"><span class="pre">monitor</span></code> either
-alongside the optimizer config (top level) or inside the scheduler
-dict itself.</p></li>
+<code class="docutils literal notranslate"><span class="pre">ConstantLR</span></code>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">ReduceLROnPlateau</span></code> follows the logged metric <code class="docutils literal notranslate"><span class="pre">monitor</span></code> (default:
+<code class="docutils literal notranslate"><span class="pre">&quot;val_loss&quot;</span></code>). You may specify <code class="docutils literal notranslate"><span class="pre">monitor</span></code> either alongside the optimizer
+config (top level) or inside the scheduler dict itself. It steps once per
+epoch, unless you set <code class="docutils literal notranslate"><span class="pre">interval</span></code>.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">interval</span></code> is when the scheduler steps: <code class="docutils literal notranslate"><span class="pre">&quot;step&quot;</span></code> (default) is after each
 step of its optimizer, <code class="docutils literal notranslate"><span class="pre">&quot;epoch&quot;</span></code> is at the end of each epoch. The smart
 defaults count their lengths in this unit. Lengths that you give must be in
 this unit too: <code class="docutils literal notranslate"><span class="pre">T_max</span></code> is a number of optimizer steps with <code class="docutils literal notranslate"><span class="pre">&quot;step&quot;</span></code>, and a
 number of epochs with <code class="docutils literal notranslate"><span class="pre">&quot;epoch&quot;</span></code>. Use <code class="docutils literal notranslate"><span class="pre">&quot;step&quot;</span></code> for a warmup: with
 <code class="docutils literal notranslate"><span class="pre">&quot;epoch&quot;</span></code>, the whole first epoch has the starting learning rate.</p></li>
-<li><p>The resulting Lightning scheduler dict includes <code class="docutils literal notranslate"><span class="pre">interval</span></code> and
-<code class="docutils literal notranslate"><span class="pre">frequency</span></code> (or <code class="docutils literal notranslate"><span class="pre">scheduler_frequency</span></code>).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">scheduler_frequency</span></code> (default: 1) steps the scheduler only every that many
+intervals. It is not <code class="docutils literal notranslate"><span class="pre">frequency</span></code>, which counts batches per optimizer step.
+Use it with <code class="docutils literal notranslate"><span class="pre">ReduceLROnPlateau</span></code> if validation does not run in each epoch.</p></li>
 </ul>
 <p><strong>Training loop behavior</strong></p>
 <ul class="simple">
