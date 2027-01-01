@@ -7,7 +7,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>stable_pretraining.methods.lehami.method &#8212; stable-pretraining 0.1.dev1+g8d43d3218 documentation</title>
+    <title>stable_pretraining.methods.lehami.method &#8212; stable-pretraining 0.1.dev1+ga4cf4c0c5 documentation</title>
   
   
   
@@ -42,7 +42,7 @@
   <link rel="preload" as="script" href="../../../../../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../../../../../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../../../../../_static/documentation_options.js?v=74f25a3f"></script>
+    <script src="../../../../../_static/documentation_options.js?v=7a14a2b4"></script>
     <script src="../../../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../../../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -176,7 +176,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g8d43d3218 documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+ga4cf4c0c5 documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -782,32 +782,58 @@
         <span class="n">context</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
         <span class="n">actions</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
         <span class="n">steps</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">substeps</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">1</span><span class="p">,</span>
+        <span class="n">backward</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">]:</span>
-<span class="w">        </span><span class="sd">"""Predict future phase-space states from the last four frames.</span>
+<span class="w">        </span><span class="sd">"""Predict future, or past, phase-space states from four frames.</span>
 
 <span class="sd">        Args:</span>
-<span class="sd">            context: Frames ``[B, T, C, H, W]`` with ``T &gt;= 4``; the rollout</span>
-<span class="sd">                starts at the last frame.</span>
-<span class="sd">            actions: ``[B, K, action_dim]``, applied from the last context</span>
-<span class="sd">                frame on; ``None`` when ``action_dim`` is 0.</span>
+<span class="sd">            context: Frames ``[B, T, C, H, W]`` with ``T &gt;= 4``. The rollout</span>
+<span class="sd">                starts at the last frame, or at the first one if ``backward``.</span>
+<span class="sd">            actions: ``[B, K, action_dim]`` in time order: the actions that</span>
+<span class="sd">                follow the last context frame, or, if ``backward``, those that</span>
+<span class="sd">                lead up to the first one. ``None`` when ``action_dim`` is 0.</span>
 <span class="sd">            steps: Number of steps ``K`` when there are no actions.</span>
+<span class="sd">            substeps: Leapfrog steps per frame, each of size ``dt / substeps``.</span>
+<span class="sd">                More of them follow the learned Hamiltonian more closely, but</span>
+<span class="sd">                the model is trained with one step per frame, so they can</span>
+<span class="sd">                predict the frames less well when the motion per frame is large.</span>
+<span class="sd">            backward: Predict the frames before the context instead of those</span>
+<span class="sd">                after it.</span>
 
 <span class="sd">        Returns:</span>
-<span class="sd">            ``(q, p)``, each ``[B, K, d]``: the state after each step.</span>
+<span class="sd">            ``(q, p)``, each ``[B, K, d]``: the state ``1, ..., K`` frames after</span>
+<span class="sd">            the last context frame, or before the first one if ``backward``.</span>
 <span class="sd">        """</span>
+        <span class="k">if</span> <span class="n">substeps</span> <span class="o">&lt;</span> <span class="mi">1</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"substeps must be at least 1, got </span><span class="si">{</span><span class="n">substeps</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">context</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">&lt;</span> <span class="n">CAUSAL_WINDOW</span><span class="p">:</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"rollout needs </span><span class="si">{</span><span class="n">CAUSAL_WINDOW</span><span class="si">}</span><span class="s2"> context frames"</span><span class="p">)</span>
-        <span class="n">q</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="n">context</span><span class="p">[:,</span> <span class="o">-</span><span class="n">CAUSAL_WINDOW</span><span class="p">:])</span>
-        <span class="n">q_t</span><span class="p">,</span> <span class="n">p_t</span> <span class="o">=</span> <span class="n">q</span><span class="p">[:,</span> <span class="o">-</span><span class="mi">1</span><span class="p">],</span> <span class="n">causal_momentum</span><span class="p">(</span><span class="n">q</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">dt</span><span class="p">)</span>
+        <span class="n">dt</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">flow</span><span class="o">.</span><span class="n">dt</span> <span class="o">/</span> <span class="n">substeps</span>
+        <span class="k">if</span> <span class="n">backward</span><span class="p">:</span>
+            <span class="c1"># The causal stencil on reversed frames, with a negative spacing,</span>
+            <span class="c1"># gives the momentum at the first frame from that frame and later ones.</span>
+            <span class="n">q</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="n">context</span><span class="p">[:,</span> <span class="p">:</span><span class="n">CAUSAL_WINDOW</span><span class="p">])</span><span class="o">.</span><span class="n">flip</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
+            <span class="n">p_t</span> <span class="o">=</span> <span class="n">causal_momentum</span><span class="p">(</span><span class="n">q</span><span class="p">,</span> <span class="o">-</span><span class="bp">self</span><span class="o">.</span><span class="n">flow</span><span class="o">.</span><span class="n">dt</span><span class="p">)</span>
+            <span class="n">dt</span> <span class="o">=</span> <span class="o">-</span><span class="n">dt</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">q</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="n">context</span><span class="p">[:,</span> <span class="o">-</span><span class="n">CAUSAL_WINDOW</span><span class="p">:])</span>
+            <span class="n">p_t</span> <span class="o">=</span> <span class="n">causal_momentum</span><span class="p">(</span><span class="n">q</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">flow</span><span class="o">.</span><span class="n">dt</span><span class="p">)</span>
+        <span class="c1"># At least fp32 between steps: in fp16/bf16, small steps round away.</span>
+        <span class="n">dtype</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">promote_types</span><span class="p">(</span><span class="n">q</span><span class="o">.</span><span class="n">dtype</span><span class="p">,</span> <span class="n">torch</span><span class="o">.</span><span class="n">float32</span><span class="p">)</span>
+        <span class="n">q_t</span><span class="p">,</span> <span class="n">p_t</span> <span class="o">=</span> <span class="n">q</span><span class="p">[:,</span> <span class="o">-</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="n">dtype</span><span class="p">),</span> <span class="n">p_t</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="n">dtype</span><span class="p">)</span>
         <span class="n">u</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_embed_actions</span><span class="p">(</span><span class="n">actions</span><span class="p">,</span> <span class="n">q</span><span class="o">.</span><span class="n">dtype</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">backward</span> <span class="ow">and</span> <span class="n">u</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">u</span> <span class="o">=</span> <span class="n">u</span><span class="o">.</span><span class="n">flip</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
         <span class="n">steps</span> <span class="o">=</span> <span class="n">u</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="k">if</span> <span class="n">u</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">steps</span>
         <span class="k">if</span> <span class="n">steps</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"pass actions or steps"</span><span class="p">)</span>
         <span class="n">qs</span><span class="p">,</span> <span class="n">ps</span> <span class="o">=</span> <span class="p">[],</span> <span class="p">[]</span>
         <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">steps</span><span class="p">):</span>
-            <span class="n">q_t</span><span class="p">,</span> <span class="n">p_t</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">flow</span><span class="p">(</span><span class="n">q_t</span><span class="p">,</span> <span class="n">p_t</span><span class="p">,</span> <span class="kc">None</span> <span class="k">if</span> <span class="n">u</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">u</span><span class="p">[:,</span> <span class="n">k</span><span class="p">])</span>
-            <span class="n">qs</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">q_t</span><span class="p">)</span>
-            <span class="n">ps</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">p_t</span><span class="p">)</span>
+            <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">substeps</span><span class="p">):</span>
+                <span class="n">q_t</span><span class="p">,</span> <span class="n">p_t</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">flow</span><span class="p">(</span><span class="n">q_t</span><span class="p">,</span> <span class="n">p_t</span><span class="p">,</span> <span class="kc">None</span> <span class="k">if</span> <span class="n">u</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">u</span><span class="p">[:,</span> <span class="n">k</span><span class="p">],</span> <span class="n">dt</span><span class="p">)</span>
+            <span class="n">qs</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">q_t</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="n">q</span><span class="o">.</span><span class="n">dtype</span><span class="p">))</span>
+            <span class="n">ps</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">p_t</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="n">q</span><span class="o">.</span><span class="n">dtype</span><span class="p">))</span>
         <span class="k">return</span> <span class="n">torch</span><span class="o">.</span><span class="n">stack</span><span class="p">(</span><span class="n">qs</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span> <span class="n">torch</span><span class="o">.</span><span class="n">stack</span><span class="p">(</span><span class="n">ps</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span></div>
 </div>
 

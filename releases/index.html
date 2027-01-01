@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Releases &#8212; stable-pretraining 0.1.dev1+g8d43d3218 documentation</title>
+    <title>Releases &#8212; stable-pretraining 0.1.dev1+ga4cf4c0c5 documentation</title>
   
   
   
@@ -43,7 +43,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../_static/documentation_options.js?v=74f25a3f"></script>
+    <script src="../_static/documentation_options.js?v=7a14a2b4"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -181,7 +181,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g8d43d3218 documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+ga4cf4c0c5 documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -952,7 +952,9 @@ on its own predictions with SIGReg on the latents. Also exposes the reusable
 <code class="docutils literal notranslate"><span class="pre">causal_momentum</span></code> stencils, the <code class="docutils literal notranslate"><span class="pre">forward.lehami</span></code> forward function and
 <code class="docutils literal notranslate"><span class="pre">losses.LeHamiLoss</span></code>. <code class="docutils literal notranslate"><span class="pre">LeHami(video,</span> <span class="pre">action)</span></code> returns a <code class="docutils literal notranslate"><span class="pre">LeHamiOutput</span></code>
 and single frames give embeddings; <code class="docutils literal notranslate"><span class="pre">LeHami(batch,</span> <span class="pre">stage=...)</span></code> runs
-<code class="docutils literal notranslate"><span class="pre">forward.lehami</span></code> under <code class="docutils literal notranslate"><span class="pre">spt.Manager</span></code>. Exported as <code class="docutils literal notranslate"><span class="pre">spt.LeHami</span></code> and
+<code class="docutils literal notranslate"><span class="pre">forward.lehami</span></code> under <code class="docutils literal notranslate"><span class="pre">spt.Manager</span></code>. <code class="docutils literal notranslate"><span class="pre">LeHami.rollout</span></code> predicts the
+frames after the context, or before it with <code class="docutils literal notranslate"><span class="pre">backward=True</span></code>, with
+<code class="docutils literal notranslate"><span class="pre">substeps</span></code> leapfrog steps per frame. Exported as <code class="docutils literal notranslate"><span class="pre">spt.LeHami</span></code> and
 registered in <code class="docutils literal notranslate"><span class="pre">METHODS.md</span></code>.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">LeVLJEPA</span></code>: adds bidirectional vision-language prediction with
 stop-gradient targets and per-modality SIGReg. Supports custom image and
