@@ -207,9 +207,14 @@ class LossyMultimodalJEPALoss(torch.nn.Module):
             raise ValueError("ridge_lambda must be finite and positive.")
         if not math.isfinite(epsilon) or epsilon <= 0.0:
             raise ValueError("epsilon must be finite and positive.")
-        if any(not math.isfinite(c) or c < 0.0 for c in (align_coeff, orth_coeff, std_coeff, cov_coeff)):
+        if any(
+            not math.isfinite(c) or c < 0.0
+            for c in (align_coeff, orth_coeff, std_coeff, cov_coeff)
+        ):
             raise ValueError("loss coefficients must be finite and nonnegative.")
-        if huber_clip is not None and (not math.isfinite(huber_clip) or huber_clip <= 0.0):
+        if huber_clip is not None and (
+            not math.isfinite(huber_clip) or huber_clip <= 0.0
+        ):
             raise ValueError("huber_clip must be finite and positive when set.")
 
         self.shared_dim = int(shared_dim)
@@ -232,10 +237,24 @@ class LossyMultimodalJEPALoss(torch.nn.Module):
         hp = 0.5 * math.pi
         ones = torch.ones((zb.size(0), 1), device=zb.device, dtype=zb.dtype)
         pairs = zb[:, self._pair_i] * zb[:, self._pair_j]
-        return torch.cat((ones, zb, zb.square() - 1.0, pairs, torch.cos(hp * zb), torch.sin(hp * zb)), dim=-1)
+        return torch.cat(
+            (
+                ones,
+                zb,
+                zb.square() - 1.0,
+                pairs,
+                torch.cos(hp * zb),
+                torch.sin(hp * zb),
+            ),
+            dim=-1,
+        )
 
     def _residualize_and_orth(
-        self, phi: torch.Tensor, raw_priv: torch.Tensor, gate: torch.Tensor, calib_mask: torch.Tensor
+        self,
+        phi: torch.Tensor,
+        raw_priv: torch.Tensor,
+        gate: torch.Tensor,
+        calib_mask: torch.Tensor,
     ) -> tuple[torch.Tensor, torch.Tensor]:
         w_cal = gate * calib_mask
         use_cal = (w_cal.sum() >= 2.0).to(dtype=torch.float32)
@@ -243,11 +262,18 @@ class LossyMultimodalJEPALoss(torch.nn.Module):
 
         sdev = torch.device("cpu") if phi.device.type == "mps" else phi.device
         sw = w_fit.sqrt().to(device=sdev, dtype=torch.float64)
-        xw, yw = phi.to(device=sdev, dtype=torch.float64) * sw, raw_priv.to(device=sdev, dtype=torch.float64) * sw
+        xw, yw = (
+            phi.to(device=sdev, dtype=torch.float64) * sw,
+            raw_priv.to(device=sdev, dtype=torch.float64) * sw,
+        )
         n_eff = w_fit.sum().to(device=sdev, dtype=torch.float64).clamp_min(1.0)
-        reg = torch.eye(xw.size(1), device=sdev, dtype=torch.float64) * (self.ridge_lambda * n_eff)
+        reg = torch.eye(xw.size(1), device=sdev, dtype=torch.float64) * (
+            self.ridge_lambda * n_eff
+        )
         reg[0, 0] = 1e-8
-        w_star = torch.linalg.solve(xw.T @ xw + reg, xw.T @ yw).to(device=phi.device, dtype=torch.float32)
+        w_star = torch.linalg.solve(xw.T @ xw + reg, xw.T @ yw).to(
+            device=phi.device, dtype=torch.float32
+        )
         z_priv = gate * (raw_priv - phi @ w_star)
 
         nf = w_fit.sum().clamp_min(1.0)
@@ -261,12 +287,21 @@ class LossyMultimodalJEPALoss(torch.nn.Module):
         n_eff = gate.sum().clamp_min(2.0)
         zc = gate.sqrt() * (z - (gate * z).sum(dim=0, keepdim=True) / n_eff)
         denom = (n_eff - 1.0).clamp_min(1.0)
-        std_loss = torch.nn.functional.relu(1.0 - (zc.square().sum(dim=0) / denom + self.epsilon).sqrt()).mean() * 0.5
+        std_loss = (
+            torch.nn.functional.relu(
+                1.0 - (zc.square().sum(dim=0) / denom + self.epsilon).sqrt()
+            ).mean()
+            * 0.5
+        )
         cov_loss = off_diagonal((zc.T @ zc) / denom).square().sum() / z.size(1)
         return self.std_coeff * std_loss + self.cov_coeff * cov_loss
 
     def fuse_step(
-        self, sh_a: torch.Tensor, sh_b: torch.Tensor, gate_a: torch.Tensor, gate_b: torch.Tensor
+        self,
+        sh_a: torch.Tensor,
+        sh_b: torch.Tensor,
+        gate_a: torch.Tensor,
+        gate_b: torch.Tensor,
     ) -> torch.Tensor:
         """Precision-fuse shared coordinates with optional radial Huber outlier clipping.
 
@@ -278,17 +313,32 @@ class LossyMultimodalJEPALoss(torch.nn.Module):
         if self.huber_clip is not None:
             both = (ga > 0.0) & (gb > 0.0)
             bf = both.to(torch.float32)
-            rad = torch.linalg.vector_norm(sh_a.float() - sh_b.float(), dim=-1, keepdim=True)
+            rad = torch.linalg.vector_norm(
+                sh_a.float() - sh_b.float(), dim=-1, keepdim=True
+            )
             if self.training:
                 with torch.no_grad():
                     cnt = bf.sum()
                     upd = (cnt > 0.0).to(torch.float32)
-                    new_s = 0.95 * self._innov_scale + 0.05 * ((rad.detach() * bf).sum() / cnt.clamp_min(1.0)).clamp_min(1e-3)
-                    self._innov_scale.copy_(upd * new_s + (1.0 - upd) * self._innov_scale)
+                    new_s = 0.95 * self._innov_scale + 0.05 * (
+                        (rad.detach() * bf).sum() / cnt.clamp_min(1.0)
+                    ).clamp_min(1e-3)
+                    self._innov_scale.copy_(
+                        upd * new_s + (1.0 - upd) * self._innov_scale
+                    )
             th = self.huber_clip * self._innov_scale.clamp_min(1e-3)
-            ga = torch.where(both, ga * torch.where(rad > th, th / rad.clamp_min(1e-6), torch.ones_like(rad)), ga)
+            ga = torch.where(
+                both,
+                ga
+                * torch.where(rad > th, th / rad.clamp_min(1e-6), torch.ones_like(rad)),
+                ga,
+            )
         g_sum = ga + gb
-        return torch.where(g_sum > 0.0, (ga * sh_a.float() + gb * sh_b.float()) / g_sum.clamp_min(1e-6), torch.zeros_like(sh_a, dtype=torch.float32))
+        return torch.where(
+            g_sum > 0.0,
+            (ga * sh_a.float() + gb * sh_b.float()) / g_sum.clamp_min(1e-6),
+            torch.zeros_like(sh_a, dtype=torch.float32),
+        )
 
     def forward(
         self,
@@ -301,7 +351,9 @@ class LossyMultimodalJEPALoss(torch.nn.Module):
         return_latents: bool = False,
     ) -> torch.Tensor | tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
         if z_a.ndim != 2 or z_b.ndim != 2 or z_a.size(0) != z_b.size(0):
-            raise ValueError(f"Expected paired 2D views with equal batch size, got {tuple(z_a.shape)} and {tuple(z_b.shape)}.")
+            raise ValueError(
+                f"Expected paired 2D views with equal batch size, got {tuple(z_a.shape)} and {tuple(z_b.shape)}."
+            )
         da, db, s = z_a.size(1), z_b.size(1), self.shared_dim
         if da <= s or db <= s:
             raise ValueError(f"View widths {da} and {db} must exceed shared_dim={s}.")
@@ -309,28 +361,64 @@ class LossyMultimodalJEPALoss(torch.nn.Module):
         b, dev = z_a.size(0), z_a.device
         with torch.autocast(device_type=dev.type, enabled=False):
             ones = torch.ones((b, 1), device=dev, dtype=torch.float32)
-            ga0 = ones if gate_a is None else gate_a.reshape(b, 1).to(dev, torch.float32).clamp(0.0, 1.0)
-            gb0 = ones if gate_b is None else gate_b.reshape(b, 1).to(dev, torch.float32).clamp(0.0, 1.0)
-            cma = ones if calib_mask_a is None else calib_mask_a.reshape(b, 1).to(dev, torch.float32).clamp(0.0, 1.0)
-            cmb = ones if calib_mask_b is None else calib_mask_b.reshape(b, 1).to(dev, torch.float32).clamp(0.0, 1.0)
+            ga0 = (
+                ones
+                if gate_a is None
+                else gate_a.reshape(b, 1).to(dev, torch.float32).clamp(0.0, 1.0)
+            )
+            gb0 = (
+                ones
+                if gate_b is None
+                else gate_b.reshape(b, 1).to(dev, torch.float32).clamp(0.0, 1.0)
+            )
+            cma = (
+                ones
+                if calib_mask_a is None
+                else calib_mask_a.reshape(b, 1).to(dev, torch.float32).clamp(0.0, 1.0)
+            )
+            cmb = (
+                ones
+                if calib_mask_b is None
+                else calib_mask_b.reshape(b, 1).to(dev, torch.float32).clamp(0.0, 1.0)
+            )
 
             va = (ga0 > 0.0) & torch.isfinite(z_a).all(dim=-1, keepdim=True)
             vb = (gb0 > 0.0) & torch.isfinite(z_b).all(dim=-1, keepdim=True)
-            ga, gb = torch.where(va, ga0, torch.zeros_like(ga0)), torch.where(vb, gb0, torch.zeros_like(gb0))
-            za = torch.where(va, z_a.float(), torch.zeros((b, da), device=dev, dtype=torch.float32))
-            zb = torch.where(vb, z_b.to(dev, torch.float32), torch.zeros((b, db), device=dev, dtype=torch.float32))
+            ga, gb = (
+                torch.where(va, ga0, torch.zeros_like(ga0)),
+                torch.where(vb, gb0, torch.zeros_like(gb0)),
+            )
+            za = torch.where(
+                va, z_a.float(), torch.zeros((b, da), device=dev, dtype=torch.float32)
+            )
+            zb = torch.where(
+                vb,
+                z_b.to(dev, torch.float32),
+                torch.zeros((b, db), device=dev, dtype=torch.float32),
+            )
 
             packed = torch.cat((za, zb, ga, gb, cma, cmb), dim=-1)
             gathered = all_gather(packed) if self.gather_distributed else [packed]
             packed_g = torch.cat(gathered, dim=0)
             if packed_g.size(0) < 2:
-                raise ValueError("LossyMultimodalJEPALoss requires at least two samples.")
+                raise ValueError(
+                    "LossyMultimodalJEPALoss requires at least two samples."
+                )
 
-            za_g, zb_g, ga_g, gb_g, cma_g, cmb_g = torch.split(packed_g, [da, db, 1, 1, 1, 1], dim=-1)
-            sh_a, raw_pa, sh_b, raw_pb = za_g[:, :s], za_g[:, s:], zb_g[:, :s], zb_g[:, s:]
+            za_g, zb_g, ga_g, gb_g, cma_g, cmb_g = torch.split(
+                packed_g, [da, db, 1, 1, 1, 1], dim=-1
+            )
+            sh_a, raw_pa, sh_b, raw_pb = (
+                za_g[:, :s],
+                za_g[:, s:],
+                zb_g[:, :s],
+                zb_g[:, s:],
+            )
             z_sh = self.fuse_step(sh_a, sh_b, ga_g, gb_g)
             w_pair = ga_g * gb_g
-            align_loss = (w_pair * (sh_a - sh_b).square()).sum() / (w_pair.sum() * s).clamp_min(1.0)
+            align_loss = (w_pair * (sh_a - sh_b).square()).sum() / (
+                w_pair.sum() * s
+            ).clamp_min(1.0)
 
             phi = self._bounded_basis(z_sh.detach())
             z_pa, orth_a = self._residualize_and_orth(phi, raw_pa, ga_g, cma_g)
@@ -340,7 +428,11 @@ class LossyMultimodalJEPALoss(torch.nn.Module):
                 + self._weighted_vcreg(z_pa, ga_g)
                 + self._weighted_vcreg(z_pb, gb_g)
             )
-            loss = self.align_coeff * align_loss + reg_loss + self.orth_coeff * (orth_a + orth_b)
+            loss = (
+                self.align_coeff * align_loss
+                + reg_loss
+                + self.orth_coeff * (orth_a + orth_b)
+            )
 
         if return_latents:
             off = get_rank() * b if len(gathered) > 1 else 0

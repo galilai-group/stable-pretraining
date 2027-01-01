@@ -10,7 +10,9 @@ import torch.nn.functional as F
 from stable_pretraining.losses import LossyMultimodalJEPALoss
 
 
-def _r2_linear_probe(x_tr: torch.Tensor, y_tr: torch.Tensor, x_te: torch.Tensor, y_te: torch.Tensor) -> float:
+def _r2_linear_probe(
+    x_tr: torch.Tensor, y_tr: torch.Tensor, x_te: torch.Tensor, y_te: torch.Tensor
+) -> float:
     ones_tr = torch.ones((x_tr.size(0), 1), dtype=torch.float64)
     ones_te = torch.ones((x_te.size(0), 1), dtype=torch.float64)
     xa = torch.cat((x_tr.double(), ones_tr), dim=-1)
@@ -19,7 +21,12 @@ def _r2_linear_probe(x_tr: torch.Tensor, y_tr: torch.Tensor, x_te: torch.Tensor,
     w = torch.linalg.solve(xa.T @ xa + reg, xa.T @ y_tr.double())
     pred = torch.cat((x_te.double(), ones_te), dim=-1) @ w
     ss_res = (y_te.double() - pred).square().sum()
-    ss_tot = (y_te.double() - y_te.double().mean(dim=0, keepdim=True)).square().sum().clamp_min(1e-8)
+    ss_tot = (
+        (y_te.double() - y_te.double().mean(dim=0, keepdim=True))
+        .square()
+        .sum()
+        .clamp_min(1e-8)
+    )
     return float((1.0 - ss_res / ss_tot).item())
 
 
@@ -46,7 +53,9 @@ class TestLossyMultimodalJEPALoss:
         z_a2_data[:3] = float("nan")
         z_a2_data[3:6] = 1.0e12
         z_a2 = z_a2_data.requires_grad_(True)
-        loss2, sh2, pa2, pb2 = loss_fn(z_a2, z_b.detach(), gate_a=gate_a, return_latents=True)
+        loss2, sh2, pa2, pb2 = loss_fn(
+            z_a2, z_b.detach(), gate_a=gate_a, return_latents=True
+        )
         loss2.backward()
         assert torch.allclose(loss1.detach(), loss2.detach(), atol=1e-6, rtol=0)
         assert torch.allclose(sh1.detach(), sh2.detach(), atol=1e-6, rtol=0)
@@ -61,8 +70,12 @@ class TestLossyMultimodalJEPALoss:
         loss_dead = loss_fn(z_a_dead, z_b_dead, gate_a=g_zero, gate_b=g_zero)
         loss_dead.backward()
         assert torch.isfinite(loss_dead)
-        assert z_a_dead.grad is not None and float(z_a_dead.grad.abs().max().item()) == 0.0
-        assert z_b_dead.grad is not None and float(z_b_dead.grad.abs().max().item()) == 0.0
+        assert (
+            z_a_dead.grad is not None and float(z_a_dead.grad.abs().max().item()) == 0.0
+        )
+        assert (
+            z_b_dead.grad is not None and float(z_b_dead.grad.abs().max().item()) == 0.0
+        )
 
     def test_preserves_private_factor_and_strips_curved_leakage(self):
         """Recovers private contact force where symmetric VICReg collapses and strips curved gravity leakage."""
@@ -80,8 +93,12 @@ class TestLossyMultimodalJEPALoss:
             0.15 * torch.randn(n, d_priv),
         )
         curved_grav = torch.cos(0.5 * math.pi * q) + 0.65 * (q.square() - 1.0)
-        obs_a = torch.cat((q + 0.04 * torch.randn_like(q), torch.randn(n, d_priv)), dim=-1)
-        obs_b = torch.cat((q + 0.04 * torch.randn_like(q), curved_grav + f_priv), dim=-1)
+        obs_a = torch.cat(
+            (q + 0.04 * torch.randn_like(q), torch.randn(n, d_priv)), dim=-1
+        )
+        obs_b = torch.cat(
+            (q + 0.04 * torch.randn_like(q), curved_grav + f_priv), dim=-1
+        )
 
         # 1. Symmetric VICReg collapses unshared private force.
         torch.manual_seed(123)
@@ -100,33 +117,52 @@ class TestLossyMultimodalJEPALoss:
         enc_b = nn.Sequential(nn.Linear(8, 48), nn.SiLU(), nn.Linear(48, 8))
         dec_a = nn.Linear(8, 8)
         dec_b = nn.Linear(8, 8)
-        loss_fn = LossyMultimodalJEPALoss(shared_dim=d_sh, huber_clip=1.8, gather_distributed=False)
+        loss_fn = LossyMultimodalJEPALoss(
+            shared_dim=d_sh, huber_clip=1.8, gather_distributed=False
+        )
         opt = torch.optim.AdamW(
-            [*enc_a.parameters(), *enc_b.parameters(), *dec_a.parameters(), *dec_b.parameters()],
+            [
+                *enc_a.parameters(),
+                *enc_b.parameters(),
+                *dec_a.parameters(),
+                *dec_b.parameters(),
+            ],
             lr=3.5e-3,
         )
         for _ in range(150):
             opt.zero_grad()
             loss, z_sh, z_pa, z_pb = loss_fn(
-                enc_a(obs_a[:n_tr]), enc_b(obs_b[:n_tr]), calib_mask_b=free_air[:n_tr], return_latents=True
+                enc_a(obs_a[:n_tr]),
+                enc_b(obs_b[:n_tr]),
+                calib_mask_b=free_air[:n_tr],
+                return_latents=True,
             )
-            rec = F.mse_loss(dec_a(torch.cat((z_sh.detach(), z_pa), -1)), obs_a[:n_tr]) + F.mse_loss(
-                dec_b(torch.cat((z_sh.detach(), z_pb), -1)), obs_b[:n_tr]
-            )
+            rec = F.mse_loss(
+                dec_a(torch.cat((z_sh.detach(), z_pa), -1)), obs_a[:n_tr]
+            ) + F.mse_loss(dec_b(torch.cat((z_sh.detach(), z_pb), -1)), obs_b[:n_tr])
             (loss + 4.0 * rec).backward()
             opt.step()
 
         loss_fn.eval()
         with torch.no_grad():
             zb_sym = sb(obs_b)
-            _, sh_all, _, pb_all = loss_fn(enc_a(obs_a), enc_b(obs_b), calib_mask_b=free_air, return_latents=True)
+            _, sh_all, _, pb_all = loss_fn(
+                enc_a(obs_a), enc_b(obs_b), calib_mask_b=free_air, return_latents=True
+            )
 
-        r2_sym_force = _r2_linear_probe(zb_sym[:n_tr, d_sh:], f_priv[:n_tr], zb_sym[n_tr:, d_sh:], f_priv[n_tr:])
-        r2_force = _r2_linear_probe(pb_all[:n_tr], f_priv[:n_tr], pb_all[n_tr:], f_priv[n_tr:])
+        r2_sym_force = _r2_linear_probe(
+            zb_sym[:n_tr, d_sh:], f_priv[:n_tr], zb_sym[n_tr:, d_sh:], f_priv[n_tr:]
+        )
+        r2_force = _r2_linear_probe(
+            pb_all[:n_tr], f_priv[:n_tr], pb_all[n_tr:], f_priv[n_tr:]
+        )
         r2_pose = _r2_linear_probe(sh_all[:n_tr], q[:n_tr], sh_all[n_tr:], q[n_tr:])
         air_tr, air_te = ~in_c[:n_tr], ~in_c[n_tr:]
         r2_grav_leak = _r2_linear_probe(
-            pb_all[:n_tr][air_tr], curved_grav[:n_tr][air_tr], pb_all[n_tr:][air_te], curved_grav[n_tr:][air_te]
+            pb_all[:n_tr][air_tr],
+            curved_grav[:n_tr][air_tr],
+            pb_all[n_tr:][air_te],
+            curved_grav[n_tr:][air_te],
         )
         assert r2_pose > 0.95
         assert r2_force > 0.85
@@ -140,7 +176,9 @@ class TestLossyMultimodalJEPALoss:
         z = torch.empty(n, 2).uniform_(-1.5, 1.5)
         is_contact = z[:, 0] < -0.4
         free_air = (~is_contact).float()
-        f_contact = torch.where(is_contact, (-0.4 - z[:, 0]) * 4.0, torch.zeros_like(z[:, 0])).unsqueeze(-1)
+        f_contact = torch.where(
+            is_contact, (-0.4 - z[:, 0]) * 4.0, torch.zeros_like(z[:, 0])
+        ).unsqueeze(-1)
         gravity = torch.cos(0.5 * math.pi * z[:, :1])
 
         z_a = torch.cat((z, torch.randn(n, 2)), dim=-1)
@@ -148,10 +186,16 @@ class TestLossyMultimodalJEPALoss:
         loss_fn = LossyMultimodalJEPALoss(shared_dim=2)
 
         _, _, _, pb_unmasked = loss_fn(z_a, z_b, return_latents=True)
-        _, _, _, pb_calibrated = loss_fn(z_a, z_b, calib_mask_b=free_air, return_latents=True)
+        _, _, _, pb_calibrated = loss_fn(
+            z_a, z_b, calib_mask_b=free_air, return_latents=True
+        )
 
-        r2_unmasked = _r2_linear_probe(pb_unmasked[:180], f_contact[:180], pb_unmasked[180:], f_contact[180:])
-        r2_calib = _r2_linear_probe(pb_calibrated[:180], f_contact[:180], pb_calibrated[180:], f_contact[180:])
+        r2_unmasked = _r2_linear_probe(
+            pb_unmasked[:180], f_contact[:180], pb_unmasked[180:], f_contact[180:]
+        )
+        r2_calib = _r2_linear_probe(
+            pb_calibrated[:180], f_contact[:180], pb_calibrated[180:], f_contact[180:]
+        )
         assert r2_calib > 0.92
         assert r2_calib > r2_unmasked + 0.25
 
@@ -200,27 +244,47 @@ class TestLossyMultimodalJEPALoss:
         za_global = torch.randn(16, 10, requires_grad=True)
         zb_global = torch.randn(16, 10, requires_grad=True)
 
-        single_fn = LossyMultimodalJEPALoss(shared_dim=4, huber_clip=1.7, gather_distributed=False)
-        loss_global, sh_g, pa_g, pb_g = single_fn(za_global, zb_global, return_latents=True)
+        single_fn = LossyMultimodalJEPALoss(
+            shared_dim=4, huber_clip=1.7, gather_distributed=False
+        )
+        loss_global, sh_g, pa_g, pb_g = single_fn(
+            za_global, zb_global, return_latents=True
+        )
         loss_global.backward()
 
         # Build rank-1's packed tensor input for the single fused all_gather call.
         ones_r1 = torch.ones((8, 1))
-        packed_r1 = torch.cat((za_global.detach()[8:], zb_global.detach()[8:], ones_r1, ones_r1, ones_r1, ones_r1), dim=-1)
+        packed_r1 = torch.cat(
+            (
+                za_global.detach()[8:],
+                zb_global.detach()[8:],
+                ones_r1,
+                ones_r1,
+                ones_r1,
+                ones_r1,
+            ),
+            dim=-1,
+        )
 
         za_r0 = za_global.detach()[:8].clone().requires_grad_(True)
         zb_r0 = zb_global.detach()[:8].clone().requires_grad_(True)
         calls = []
-        monkeypatch.setattr(mm_mod, "all_gather", lambda t: (calls.append(1) or [t, packed_r1]))
+        monkeypatch.setattr(
+            mm_mod, "all_gather", lambda t: calls.append(1) or [t, packed_r1]
+        )
         monkeypatch.setattr(mm_mod, "get_rank", lambda: 0)
 
-        ddp_fn = LossyMultimodalJEPALoss(shared_dim=4, huber_clip=1.7, gather_distributed=True)
+        ddp_fn = LossyMultimodalJEPALoss(
+            shared_dim=4, huber_clip=1.7, gather_distributed=True
+        )
         loss_r0, sh_r0, pa_r0, pb_r0 = ddp_fn(za_r0, zb_r0, return_latents=True)
         loss_r0.backward()
 
         assert len(calls) == 1
         assert torch.allclose(loss_global.detach(), loss_r0.detach(), atol=1e-6, rtol=0)
-        assert torch.allclose(single_fn._innov_scale, ddp_fn._innov_scale, atol=1e-6, rtol=0)
+        assert torch.allclose(
+            single_fn._innov_scale, ddp_fn._innov_scale, atol=1e-6, rtol=0
+        )
         assert torch.allclose(sh_g.detach()[:8], sh_r0.detach(), atol=1e-6, rtol=0)
         assert torch.allclose(pa_g.detach()[:8], pa_r0.detach(), atol=1e-6, rtol=0)
         assert torch.allclose(pb_g.detach()[:8], pb_r0.detach(), atol=1e-6, rtol=0)
