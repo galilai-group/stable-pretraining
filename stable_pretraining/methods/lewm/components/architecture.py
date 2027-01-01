@@ -6,6 +6,8 @@ Maes; see ``LICENSE`` in this directory and ``THIRD_PARTY_NOTICES.md``).
 ``einops`` calls were replaced by native reshapes.
 """
 
+from functools import lru_cache
+
 import torch
 from torch import nn
 import torch.nn.functional as F
@@ -69,6 +71,15 @@ class FeedForward(nn.Module):
         return self.net(x)
 
 
+@lru_cache
+def side_by_side_mask(n, T, causal, device, dtype):
+    """Mask for ``n`` sequences of length ``T`` in one row: each sees only itself."""
+    with torch.inference_mode(False):  # autograd may use the cached mask later
+        own = torch.ones(T, T, device=device)
+        see = torch.eye(n, device=device).kron(own.tril() if causal else own)
+        return see.log().to(dtype)  # 0 or -inf
+
+
 class Attention(nn.Module):
     """Scaled dot-product attention with causal masking."""
 
@@ -90,12 +101,21 @@ class Attention(nn.Module):
 
     def forward(self, x, causal=True):
         """X : (B, T, D)."""
+        B, T = x.shape[:2]
         x = self.norm(x)
         drop = self.dropout if self.training else 0.0
-        qkv = self.to_qkv(x).chunk(3, dim=-1)  # q, k, v: (B, heads, T, dim_head)
+        # Planners score many windows of a few frames, but PyTorch's fused GPU kernels
+        # compute at least 64 x 64 scores per sequence. So place n sequences side by side.
+        tracing = torch.compiler.is_compiling() or type(x) is not torch.Tensor
+        most = 1 if self.training or tracing else max(64 // T, 1)
+        n = next(n for n in range(most, 0, -1) if B % n == 0)
+        qkv = self.to_qkv(x).reshape(B // n, n * T, -1).chunk(3, dim=-1)
         q, k, v = (t.unflatten(-1, (self.heads, -1)).transpose(1, 2) for t in qkv)
-        out = F.scaled_dot_product_attention(q, k, v, dropout_p=drop, is_causal=causal)
-        out = out.transpose(1, 2).flatten(2)
+        mask = side_by_side_mask(n, T, causal, q.device, q.dtype) if n > 1 else None
+        out = F.scaled_dot_product_attention(
+            q, k, v, attn_mask=mask, dropout_p=drop, is_causal=causal and n == 1
+        )
+        out = out.transpose(1, 2).reshape(B, T, -1)
         return self.to_out(out)
 
 
