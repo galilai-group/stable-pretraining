@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Releases &#8212; stable-pretraining 0.1.dev1+g00a26ca6f documentation</title>
+    <title>Releases &#8212; stable-pretraining 0.1.dev1+g8d43d3218 documentation</title>
   
   
   
@@ -43,7 +43,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../_static/documentation_options.js?v=206e4600"></script>
+    <script src="../_static/documentation_options.js?v=74f25a3f"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -181,7 +181,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g00a26ca6f documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+g8d43d3218 documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -661,6 +661,10 @@ in PyTorch, unless you changed <code class="docutils literal notranslate"><span 
 <li><p>A <code class="docutils literal notranslate"><span class="pre">Speed</span></code> section in the log lists what was chosen, and the reason.</p></li>
 </ul>
 </li>
+<li><p>Planning with <code class="docutils literal notranslate"><span class="pre">LeWM</span></code> is faster (2 times on a T4, 1.5 times on an A100), with the same
+costs up to rounding. The predictor attends to many short windows at once, as PyTorch’s
+GPU kernels compute at least 64 x 64 scores for each. <code class="docutils literal notranslate"><span class="pre">get_cost</span></code> keeps the image
+embeddings in <code class="docutils literal notranslate"><span class="pre">info_dict</span></code>, so pass a new dict for new images.</p></li>
 <li><p>New callback <code class="docutils literal notranslate"><span class="pre">MFUMonitor</span></code>: logs model FLOPs utilization, samples/s, step time and
 how often the GPU runs out of work, and warns whether data, Python or the network is
 the cause. FLOPs are counted once; after that it never waits for the GPU.</p>
