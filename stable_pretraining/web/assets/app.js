@@ -10,6 +10,8 @@
     runs: new Map(),         // run_id -> sidecar summary
     metrics: new Map(),      // run_id -> {metrics: {name: {step, epoch, y}}}
     media: new Map(),        // run_id -> [event, ...]  (parsed media.jsonl)
+    labels: new Map(),       // labels for the selected, filtered runs
+    listLabels: new Map(),   // labels for the sidebar, including unselected runs
     visible: new Set(),      // visible run_ids
     charts: new Map(),       // metric_name -> {panel, plot, configKey}
     mediaPanels: new Map(),  // tag -> {panel, type, step}
@@ -23,7 +25,7 @@
     detailRunId: null,       // run currently shown in the modal
     detailFilter: '',
     filters: [],             // [{key, values: [string,...]}], AND across, OR within
-    expandedMetrics: new Set(),  // metric tree paths the user has expanded (closed by default)
+    expandedMetrics: new Map(),  // explicit open/closed choices by metric path
     openSidebarGroups: new Set(), // sidebar group keys the user has expanded
     theme: 'dark',
     activeTab: 'figures',   // 'figures' | 'out' | 'err' | 'table'
@@ -51,6 +53,7 @@
   let _scatterPlot = null;
 
   const SYNC_KEY = 'sptweb-x';
+  const AXIS_FONT = `12px ${cssVar('mono')}`;
 
   // Virtual scroll state — set by renderRunList when the flat list is large.
   const VSCROLL_THRESHOLD = 300;
@@ -75,7 +78,7 @@
     + '<path d="M14 9.5A6 6 0 1 1 6.5 2a4.5 4.5 0 0 0 7.5 7.5z"/>'
     + '</svg>';
 
-  function themeColor(name) {
+  function cssVar(name) {
     return getComputedStyle(document.documentElement).getPropertyValue(`--${name}`).trim();
   }
 
@@ -88,7 +91,7 @@
     // Force chart rebuild: configKey reset triggers fresh uPlot creation
     // which picks up the new themed colors via getComputedStyle.
     for (const e of state.charts.values()) e.configKey = '';
-    colorCache.clear();
+    state._lastListKey = null;
     if (state.runs.size > 0) renderRunList();
     if (state.detailRunId) renderDetail();
     scheduleRerender();
@@ -195,7 +198,7 @@
     if (tcsEl) tcsEl.value = state.tableColSearch;
     const hsBtn = document.getElementById('table-hide-same');
     if (hsBtn) {
-      hsBtn.textContent = state.tableHideSame ? 'show same' : 'hide same';
+      hsBtn.textContent = state.tableHideSame ? 'Show all' : 'Hide identical';
       hsBtn.classList.toggle('active', state.tableHideSame);
     }
     // Apply active tab to DOM directly — calling setActiveTab() would fire
@@ -220,8 +223,8 @@
       const r = state.runs.get(id);
       return r && r.has_media;
     });
-    await Promise.all([...needMetrics.map(fetchMetrics), ...needMedia.map(fetchMedia)]);
     renderRunList();
+    await Promise.all([...needMetrics.map(fetchMetrics), ...needMedia.map(fetchMedia)]);
     scheduleRerender();
     if (state.activeTab === 'out' || state.activeTab === 'err') {
       await refreshLogStreamsForVisibleRuns();
@@ -229,25 +232,32 @@
     }
   }
 
-  // ---- color: stable hash → HSL ----------------------------------------
+  function runTitle(id) {
+    const name = state.runs.get(id)?.display_name;
+    return name && name !== id ? `${name}\n${id}` : id;
+  }
 
-  const colorCache = new Map();
-  function runColor(id) {
-    let c = colorCache.get(id);
-    if (c) return c;
-    let h = 2166136261;
-    for (let i = 0; i < id.length; i++) {
-      h ^= id.charCodeAt(i);
-      h = Math.imul(h, 16777619);
+  // Keep each selected run's slot while other runs are added or removed.
+  const colorSlots = new Map();
+  const hues = [211, 28, 160, 331, 261, 49, 187, 4, 97, 296];
+  function assignRunColors() {
+    for (const id of colorSlots.keys()) {
+      if (!state.visible.has(id)) colorSlots.delete(id);
     }
-    const hue = Math.abs(h) % 360;
-    // Brighter on dark, slightly darker/saturated on light for contrast.
-    const isLight = state.theme === 'light';
-    const sat = isLight ? '70%' : '75%';
-    const lum = isLight ? '42%' : '62%';
-    c = `hsl(${hue} ${sat} ${lum})`;
-    colorCache.set(id, c);
-    return c;
+    const used = new Set(colorSlots.values());
+    let slot = 0;
+    for (const id of state.visible) {
+      if (colorSlots.has(id)) continue;
+      while (used.has(slot)) slot++;
+      colorSlots.set(id, slot++);
+    }
+  }
+
+  function runColor(id) {
+    const slot = colorSlots.get(id);
+    if (slot == null) return 'var(--muted)';
+    const hue = (hues[slot % hues.length] + Math.floor(slot / hues.length) * 137.508) % 360;
+    return state.theme === 'light' ? `hsl(${hue} 76% 36%)` : `hsl(${hue} 80% 68%)`;
   }
 
   // ---- API --------------------------------------------------------------
@@ -391,6 +401,7 @@
     // the full id covers searching by the bare hash, by the date/time prefix,
     // or by any path fragment. Also search run_dir (absolute path), tags,
     // notes, hparams keys+values, and summary values.
+    if ((run.display_name || '').toLowerCase().includes(q)) return true;
     if ((run.run_id || '').toLowerCase().includes(q)) return true;
     if ((run.run_dir || '').toLowerCase().includes(q)) return true;
     if ((run.status || '').toLowerCase().includes(q)) return true;
@@ -534,8 +545,9 @@
         sortKeys.add(`summary.${k}`);
       }
     }
-    fillSelect('group-by', ['', ...[...groupKeys].sort()], state.groupBy, v => v || 'none');
-    fillSelect('sort-by', [...sortKeys].sort(), state.sortBy);
+    fillSelect('group-by', ['', ...[...groupKeys].sort()], state.groupBy, v => v || 'None');
+    fillSelect('sort-by', [...sortKeys].sort(), state.sortBy,
+      v => ({ created_at: 'Created', run_id: 'Run ID', status: 'Status' })[v] || v);
   }
 
   function fillSelect(id, options, current, label) {
@@ -713,23 +725,25 @@
     }
     row.appendChild(dot);
 
-    // Name column: primary display_name + optional dimmed run_id hint.
     const nameWrap = document.createElement('div');
     nameWrap.className = 'run-name';
 
     const displayEl = document.createElement('div');
     displayEl.className = 'run-display-name';
-    displayEl.textContent = r.display_name || r.run_id;
-    displayEl.title = `${r.run_id}\n${r.run_dir || ''}`;
+    displayEl.textContent = state.listLabels.get(r.run_id);
+    displayEl.title = runTitle(r.run_id);
     nameWrap.appendChild(displayEl);
 
-    // Show run_id as a hint only when it differs from the display name
-    // (i.e. the path has been shortened, or a custom name was set).
-    if (r.display_name && r.display_name !== r.run_id) {
+    const meta = document.createElement('div');
+    meta.className = 'run-meta';
+    nameWrap.appendChild(meta);
+    const description = [r.hparams?.method, r.hparams?.dataset].filter(Boolean).join(' · ');
+    if (description || (r.display_name && r.display_name !== r.run_id)) {
       const hint = document.createElement('div');
       hint.className = 'run-id-hint';
-      hint.textContent = r.run_id;
-      nameWrap.appendChild(hint);
+      hint.textContent = description || r.run_id;
+      hint.title = r.run_id;
+      meta.appendChild(hint);
     }
 
     // Double-click on the display name starts inline editing.
@@ -750,13 +764,16 @@
         const val = input.value.trim();
         input.replaceWith(displayEl);
         if (val && val !== prev) {
-          displayEl.textContent = val;
-          const run = state.runs.get(r.run_id);
-          if (run) run.display_name = val;
+          const rename = name => {
+            const run = state.runs.get(r.run_id);
+            if (!run) return;
+            run.display_name = name;
+            renderRunList();
+            scheduleRerender();
+          };
+          rename(val);
           patchRunMeta(r.run_id, { display_name: val }).catch(err => {
-            displayEl.textContent = prev;
-            const cur = state.runs.get(r.run_id);
-            if (cur) cur.display_name = prev;
+            rename(prev);
             showToast(`Rename failed — ${err.message || 'server error'}`);
           });
         }
@@ -775,7 +792,7 @@
       const es = effectiveStatus(r);
       st.className = `run-status ${es}`;
       st.textContent = es;
-      row.appendChild(st);
+      meta.appendChild(st);
     }
 
     if (r.status === 'running' || r.ended_at) {
@@ -783,7 +800,7 @@
       dur.className = 'run-dur';
       dur.dataset.runId = r.run_id;
       dur.textContent = fmtRunDur(r) || '';
-      row.appendChild(dur);
+      meta.appendChild(dur);
     }
 
     const info = document.createElement('button');
@@ -807,9 +824,13 @@
     const el = document.getElementById('run-list');
     const q = state.search.toLowerCase();
     const filtered = [...state.runs.values()].filter(r => passesFilters(r) && matches(r, q));
+    state.listLabels = runLabels(filtered);
+    state.labels = runLabels(effectivelyVisible().map(id => state.runs.get(id)));
+    assignRunColors();
     const sorted = sortRuns(filtered);
     const { groups, ungrouped } = partitionRuns(sorted);
 
+    document.getElementById('selected-count').textContent = `${state.visible.size} selected`;
     document.getElementById('run-count').textContent =
       `${state.runs.size} run${state.runs.size === 1 ? '' : 's'}` +
       (filtered.length !== state.runs.size ? ` (${filtered.length} shown)` : '');
@@ -841,6 +862,8 @@
         if (!row) continue;
         row.classList.toggle('visible', state.visible.has(r.run_id));
         row.classList.toggle('loading', _loading.has(r.run_id));
+        const dot = row.querySelector('.run-dot:not(.stale)');
+        if (dot) dot.style.background = runColor(r.run_id);
       }
       return;
     }
@@ -931,6 +954,7 @@
         const r = state.runs.get(id);
         return r && r.has_media;
       });
+      renderRunList();
       await Promise.all([
         ...needMetrics.map(fetchMetrics),
         ...needMedia.map(fetchMedia),
@@ -966,15 +990,13 @@
     }
     const all = [...names].sort();
     const q = (state.metricSearch || '').trim().toLowerCase();
-    if (!q) return all;
-    const filtered = all.filter(n => n.toLowerCase().includes(q));
-    // Update the "M of N matches" status if the input exists.
     const status = document.getElementById('metric-search-status');
-    if (status) {
-      status.textContent = filtered.length === all.length
-        ? `${all.length}`
-        : `${filtered.length} / ${all.length} match`;
+    if (!q) {
+      status.textContent = '';
+      return all;
     }
+    const filtered = all.filter(n => n.toLowerCase().includes(q));
+    status.textContent = `${filtered.length} / ${all.length}`;
     return filtered;
   }
 
@@ -1028,8 +1050,9 @@
         const path = pathPrefix ? `${pathPrefix}/${item.key}` : item.key;
         const det = document.createElement('details');
         det.className = 'metric-group';
-        // Closed by default; track explicit user expansion in the set.
-        det.open = state.expandedMetrics.has(path);
+        const count = countLeaves(item.node);
+        det.open = state.expandedMetrics.get(path) ??
+          (['fit', 'train', 'eval', 'val'].includes(path) && count <= 6);
 
         const sm = document.createElement('summary');
         const lab = document.createElement('span');
@@ -1037,7 +1060,7 @@
         lab.textContent = item.key;
         const cnt = document.createElement('span');
         cnt.className = 'metric-group-count';
-        cnt.textContent = `(${countLeaves(item.node)})`;
+        cnt.textContent = `(${count})`;
         sm.appendChild(lab);
         sm.appendChild(cnt);
         det.appendChild(sm);
@@ -1046,8 +1069,8 @@
         body.className = 'metric-group-body';
         det.appendChild(body);
         det.addEventListener('toggle', () => {
-          if (det.open) state.expandedMetrics.add(path);
-          else state.expandedMetrics.delete(path);
+          state.expandedMetrics.set(path, det.open);
+          if (det.open) resizeCharts();
         });
 
         parent.appendChild(det);
@@ -1090,14 +1113,21 @@
     const mediaTags = visibleMediaTags();
     const allTags = [...new Set([...metrics, ...mediaTags.keys()])];
 
-    if (allTags.length === 0 && state.combinedCharts.length === 0) {
+    if (!allTags.length && (!state.labels.size || !state.combinedCharts.length)) {
       for (const { plot } of state.charts.values()) plot?.destroy();
       state.charts.clear();
       for (const { panel } of state.mediaPanels.values()) panel.remove();
       state.mediaPanels.clear();
       state._lastTreeKey = null; // force rebuild next time we leave overview
       if (_scatterPlot) { _scatterPlot.destroy(); _scatterPlot = null; }
-      renderOverview(root);
+      if (state.metricSearch.trim() && effectivelyVisible().length) {
+        const empty = document.createElement('div');
+        empty.className = 'empty-state';
+        empty.textContent = 'No matching metrics. Try a different search.';
+        root.replaceChildren(empty);
+      } else {
+        renderOverview(root);
+      }
       return;
     }
 
@@ -1160,7 +1190,9 @@
       root.prepend(combinedSection);
     }
 
-    for (const name of metrics) updateChart(name);
+    for (const name of metrics) {
+      try { updateChart(name); } catch (e) { console.error('chart', name, e); }
+    }
     for (const tag of mediaTags.keys()) updateMediaPanel(tag);
     updateScatterSection(root);
   }
@@ -1322,8 +1354,8 @@
       dot.style.background = runColor(run.run_id);
       const lbl = document.createElement('span');
       lbl.className = 'rt-run-label';
-      lbl.textContent = run.display_name || run.run_id;
-      lbl.title = run.run_id;
+      lbl.textContent = state.labels.get(run.run_id);
+      lbl.title = runTitle(run.run_id);
       idTd.append(dot, lbl);
       tr.appendChild(idTd);
 
@@ -1357,10 +1389,10 @@
     off.width  = srcCanvas.width + PAD * 2;
     off.height = srcCanvas.height + TITLE_H + PAD * 2;
     const ctx = off.getContext('2d');
-    ctx.fillStyle = themeColor('surface') || '#11151c';
+    ctx.fillStyle = cssVar('surface');
     ctx.fillRect(0, 0, off.width, off.height);
-    ctx.font = `bold ${Math.round(13 * dpr)}px ui-monospace, SFMono-Regular, Menlo, monospace`;
-    ctx.fillStyle = themeColor('text-strong') || '#f1f5f9';
+    ctx.font = `600 ${Math.round(16 * dpr)}px ${cssVar('sans')}`;
+    ctx.fillStyle = cssVar('text-strong');
     ctx.fillText(displayName || metricName, PAD, PAD + Math.round(15 * dpr));
     ctx.drawImage(srcCanvas, PAD, TITLE_H + PAD);
     const fileName = (displayName || metricName).replace(/[/\\:*?"<>|]/g, '_') + '.png';
@@ -1427,7 +1459,7 @@
     dlBtn.className = 'chart-download-btn icon-btn';
     dlBtn.type = 'button';
     dlBtn.title = 'download chart as PNG';
-    dlBtn.textContent = '⬇';
+    dlBtn.textContent = '↓';
     dlBtn.addEventListener('click', () => downloadChartPNG(fullName, displayName || fullName));
     title.appendChild(dlBtn);
     const resetBtn = document.createElement('button');
@@ -1544,7 +1576,7 @@
     // user sees as a jump back to the top. Reusing the existing element
     // and just swapping ``.src`` keeps dimensions stable across ticks.
     const body = entry.panel.querySelector('.media-body');
-    if (!entry.rowEls) entry.rowEls = new Map(); // runId -> {row, head, stepEl, mediaEl, type, captionEl}
+    if (!entry.rowEls) entry.rowEls = new Map(); // runId -> {row, dot, lab, stepEl, mediaEl, type, captionEl}
 
     const seen = new Set();
     for (const { runId, events } of perRun) {
@@ -1565,21 +1597,22 @@
         head.className = 'media-row-head';
         const dot = document.createElement('span');
         dot.className = 'run-dot';
-        dot.style.background = runColor(runId);
         head.appendChild(dot);
         const lab = document.createElement('span');
         lab.className = 'media-row-label';
-        lab.textContent = runId;
-        lab.title = runId;
         head.appendChild(lab);
         const stepEl = document.createElement('span');
         stepEl.className = 'media-row-step';
         head.appendChild(stepEl);
         row.appendChild(head);
         body.appendChild(row);
-        r = { row, head, stepEl, mediaEl: null, type: null, captionEl: null };
+        r = { row, dot, lab, stepEl, mediaEl: null, type: null, captionEl: null };
         entry.rowEls.set(runId, r);
       }
+
+      r.dot.style.background = runColor(runId);
+      r.lab.textContent = state.labels.get(runId);
+      r.lab.title = runTitle(runId);
 
       if (chosen) {
         r.stepEl.textContent = `@${chosen.step}`;
@@ -1594,9 +1627,6 @@
           if (r.mediaEl.dataset.spurl !== url) {
             r.mediaEl.src = url;
             r.mediaEl.dataset.spurl = url;
-            if (chosen.type === 'image') {
-              r.mediaEl.alt = `${runId} @ step ${chosen.step}`;
-            }
           }
         } else {
           if (r.mediaEl) r.mediaEl.remove();
@@ -1611,15 +1641,9 @@
             mediaEl = document.createElement('img');
             mediaEl.loading = 'lazy';
             mediaEl.decoding = 'async';
-            mediaEl.alt = `${runId} @ step ${chosen.step}`;
-            // Click → open in fullscreen lightbox. Videos already have
-            // a native fullscreen button via ``controls``; this gives
-            // images parity.
             mediaEl.addEventListener('click', () => {
-              const cap = chosen.caption
-                ? `${runId} @ step ${chosen.step} — ${chosen.caption}`
-                : `${runId} @ step ${chosen.step}`;
-              openLightbox(mediaEl.src, cap);
+              const caption = r.captionEl?.textContent;
+              openLightbox(mediaEl.src, caption ? `${mediaEl.alt} — ${caption}` : mediaEl.alt);
             });
           }
           mediaEl.className = 'media-content';
@@ -1628,6 +1652,9 @@
           r.row.appendChild(mediaEl);
           r.mediaEl = mediaEl;
           r.type = chosen.type;
+        }
+        if (chosen.type === 'image') {
+          r.mediaEl.alt = `${r.lab.textContent} @ step ${chosen.step}`;
         }
         // Caption (create / update / remove)
         if (chosen.caption) {
@@ -1722,19 +1749,19 @@
       const arr = new Array(xs.length).fill(null);
       for (let i = 0; i < s.xs.length; i++) arr[xIdx.get(s.xs[i])] = s.ys[i];
       data.push(emaSmooth(arr, state.smoothing));
-      let label = s.id;
+      let label = state.labels.get(s.id);
       if (gKey) {
         const run = state.runs.get(s.id);
         const gv = run ? valueAt(run, state.groupBy) : null;
         const gShown = gv == null || gv === '' ? '(none)' : String(gv);
-        label = `${gKey}=${gShown} · ${s.id}`;
+        label = `${gKey}=${gShown} · ${label}`;
       }
       seriesCfg.push({
         label,
-        runId: s.id, // used by the in-chart tooltip as the row label
+        runId: s.id,
         stroke: runColor(s.id),
-        width: 1.6,
-        points: { show: false },
+        width: 1.8,
+        points: { show: u => u.data[0].length === 1, size: 7 },
         spanGaps: true,
       });
     }
@@ -1743,7 +1770,7 @@
       const raw = s.ys.filter(v => v != null && isFinite(v));
       const lastVal = raw.length ? raw[raw.length - 1] : null;
       const bestVal = raw.length ? (lower ? Math.min(...raw) : Math.max(...raw)) : null;
-      return { id: s.id, lastVal, bestVal };
+      return { lastVal, bestVal };
     });
     return { data, seriesCfg, runIds: series.map(s => s.id), seriesStats };
   }
@@ -1776,7 +1803,7 @@
   function buildCombinedChartData(metricNames, runIds) {
     const series = [];
     const xUnion = new Set();
-    const multiRun = runIds.length > 1;
+    const dashes = [[], [7, 4], [2, 3], [7, 3, 2, 3]];
     for (const metricName of metricNames) {
       for (const id of runIds) {
         const m = state.metrics.get(id);
@@ -1805,13 +1832,13 @@
       const arr = new Array(xs.length).fill(null);
       for (let i = 0; i < s.xs.length; i++) arr[xIdx.get(s.xs[i])] = s.ys[i];
       data.push(emaSmooth(arr, state.smoothing));
-      const label = multiRun ? `${s.metricName} · ${s.id}` : s.metricName;
       seriesCfg.push({
-        label,
-        runId: label,
-        stroke: runColor(multiRun ? `${s.metricName}:${s.id}` : s.metricName),
-        width: 1.6,
-        points: { show: false },
+        label: `${s.metricName} · ${state.labels.get(s.id)}`,
+        runId: s.id,
+        stroke: runColor(s.id),
+        dash: dashes[metricNames.indexOf(s.metricName) % dashes.length],
+        width: 1.8,
+        points: { show: u => u.data[0].length === 1, size: 7 },
         spanGaps: true,
       });
     }
@@ -1819,8 +1846,7 @@
       const raw = s.ys.filter(v => v != null && isFinite(v));
       const lastVal = raw.length ? raw[raw.length - 1] : null;
       const bestVal = raw.length ? Math.max(...raw) : null;
-      const label = multiRun ? `${s.metricName} · ${s.id}` : s.metricName;
-      return { id: label, lastVal, bestVal };
+      return { lastVal, bestVal };
     });
     return { data, seriesCfg, seriesStats };
   }
@@ -1855,7 +1881,7 @@
     dlBtn.className = 'chart-download-btn icon-btn';
     dlBtn.type = 'button';
     dlBtn.title = 'download chart as PNG';
-    dlBtn.textContent = '⬇';
+    dlBtn.textContent = '↓';
     dlBtn.addEventListener('click', () => {
       downloadChartPNG('__combined__/' + combinedId, 'Combined: ' + shortNames.join(', '));
     });
@@ -1899,7 +1925,7 @@
       }
       container.appendChild(entry.panel);
       const { data, seriesCfg, seriesStats } = buildCombinedChartData(combined.metrics, visibleIds);
-      const configKey = JSON.stringify([visibleIds, combined.metrics, state.xAxis, state.logY, state.theme]);
+      const configKey = JSON.stringify([seriesCfg, combined.metrics, state.xAxis, state.logY, state.theme]);
       if (seriesCfg.length <= 1) {
         if (entry.plot) { entry.plot.destroy(); entry.plot = null; entry.configKey = ''; }
         updateAnnotTable(key, entry, [], []);
@@ -1993,7 +2019,7 @@
             if (kIdx < 0) continue;
             const y = arr[kIdx];
             const color = typeof s.stroke === 'function' ? s.stroke(u, i) : s.stroke;
-            rows.push({ color, label: s.runId || s.label || '', value: y });
+            rows.push({ color, label: s.label, value: y });
           }
           if (rows.length === 0) {
             tip.style.display = 'none';
@@ -2052,9 +2078,18 @@
     };
   }
 
+  // Canvas labels need a repaint if the first draw used a fallback font.
+  function redrawAfterFonts(plot) {
+    if (document.fonts.status === 'loading') {
+      document.fonts.ready.then(() => {
+        if (plot.root.isConnected) plot.redraw();
+      });
+    }
+  }
+
   function makeUplotOpts(name, width, seriesCfg, resetBtn) {
-    const muted = themeColor('muted') || '#8aa0b8';
-    const grid = themeColor('grid') || '#1f2630';
+    const muted = cssVar('muted');
+    const grid = cssVar('grid');
     return {
       width,
       height: 240,
@@ -2068,16 +2103,29 @@
       },
       scales: {
         x: { time: false },
-        y: { distr: state.logY ? 3 : 1 },
+        y: {
+          distr: state.logY ? 3 : 1,
+          // uPlot loops forever when a linear scale collapses to min == max
+          // (leeoniya/uPlot#1084); widen near-constant series first. It already
+          // handles exactly constant ones.
+          range: state.logY ? undefined : (u, min, max) => {
+            if (min != null && max != null && min !== max && max - min <= Math.abs(max) * 1e-5) {
+              const pad = Math.max(Math.abs(max) * 1e-3, 1e-9);
+              return [min - pad, max + pad];
+            }
+            return uPlot.rangeNum(min, max, 0.1, true);
+          },
+        },
       },
       axes: [
-        { stroke: muted, grid: { stroke: grid, width: 1 }, ticks: { stroke: grid } },
-        { stroke: muted, grid: { stroke: grid, width: 1 }, ticks: { stroke: grid } },
+        { font: AXIS_FONT, stroke: muted, grid: { stroke: grid, width: 1 }, ticks: { stroke: grid } },
+        { font: AXIS_FONT, stroke: muted, grid: { stroke: grid, width: 1 }, ticks: { stroke: grid } },
       ],
       series: seriesCfg,
       legend: { show: false },
       plugins: [tooltipPlugin()],
       hooks: {
+        ready: [redrawAfterFonts],
         setScale: [
           (u, key) => {
             if (!resetBtn || key !== 'x') return;
@@ -2108,11 +2156,11 @@
     // Header row
     const hdr = document.createElement('div');
     hdr.className = 'chart-annot-row chart-annot-header';
-    hdr.innerHTML = '<span></span><span></span><span>last</span><span>' + (lower ? 'min' : 'max') + '</span>';
+    hdr.innerHTML = '<span></span><span>Run</span><span>last</span><span>' + (lower ? 'min' : 'max') + '</span>';
     annot.appendChild(hdr);
 
     for (let i = 0; i < seriesStats.length; i++) {
-      const { id, lastVal, bestVal } = seriesStats[i];
+      const { lastVal, bestVal } = seriesStats[i];
       const seriesIdx = i + 1;
       const s = seriesCfg[seriesIdx];
       if (!s) continue;
@@ -2121,7 +2169,7 @@
 
       const row = document.createElement('div');
       row.className = 'chart-annot-row' + (isBest ? ' annot-best' : '');
-      row.title = id;
+      row.title = runTitle(s.runId);
 
       const dot = document.createElement('span');
       dot.className = 'annot-dot';
@@ -2129,7 +2177,7 @@
 
       const label = document.createElement('span');
       label.className = 'annot-label';
-      label.textContent = id.split('/').pop() || id;
+      label.textContent = s.label;
 
       const lastEl = document.createElement('span');
       lastEl.className = 'annot-val';
@@ -2168,7 +2216,7 @@
       return;
     }
 
-    const configKey = JSON.stringify([runIds, state.xAxis, state.logY, state.groupBy, state.theme]);
+    const configKey = JSON.stringify([seriesCfg, state.xAxis, state.logY, state.theme]);
 
     if (entry.plot && entry.configKey === configKey) {
       entry.plot.setData(data);
@@ -2227,9 +2275,8 @@
     const wrap = document.createElement('div');
     wrap.className = 'status-bars';
     const colors = {
-      completed: '#34d399', running: '#22d3ee',
-      stale: '#f59e0b',
-      failed: '#f87171', unknown: '#6b7280',
+      completed: 'var(--good)', running: 'var(--accent)',
+      stale: 'var(--warn)', failed: 'var(--bad)',
     };
     const order = ['completed', 'running', 'stale', 'failed'];
     const seen = new Set(Object.keys(counts));
@@ -2250,7 +2297,7 @@
       const fill = document.createElement('div');
       fill.className = 'status-bar-fill';
       fill.style.width = `${pct}%`;
-      fill.style.background = colors[s] || '#6b7280';
+      fill.style.background = colors[s] || 'var(--muted)';
       track.appendChild(fill);
       const cnt = document.createElement('div');
       cnt.className = 'status-bar-count';
@@ -2273,7 +2320,7 @@
     const cloud = document.createElement('div');
     cloud.className = 'tag-cloud';
     if (tagCounts.size === 0) {
-      cloud.style.color = '#6b7280';
+      cloud.style.color = 'var(--muted)';
       cloud.style.fontSize = '12px';
       cloud.textContent = 'no tags';
       return cloud;
@@ -2307,7 +2354,7 @@
     return cloud;
   }
 
-  function makeRecentRunItem(r) {
+  function makeRecentRunItem(r, label) {
     const row = document.createElement('div');
     row.className = 'recent-run';
     const dot = document.createElement('div');
@@ -2323,8 +2370,8 @@
     row.appendChild(dot);
     const name = document.createElement('div');
     name.className = 'recent-run-name';
-    name.textContent = r.display_name || r.run_id;
-    name.title = `${r.run_id}\n${r.run_dir || ''}`;
+    name.textContent = label;
+    name.title = runTitle(r.run_id);
     row.appendChild(name);
     if (r.status) {
       const st = document.createElement('div');
@@ -2366,12 +2413,13 @@
     const bars = uPlot.paths.bars
       ? uPlot.paths.bars({ size: [0.7, 80], align: 0 })
       : undefined;
-    const muted  = themeColor('muted')  || '#8aa0b8';
-    const grid   = themeColor('grid')   || '#1f2630';
-    const accent = themeColor('accent') || '#22d3ee';
-    const bad    = themeColor('bad')    || '#f87171';
-    const warn   = themeColor('warn')   || '#f59e0b';
+    const muted  = cssVar('muted');
+    const grid   = cssVar('grid');
+    const accent = cssVar('accent');
+    const bad    = cssVar('bad');
+    const warn   = cssVar('warn');
     new uPlot({
+      hooks: { ready: [redrawAfterFonts] },
       width, height: 180,
       cursor: { drag: { x: false, y: false } },
       scales: {
@@ -2380,7 +2428,7 @@
       },
       axes: [
         {
-          stroke: muted,
+          font: AXIS_FONT, stroke: muted,
           grid: { stroke: grid, width: 1 },
           ticks: { stroke: grid },
           values: (_, ticks) => ticks.map(t => {
@@ -2389,7 +2437,7 @@
           }),
         },
         {
-          stroke: muted,
+          font: AXIS_FONT, stroke: muted,
           grid: { stroke: grid, width: 1 },
           ticks: { stroke: grid },
           size: 40,
@@ -2488,8 +2536,8 @@
     // Shared x-axis: deduplicated, sorted numeric x-values across all runs.
     const allXVals = [...new Set(validRuns.map(r => getScatterVal(r, xKey)))].sort((a, b) => a - b);
 
-    const muted = themeColor('muted') || '#8aa0b8';
-    const grid  = themeColor('grid')  || '#1f2630';
+    const muted = cssVar('muted');
+    const grid  = cssVar('grid');
 
     const series = [{ label: '' }];
     const data   = [allXVals];
@@ -2502,7 +2550,7 @@
       yArr[xi] = yv;
       const color = runColor(r.run_id);
       series.push({
-        label: r.display_name || r.run_id,
+        label: state.labels.get(r.run_id),
         stroke: color, fill: color,
         paths: () => null,
         points: { show: true, size: 8, fill: color, stroke: color },
@@ -2512,18 +2560,21 @@
 
     const width = plotDiv.clientWidth || 600;
     _scatterPlot = new uPlot({
+      hooks: { ready: [redrawAfterFonts] },
       width, height: 260,
       cursor: { drag: { x: false, y: false } },
       scales: { x: { time: false }, y: {} },
       axes: [
         {
           label: xKey.replace(/^(summary|hparams)\./, ''),
-          stroke: muted, grid: { stroke: grid, width: 1 }, ticks: { stroke: grid },
+          labelFont: `500 13px ${cssVar('sans')}`,
+          font: AXIS_FONT, stroke: muted, grid: { stroke: grid, width: 1 }, ticks: { stroke: grid },
           size: 50,
         },
         {
           label: yKey.replace(/^(summary|hparams)\./, ''),
-          stroke: muted, grid: { stroke: grid, width: 1 }, ticks: { stroke: grid },
+          labelFont: `500 13px ${cssVar('sans')}`,
+          font: AXIS_FONT, stroke: muted, grid: { stroke: grid, width: 1 }, ticks: { stroke: grid },
           size: 60,
         },
       ],
@@ -2641,11 +2692,11 @@
 
     const cards = document.createElement('div');
     cards.className = 'stat-cards';
-    cards.appendChild(statCard('total runs', allRuns.length, themeColor('text-strong')));
-    cards.appendChild(statCard('running',   counts.running   || 0, themeColor('accent')));
-    if (counts.stale) cards.appendChild(statCard('stale', counts.stale, themeColor('warn')));
-    cards.appendChild(statCard('completed', counts.completed || 0, themeColor('good')));
-    cards.appendChild(statCard('failed',    counts.failed    || 0, themeColor('bad')));
+    cards.appendChild(statCard('total runs', allRuns.length, cssVar('text-strong')));
+    cards.appendChild(statCard('running',   counts.running   || 0, cssVar('accent')));
+    if (counts.stale) cards.appendChild(statCard('stale', counts.stale, cssVar('warn')));
+    cards.appendChild(statCard('completed', counts.completed || 0, cssVar('good')));
+    cards.appendChild(statCard('failed',    counts.failed    || 0, cssVar('bad')));
     wrap.appendChild(cards);
 
     const activity = document.createElement('div');
@@ -2671,7 +2722,8 @@
     const sortedByTime = allRuns.slice()
       .sort((a, b) => (b.created_at || 0) - (a.created_at || 0))
       .slice(0, 10);
-    for (const r of sortedByTime) rl.appendChild(makeRecentRunItem(r));
+    const labels = runLabels(sortedByTime);
+    for (const r of sortedByTime) rl.appendChild(makeRecentRunItem(r, labels.get(r.run_id)));
     recent.appendChild(rl);
     row.appendChild(recent);
 
@@ -2835,7 +2887,7 @@
     if (!r) return closeDetail();
 
     document.getElementById('detail-dot').style.background = runColor(r.run_id);
-    document.getElementById('detail-title').textContent = r.display_name || r.run_id;
+    document.getElementById('detail-title').textContent = state.listLabels.get(r.run_id) || state.labels.get(r.run_id) || r.run_id;
 
     const body = document.getElementById('detail-body');
 
@@ -2874,7 +2926,7 @@
 
     if (!sections.length) {
       const empty = document.createElement('div');
-      empty.style.color = '#4a5568';
+      empty.style.color = 'var(--muted)';
       empty.style.padding = '16px 0';
       empty.style.textAlign = 'center';
       empty.textContent = filter ? 'no keys match the filter' : 'no config recorded';
@@ -3046,10 +3098,9 @@
       const removedNotable = removed.filter(id =>
         state.visible.has(id) || id === state.detailRunId
       );
-      const removedNames = new Map(removedNotable.map(id => {
-        const r = state.runs.get(id);
-        return [id, (r && r.display_name) || id.split('/').pop() || id];
-      }));
+      const removedNames = new Map(removedNotable.map(id => [
+        id, state.labels.get(id) || state.listLabels.get(id) || id,
+      ]));
 
       // Refresh the index (cheap; sidecars only).
       await refreshRuns();
@@ -3174,6 +3225,7 @@
   function setActiveTab(name) {
     if (!['figures', 'out', 'err', 'table'].includes(name)) return;
     state.activeTab = name;
+    if (name === 'figures') resizeCharts();
     for (const btn of document.querySelectorAll('#tabs .tab')) {
       btn.classList.toggle('active', btn.dataset.tab === name);
     }
@@ -3242,7 +3294,7 @@
   }
 
   // Build the list of stream options for the active tab as
-  // [{value: "<runId>::<stream_id>", label: "<runId> — <stream label>"}, ...]
+  // [{value: "<runId>::<stream_id>", label: "<run label> — <stream label>"}, ...]
   function buildLogOptions(kind) {
     const opts = [];
     for (const id of effectivelyVisible()) {
@@ -3252,7 +3304,7 @@
         if (s.kind !== kind) continue;
         opts.push({
           value: `${id}::${s.stream_id}`,
-          label: `${id}  —  ${s.name}  (${formatBytes(s.size)})`,
+          label: `${state.labels.get(id)}  —  ${s.name}  (${formatBytes(s.size)})`,
           runId: id,
           streamId: s.stream_id,
         });
@@ -3341,9 +3393,32 @@
     const resizer = document.getElementById('sidebar-resizer');
     const sidebar = document.getElementById('sidebar');
 
+    const toggle = document.getElementById('toggle-sidebar');
+    const narrow = window.matchMedia('(max-width: 740px)');
+    function showSidebar(open, remember = false) {
+      sidebar.hidden = !open;
+      toggle.setAttribute('aria-expanded', String(open));
+      if (remember) localStorage.setItem(sidebarKey(), String(open));
+      resizeCharts();
+    }
+    // A phone drawer should not overwrite the desktop layout preference.
+    const sidebarKey = () => narrow.matches ? 'sptSidebarOpenMobile' : 'sptSidebarOpen';
+    function restoreSidebar() {
+      const saved = localStorage.getItem(sidebarKey());
+      showSidebar(saved === null ? !narrow.matches : saved === 'true');
+    }
+    restoreSidebar();
+    narrow.addEventListener('change', restoreSidebar);
+    toggle.addEventListener('click', () => showSidebar(sidebar.hidden, true));
+    document.addEventListener('click', e => {
+      if (!narrow.matches || sidebar.hidden) return;
+      const path = e.composedPath();
+      if (!path.includes(sidebar) && !path.includes(toggle)) showSidebar(false, true);
+    });
+
     const saved = parseInt(localStorage.getItem('sptSidebarWidth'), 10);
     if (saved && saved > 100 && saved < 800) {
-      app.style.gridTemplateColumns = `${saved}px 6px 1fr`;
+      app.style.setProperty('--sidebar-width', `${saved}px`);
     }
 
     resizer.addEventListener('mousedown', e => {
@@ -3353,8 +3428,8 @@
       resizer.classList.add('dragging');
 
       function onMove(e) {
-        const newW = Math.max(160, Math.min(600, startW + (e.clientX - startX)));
-        app.style.gridTemplateColumns = `${newW}px 6px 1fr`;
+        const newW = Math.max(240, Math.min(600, startW + (e.clientX - startX)));
+        app.style.setProperty('--sidebar-width', `${newW}px`);
       }
       function onUp() {
         resizer.classList.remove('dragging');
@@ -3363,6 +3438,7 @@
         if (w) localStorage.setItem('sptSidebarWidth', String(w));
         document.removeEventListener('mousemove', onMove);
         document.removeEventListener('mouseup', onUp);
+        resizeCharts();
       }
       document.addEventListener('mousemove', onMove);
       document.addEventListener('mouseup', onUp);
@@ -3418,8 +3494,7 @@
 
     const rows = ['run_id,run_name,metric,step,epoch,value'];
     for (const id of visIds) {
-      const run = state.runs.get(id);
-      const name = (run && run.display_name) || id;
+      const name = state.labels.get(id);
       const m = state.metrics.get(id);
       if (!m) continue;
       for (const metric of metricNames) {
@@ -3606,7 +3681,7 @@
     if (hideSameBtn) {
       hideSameBtn.addEventListener('click', () => {
         state.tableHideSame = !state.tableHideSame;
-        hideSameBtn.textContent = state.tableHideSame ? 'show same' : 'hide same';
+        hideSameBtn.textContent = state.tableHideSame ? 'Show all' : 'Hide identical';
         hideSameBtn.classList.toggle('active', state.tableHideSame);
         saveState();
         renderRunsTable();
@@ -3682,15 +3757,20 @@
       if (e.key === 'Escape' && state.detailRunId) closeDetail();
     });
 
-    const onResize = debounce(() => {
-      for (const { panel, plot } of state.charts.values()) {
-        if (!plot) continue;
-        const body = panel.querySelector('.chart-body');
-        plot.setSize({ width: body.clientWidth || 400, height: 240 });
-      }
-    }, 80);
-    window.addEventListener('resize', onResize);
+    window.addEventListener('resize', resizeCharts);
   }
+
+  const resizeCharts = debounce(() => {
+    const scatterWidth = _scatterPlot?.root.parentElement?.clientWidth;
+    if (scatterWidth && scatterWidth !== _scatterPlot.width) {
+      _scatterPlot.setSize({ width: scatterWidth, height: 260 });
+    }
+    for (const { panel, plot } of state.charts.values()) {
+      if (!plot) continue;
+      const width = panel.querySelector('.chart-body').clientWidth;
+      if (width && width !== plot.width) plot.setSize({ width, height: 240 });
+    }
+  }, 80);
 
   // ---- scan progress overlay -------------------------------------------
   // The backend's initial walk over a large NFS run tree can take many
@@ -3747,6 +3827,7 @@
       renderRunList();
       updateHeaderStats();
     }, 60_000);
+    document.fonts.load(AXIS_FONT).catch(err => console.warn('Using fallback axis font', err));
     // Start SSE first so we don't miss progress events emitted between the
     // status fetch and the first scan-tick.
     startSSE();

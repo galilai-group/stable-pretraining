@@ -286,6 +286,7 @@ ORDER_SENSITIVE_CALLBACKS: Dict[str, str] = {
         "reads predictions in on_validation_batch_end — place AFTER "
         "OnlineImageDecoder or other callbacks that write predictions in that hook"
     ),
+    "CAPIEMA": "Updates teacher in student optimizer post-step hook, before on_train_batch_end readers",
     "TeacherStudentCallback": (
         "EMA update fires in on_train_batch_end; place AFTER any callback "
         "that reads the teacher's parameters in that same hook"
@@ -411,6 +412,9 @@ class TrainableCallback(Callback):
         def new_configure_model(self, callback=self, fn=fn):
             # Initialize module
             fn()
+            # Lightning calls this again on every fit, validate, test and predict
+            if getattr(callback, "_configured_module", None) is self:
+                return
             module = callback.configure_model(self)
             # Store module in pl_module.callbacks_modules
             logging.info("  storing module in callbacks_modules")
@@ -423,6 +427,7 @@ class TrainableCallback(Callback):
                 logging.info("  setting up metrics")
                 assert callback.name not in self.callbacks_metrics
                 self.callbacks_metrics[callback.name] = format_metrics_as_dict(metrics)
+            callback._configured_module = self
 
         # Bind the new method to the instance
         logging.info("  wrapping configure_model")
@@ -516,7 +521,12 @@ class TrainableCallback(Callback):
             logging.info("  no scheduler given, using default ConstantLR")
             return torch.optim.lr_scheduler.ConstantLR(optimizer, factor=1.0)
         logging.info("  using explicitly provided scheduler")
-        return create_scheduler(optimizer, self._scheduler_config, module=pl_module)
+        return create_scheduler(
+            optimizer,
+            self._scheduler_config,
+            module=pl_module,
+            frequency=self.accumulate_grad_batches,
+        )
 
     @property
     def module(self):

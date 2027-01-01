@@ -17,8 +17,8 @@ pytestmark = pytest.mark.unit
 def images(monkeypatch):
     monkeypatch.setattr(generation, "Pool", Pool)
     return [
-        Image.fromarray(np.full((32, 32, 3), v, dtype=np.uint8))
-        for v in [32, 64, 96, 128, 160]
+        Image.new("RGB", (32, 32), color)
+        for color in ("blue", "red", "blue", "green", "red")
     ]
 
 
@@ -48,7 +48,8 @@ def test_supervised_similarity_filters_rare_classes_and_sorts_labels(images):
     expected = torch.tensor([[1, 1, 0, 0], [1, 1, 0, 0], [0, 0, 1, 1], [0, 0, 1, 1]])
     assert views.shape == (4, 3, 224, 224)
     torch.testing.assert_close(gram, expected)
-    assert views[0].mean() < views[1].mean()
+    # Normalization removes brightness differences but preserves the dominant channel.
+    assert views.mean(dim=(2, 3)).argmax(dim=1).tolist() == [0, 0, 2, 2]
 
 
 def test_ssl_views_have_block_diagonal_identity_targets(images):

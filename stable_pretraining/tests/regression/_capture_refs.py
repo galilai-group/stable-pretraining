@@ -13,6 +13,7 @@ from torch.utils.data import DataLoader, Dataset
 import stable_pretraining as spt
 from stable_pretraining import forward, losses
 from stable_pretraining._config import get_config
+from stable_pretraining.callbacks.queues import UnsortedQueue
 from stable_pretraining.manager import Manager
 from stable_pretraining.registry import open_registry
 
@@ -48,14 +49,17 @@ def make_predictor():
 
 
 class FakeDataset(Dataset):
-    def __init__(self, n=32, multi_view=False):
+    def __init__(self, n=32, multi_view=False, n_views=2):
         g = torch.Generator().manual_seed(0)
         self.images = torch.randn(n, 3, IMAGE_SIZE, IMAGE_SIZE, generator=g)
         self.labels = torch.randint(0, NUM_CLASSES, (n,), generator=g)
         self.multi_view = multi_view
         if multi_view:
-            self.n1 = torch.randn_like(self.images, generator=g) * 0.1
-            self.n2 = torch.randn_like(self.images, generator=g) * 0.1
+            # Views beyond the first two are drawn after them, so the two-view
+            # data (and the references captured on it) do not change.
+            self.noises = [
+                torch.randn_like(self.images, generator=g) * 0.1 for _ in range(n_views)
+            ]
 
     def __len__(self):
         return len(self.images)
@@ -64,17 +68,30 @@ class FakeDataset(Dataset):
         if self.multi_view:
             return {
                 "views": [
-                    {"image": self.images[i] + self.n1[i], "label": self.labels[i]},
-                    {"image": self.images[i] + self.n2[i], "label": self.labels[i]},
+                    {"image": self.images[i] + noise[i], "label": self.labels[i]}
+                    for noise in self.noises
                 ]
             }
         return {"image": self.images[i], "label": self.labels[i]}
 
 
-def make_data(multi_view=True):
+def _vibcreg_module():
+    module = spt.VIbCReg(
+        encoder_name=make_backbone(),
+        projector_dims=(EMBED_DIM, PROJ_DIM),
+        iternorm_groups=4,
+    )
+    module.optim = {"optimizer": {"type": "Adam", "lr": 1e-3}}
+    return module
+
+
+def make_data(multi_view=True, n_views=2):
     return spt.data.DataModule(
         train=DataLoader(
-            FakeDataset(32, multi_view), batch_size=8, drop_last=True, num_workers=0
+            FakeDataset(32, multi_view, n_views),
+            batch_size=8,
+            drop_last=True,
+            num_workers=0,
         ),
         val=DataLoader(FakeDataset(16, False), batch_size=8, num_workers=0),
     )
@@ -91,6 +108,16 @@ METHODS = {
         ),
         data=make_data(True),
     ),
+    "poly_view": lambda: dict(
+        module=spt.Module(
+            backbone=make_backbone(),
+            projector=make_projector(),
+            forward=forward.poly_view,
+            poly_view_loss=losses.PVCLoss(temperature=0.5, aggregation="geometric"),
+            optim={"optimizer": {"type": "Adam", "lr": 1e-3}},
+        ),
+        data=make_data(True, n_views=4),
+    ),
     "byol": lambda: dict(
         module=spt.Module(
             backbone=spt.backbone.TeacherStudentWrapper(make_backbone()),
@@ -98,6 +125,51 @@ METHODS = {
             predictor=make_predictor(),
             forward=forward.byol,
             byol_loss=losses.BYOLLoss(),
+            optim={"optimizer": {"type": "Adam", "lr": 1e-3}},
+        ),
+        data=make_data(True),
+    ),
+    "directpred": lambda: dict(
+        module=spt.Module(
+            backbone=spt.backbone.TeacherStudentWrapper(make_backbone()),
+            projector=spt.backbone.TeacherStudentWrapper(make_projector()),
+            predictor=spt.backbone.DirectPredictor(PROJ_DIM),
+            forward=forward.directpred,
+            byol_loss=losses.BYOLLoss(),
+            optim={"optimizer": {"type": "Adam", "lr": 1e-3}},
+        ),
+        data=make_data(True),
+    ),
+    "resa": lambda: dict(
+        module=spt.Module(
+            backbone=spt.backbone.TeacherStudentWrapper(make_backbone()),
+            projector=spt.backbone.TeacherStudentWrapper(make_projector()),
+            forward=forward.resa,
+            resa_loss=losses.ReSALoss(),
+            optim={"optimizer": {"type": "Adam", "lr": 1e-3}},
+        ),
+        data=make_data(True),
+    ),
+    "mec": lambda: dict(
+        module=spt.Module(
+            backbone=spt.backbone.TeacherStudentWrapper(make_backbone()),
+            projector=spt.backbone.TeacherStudentWrapper(make_projector()),
+            predictor=make_predictor(),
+            forward=forward.mec,
+            mec_loss=losses.MECLoss(),
+            mec_warmup_epochs=10,
+            optim={"optimizer": {"type": "Adam", "lr": 1e-3}},
+        ),
+        data=make_data(True),
+    ),
+    "msf": lambda: dict(
+        module=spt.Module(
+            backbone=spt.backbone.TeacherStudentWrapper(make_backbone()),
+            projector=spt.backbone.TeacherStudentWrapper(make_projector()),
+            predictor=make_predictor(),
+            queue=UnsortedQueue(max_length=64, shape=(PROJ_DIM,)),
+            forward=forward.msf,
+            msf_loss=losses.MSFLoss(topk=2),
             optim={"optimizer": {"type": "Adam", "lr": 1e-3}},
         ),
         data=make_data(True),
@@ -112,12 +184,28 @@ METHODS = {
         ),
         data=make_data(True),
     ),
+    "vibcreg": lambda: dict(
+        module=_vibcreg_module(),
+        data=make_data(True),
+    ),
     "barlow_twins": lambda: dict(
         module=spt.Module(
             backbone=make_backbone(),
             projector=make_projector(),
             forward=forward.barlow_twins,
             barlow_loss=losses.BarlowTwinsLoss(),
+            optim={"optimizer": {"type": "Adam", "lr": 1e-3}},
+        ),
+        data=make_data(True),
+    ),
+    "twist": lambda: dict(
+        module=spt.Module(
+            backbone=make_backbone(),
+            projector=nn.Sequential(
+                make_projector(), nn.BatchNorm1d(PROJ_DIM, affine=False)
+            ),
+            forward=forward.twist,
+            twist_loss=losses.TWISTLoss(),
             optim={"optimizer": {"type": "Adam", "lr": 1e-3}},
         ),
         data=make_data(True),

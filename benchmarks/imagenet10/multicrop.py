@@ -13,7 +13,7 @@ import stable_pretraining as spt
 from stable_pretraining.data import transforms
 
 sys.path.append(str(Path(__file__).parent.parent))
-from utils import get_data_dir  # noqa: E402
+from utils import imagenette  # noqa: E402
 
 
 def _photometric():
@@ -55,10 +55,7 @@ def val_transform():
     )
 
 
-def make_imagenette_data(
-    batch_size: int = 128, num_workers: int = 8, n_global: int = 2, n_local: int = 6
-):
-    data_dir = str(get_data_dir("imagenet10"))
+def make_imagenette_data(batch_size: int = 128, n_global: int = 2, n_local: int = 6):
     train_t = transforms.MultiViewTransform(
         {
             **{f"global_{i}": _global_t() for i in range(n_global)},
@@ -67,30 +64,20 @@ def make_imagenette_data(
     )
     return spt.data.DataModule(
         train=torch.utils.data.DataLoader(
-            dataset=spt.data.HFDataset(
-                "frgfm/imagenette",
-                split="train",
-                revision="refs/convert/parquet",
-                cache_dir=data_dir,
+            dataset=imagenette(
+                "train",
                 transform=train_t,
             ),
             batch_size=batch_size,
-            num_workers=num_workers,
             drop_last=True,
-            persistent_workers=num_workers > 0,
             shuffle=True,
         ),
         val=torch.utils.data.DataLoader(
-            dataset=spt.data.HFDataset(
-                "frgfm/imagenette",
-                split="validation",
-                revision="refs/convert/parquet",
-                cache_dir=data_dir,
+            dataset=imagenette(
+                "validation",
                 transform=val_transform(),
             ),
             batch_size=batch_size,
-            num_workers=num_workers,
-            persistent_workers=num_workers > 0,
         ),
     )
 
@@ -100,7 +87,22 @@ def make_multicrop_forward(method_cls, use_local: bool = True):
 
     Expects the method's ``forward(global_views, local_views, images)`` to
     return a ``ModelOutput`` with ``loss`` (training) and ``embedding``.
+
+    A :class:`~stable_pretraining.methods.Method` subclass already trains from
+    the named-view batch dict (its forward function logs the loss), so the batch
+    is passed through as is, without the local crops when ``use_local=False``.
     """
+    if issubclass(method_cls, spt.methods.Method):
+
+        def method_fwd(self, batch, stage):
+            if not use_local:
+                batch = {k: v for k, v in batch.items() if not k.startswith("local")}
+            out = method_cls.forward(self, batch, stage=stage)
+            if "label" in out:
+                out["label"] = out["label"].long()
+            return out
+
+        return method_fwd
 
     def fwd(self, batch, stage):
         # Eval / single-image path
@@ -177,6 +179,7 @@ def standard_callbacks(module, embed_dim, num_classes=10):
             k=20,
         ),
         pl.pytorch.callbacks.LearningRateMonitor(logging_interval="step"),
+        spt.callbacks.MFUMonitor(),
     ]
 
 
@@ -189,7 +192,7 @@ def standard_trainer(callbacks, max_epochs, log_name):
             save_dir=str(Path(__file__).parent / "logs"),
             name=log_name,
         ),
-        precision="16-mixed",
+        precision="bf16-mixed",
         enable_checkpointing=False,
         devices=torch.cuda.device_count() or 1,
         accelerator="gpu",

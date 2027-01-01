@@ -103,3 +103,44 @@ def test_closure_and_checkpoint_resume_preserve_momentum():
         optimizer.state[p]["momentum_buffer"],
         resumed.state[restored]["momentum_buffer"],
     )
+
+
+@pytest.mark.parametrize("nesterov,dampening", [(False, 0.0), (False, 0.2), (True, 0)])
+@pytest.mark.parametrize("clip", [False, True])
+@pytest.mark.parametrize("exclude", [False, True])
+def test_batched_update_matches_one_parameter_at_a_time(
+    nesterov, dampening, clip, exclude
+):
+    torch.manual_seed(0)
+    shapes = [(8, 4), (8,), (2, 3, 3, 3), (4, 4), (3, 3), (5, 2)]
+    start = [torch.randn(s) for s in shapes]
+    start[3].zero_()  # zero parameter
+    batched = [torch.nn.Parameter(t.clone()) for t in start]
+    single = [torch.nn.Parameter(t.clone()) for t in start]
+    options = dict(
+        lr=0.3,
+        momentum=0.9,
+        nesterov=nesterov,
+        dampening=dampening,
+        weight_decay=1e-2,
+        clip_lr=clip,
+        exclude_bias_n_norm=exclude,
+        eta=0.02,
+    )
+    a, b = LARS(batched, **options), LARS(single, **options)
+    for step in range(4):
+        for i, (p, q) in enumerate(zip(batched, single)):
+            grad = torch.randn_like(p)
+            if i == 4:
+                grad.zero_()  # zero gradient
+            # The last parameter only joins later, without a momentum buffer.
+            p.grad = None if i == 5 and step < 2 else grad
+            q.grad = None if p.grad is None else grad.clone()
+        a.step()
+        with torch.no_grad():
+            b._step_single(b.param_groups[0], [q for q in single if q.grad is not None])
+    for p, q in zip(batched, single):
+        torch.testing.assert_close(p, q)
+        torch.testing.assert_close(
+            a.state[p]["momentum_buffer"], b.state[q]["momentum_buffer"]
+        )

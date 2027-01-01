@@ -25,8 +25,8 @@ dict; attach online probes and representation diagnostics; run through
 [Jet invertible encoder](https://galilai-group.github.io/stable-pretraining/guides/jet/) ·
 [Using AI agents](https://galilai-group.github.io/stable-pretraining/guides/agents/) · [Discord](https://discord.gg/adzpqWKM25)
 
-The method catalog includes SimCLR, DINO, MAE, BYOL, VICReg, LeJEPA, and more.
-The experimental [JAX backend](#jax-backend) is opt-in.
+The method catalog includes SimCLR, DINO, MAE, BYOL, VICReg, DIET, LeJEPA,
+and more. The experimental [JAX backend](#jax-backend) is opt-in.
 
 ## Table of Contents
 
@@ -269,7 +269,22 @@ train_ds = spt.data.HFDataset(
 )
 ```
 
-##### After — same augs, batched on the GPU
+##### After — nothing to change
+
+On CUDA, stable-pretraining already does the slow part of this pipeline on the GPU. The
+data workers decode, crop and draw every random choice; jitter, grayscale, blur,
+solarize, flips and normalization are then applied to the whole batch. The images are the
+same up to rounding: this is checked on a few of your samples when training starts.
+
+Data workers, pinned memory, `bf16-mixed` and `torch.compile` are also chosen for you when
+you don't set them. The `Speed` section of the log lists every choice and its reason, and
+whatever fails is dropped with a warning. Debug without them with
+`spt.set(auto_speedup=False)`.
+
+Add `spt.callbacks.MFUMonitor()` to see how busy the GPU is, and run
+`python benchmarks/mfu_bound.py your_script.py` to see how far you are from bare PyTorch.
+
+##### Your own GPU pipeline
 
 The CPU transform shrinks to "decode + resize". The augmentation chain
 runs on the GPU, and `StackedMultiView` produces N views from one
@@ -277,18 +292,21 @@ source tensor in a single chain call (symmetric SSL — Barlow Twins,
 SimCLR, VICReg, NNCLR, LeJEPA).
 
 ```python
+import torch
 from stable_pretraining.data import transforms, gpu_transforms as gt
 import stable_pretraining as spt
 
-# CPU side: just decode + resize. rgb=True folds in the old RGB() call.
+# CPU side: just decode + resize. rgb=True folds in the old RGB() call, and
+# uint8 pixels make batches 4x smaller to collate and copy than float32.
 cpu_transform = transforms.Compose(
-    transforms.Resize((256, 256)),
-    transforms.ToImage(rgb=True, scale=True),
+    transforms.ToImage(rgb=True, dtype=torch.uint8, scale=False),
+    transforms.Resize((320, 320)),
 )
 
 # GPU side: same six augs, batched on device.
 train_aug = gt.StackedMultiView(
     gt.GPUCompose([
+        gt.GPUToFloat(),
         gt.GPURandomResizedCrop(size=224, scale=(0.08, 1.0)),
         gt.GPURandomHorizontalFlip(p=0.5),
         gt.GPUColorJitter(0.4, 0.4, 0.2, 0.1, p=0.8),
@@ -296,7 +314,7 @@ train_aug = gt.StackedMultiView(
         gt.GPUGaussianBlur(kernel_size=23, p=0.5),
         gt.GPUNormalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),
     ]),
-    n_views=2,        # use 8 for LeJEPA multi-view; or use gt.MultiView([c1, c2, ...]) for asymmetric methods like BYOL / DINO
+    n_views=2,        # use 8 for LeJEPA multi-view; use gt.MultiView([c1, c2, ...]) for asymmetric views (BYOL)
 )
 
 train_ds = spt.data.HFDataset(
@@ -344,7 +362,7 @@ module = spt.Module(
     optim={
         "optimizer": {"type": "Adam", "lr": 0.001},
         "scheduler": {"type": "CosineAnnealingLR"},
-        "interval": "epoch"
+        "interval": "step"
     }
 )
 ```
@@ -416,6 +434,8 @@ Monitor and evaluate your models in real-time during training. Callbacks are key
 |----------|-------------|
 | `LoggingCallback` | Displays validation metrics in a color-coded formatted table after each epoch. |
 | `ModuleSummary` | Logs detailed parameter statistics (trainable, frozen, per-layer) at the start of training. |
+| `MFUMonitor` | Logs model FLOPs utilization (MFU), the utilization that the GPU itself measures, samples/s and step time, without slowing training down, and says whether data, Python or the network holds it back. Add it with `spt.callbacks.MFUMonitor()`. |
+| `HardwareMonitor` | Logs CPU, RAM, disk, network and GPU usage in the background (on by default). |
 | `TrainerInfo` | Links trainer to DataModule and logs trainer configuration. |
 | `SLURMInfo` | Extracts and logs SLURM environment information (job ID, partition, resources). |
 | `EnvironmentDumpCallback` | Dumps Python version, CUDA info, installed packages, git state, and env vars to `environment.json` for exact reproducibility. |
@@ -438,7 +458,7 @@ linear_probe = spt.callbacks.OnlineProbe(
     input="embedding",
     target="label",
     probe=torch.nn.Linear(512, 10),
-    loss_fn=torch.nn.CrossEntropyLoss(),
+    loss=torch.nn.CrossEntropyLoss(),
     metrics={
         "top1": torchmetrics.classification.MulticlassAccuracy(10),
         "top5": torchmetrics.classification.MulticlassAccuracy(10, top_k=5),
@@ -451,6 +471,7 @@ knn_probe = spt.callbacks.OnlineKNN(
     input="embedding",
     target="label",
     queue_length=20000,
+    metrics={"accuracy": torchmetrics.classification.MulticlassAccuracy(10)},
     k=10,
 )
 ```
@@ -510,6 +531,10 @@ Sharding trades a little throughput for memory; the per-GPU saving scales with m
 
 At batch 64 *both* DDP and FSDP2 OOM (activations, which neither shards, become the wall) — combine sharding with activation checkpointing for the largest models. The trade-off sharpens with scale: FSDP2 is the throughput-friendly default, while DeepSpeed ZeRO-3 buys the most memory headroom at a real speed cost.
 
+### Google TPUs (experimental)
+
+Train on a Google TPU through [`torch_tpu`](https://github.com/google-pytorch/torch_tpu) with the same trainer switch you use for a GPU: `accelerator: tpu`, `devices: 1`, `precision: bf16-mixed`. Install the `".[tpu]"` extra on the TPU machine. Use `devices: 4` (or 8) to train over every chip of a multi-chip host with DDP. See [`docs/source/tpu.rst`](docs/source/tpu.rst).
+
 <a id="global-configuration"></a>
 ## Global Configuration
 
@@ -536,7 +561,8 @@ print(spt.get_config())
 | `progress_bar` | `str` | `"auto"` | Progress bar style. `"auto"` picks `"rich"` for TTYs and `"simple"` for non-interactive environments. `"none"` disables it. |
 | `cleanup` | `dict` | keeps checkpoints & logs | Controls which artifact categories `CleanUpCallback` removes after training. Keys: `"checkpoints"`, `"logs"`, `"hydra"`, `"slurm"`, `"env_dump"`, `"callback_artifacts"`. Values are bools (`True` = keep, `False` = delete). |
 | `log_rank` | `int` or `"all"` | `0` | Which distributed rank(s) may produce log output. |
-| `default_callbacks` | `dict` | all enabled | Toggle individual default callbacks: `"progress_bar"`, `"registry"`, `"logging"`, `"env_dump"`, `"trainer_info"`, `"sklearn_checkpoint"`, `"wandb_checkpoint"`, `"module_summary"`, `"slurm_info"`, `"unused_params"`, `"hf_checkpoint"`. |
+| `auto_speedup` | `bool` | `True` | Choose the speed settings you left out: data workers, pinned memory, augmentations on the GPU, `bf16-mixed` and `torch.compile`. Each choice is logged and falls back to plain behavior on failure. Set to `False` to debug. |
+| `default_callbacks` | `dict` | all enabled | Toggle individual default callbacks: `"progress_bar"`, `"registry"`, `"logging"`, `"env_dump"`, `"trainer_info"`, `"sklearn_checkpoint"`, `"wandb_checkpoint"`, `"module_summary"`, `"slurm_info"`, `"unused_params"`, `"hf_checkpoint"`, `"hardware_monitor"`. |
 | `default_loggers` | `dict` | all enabled | Toggle default loggers: `"registry"` (SQLite run registry + per-step CSV logger, added as a pair). |
 | `cache_dir` | `str` or `None` | `None` (or `SPT_CACHE_DIR` env var) | Root directory for all training outputs. See [Output Directory](#output-directory-cache-dir) below. |
 | `requeue_checkpoint` | `bool` | `True` | Auto-add a `last.ckpt` checkpoint every epoch for SLURM requeue. Set to `False` to save time/disk when preemption is not a concern. Only applies when `cache_dir` is set. |
@@ -767,21 +793,21 @@ spt.set(default_loggers={"registry": False})
 <a id="built-in-methods"></a>
 ## Built-in Methods
 
-`stable-pretraining` ships with ready-to-use forward functions and matching loss functions for popular self-supervised learning methods:
+<!-- BEGIN GENERATED: methods (python -m stable_pretraining._generate) -->
+`stable-pretraining` ships **83 methods**, each as a preset class (`spt.methods.<Class>`) and a forward function (`spt.forward.<fn>`) running the same code. Full table with losses, callbacks and papers: [`METHODS.md`](METHODS.md).
 
-| Method | Forward fn | Loss | Description |
-|--------|-----------|------|-------------|
-| Supervised | `forward.supervised` | any | Standard supervised training with labels |
-| SimCLR | `forward.simclr` | `NTXEntLoss` | Contrastive learning with 2 augmented views |
-| BYOL | `forward.byol` | `BYOLLoss` | Momentum-based self-distillation without negatives |
-| VICReg | `forward.vicreg` | `VICRegLoss` | Variance-invariance-covariance regularization |
-| Barlow Twins | `forward.barlow_twins` | `BarlowTwinsLoss` | Cross-correlation matrix alignment to identity |
-| SwAV | `forward.swav` | `SwAVLoss` | Online clustering with Sinkhorn-Knopp normalization |
-| NNCLR | `forward.nnclr` | `NTXEntLoss` | Nearest-neighbor contrastive learning |
-| DINO | `forward.dino` | `DINOv1Loss` | Self-distillation with multi-crop and centering |
-| DINOv2 | `forward.dinov2` | `DINOv2Loss`, `iBOTPatchLoss` | DINO + iBOT masked patch prediction |
+| Family | Methods |
+|---|---|
+| Contrastive | [ADNCE](https://arxiv.org/abs/2310.11048), [Alignment & Uniformity](https://arxiv.org/abs/2005.10242), [All4One](https://arxiv.org/abs/2303.09417), [BayesNCL](https://arxiv.org/abs/2605.28441), [BYOL](https://arxiv.org/abs/2006.07733), [CMC](https://arxiv.org/abs/1906.05849), [COSTAR](https://arxiv.org/abs/2311.00886), [DCL](https://arxiv.org/abs/2110.06848), [DenseCL](https://arxiv.org/abs/2011.09157), [DirectCLR](https://arxiv.org/abs/2110.09348), [DirectPred](https://arxiv.org/abs/2102.06810), [EquiMod](https://arxiv.org/abs/2211.01244), [FlatNCE](https://arxiv.org/abs/2107.01152), [HCL](https://arxiv.org/abs/2010.04592), [Local DIM (JSD)](https://arxiv.org/abs/1808.06670), [MEC](https://arxiv.org/abs/2210.11464), [MoCov2](https://arxiv.org/abs/2003.04297), [MoCov3](https://arxiv.org/abs/2104.02057), [MSF](https://arxiv.org/abs/2105.07269), [NNCLR](https://arxiv.org/abs/2104.14548), [PCL](https://arxiv.org/abs/2005.04966), [PIRL](https://arxiv.org/abs/1912.01991), [Poly-View](https://arxiv.org/abs/2403.05490), [ReSA](https://arxiv.org/abs/2501.18452), [RINCE](https://arxiv.org/abs/2201.04309), [SCE](https://arxiv.org/abs/2111.14585), [SimCLR](https://arxiv.org/abs/2002.05709), [SimSiam](https://arxiv.org/abs/2011.10566), [SpectralCL](https://arxiv.org/abs/2106.04156), [TiCO](https://arxiv.org/abs/2206.10698) |
+| Feature Redundancy Reduction | [Barlow Twins](https://arxiv.org/abs/2103.03230), [CorInfoMax](https://arxiv.org/abs/2209.07999), [FroSSL](https://arxiv.org/abs/2310.02903), [LFR](https://arxiv.org/abs/2310.07756), [MMCR](https://arxiv.org/abs/2303.03307), [Rectified LpJEPA](https://arxiv.org/abs/2602.01456), [SFRIK](https://arxiv.org/abs/2208.00789), [SimCo](https://arxiv.org/abs/2203.17248), [SSL-EY](https://arxiv.org/abs/2310.01012), [VIbCReg](https://arxiv.org/abs/2109.00783), [VICReg](https://arxiv.org/abs/2105.04906), [VICRegL](https://arxiv.org/abs/2210.01571), [WMSE](https://arxiv.org/abs/2007.06346) |
+| Self-Distillation and Clustering | [CPLearn](https://arxiv.org/abs/2410.04959), [Data2Vec](https://arxiv.org/abs/2202.03555), [DINO](https://arxiv.org/abs/2104.14294), [DINOv2](https://arxiv.org/abs/2304.07193), [DINOv3](https://arxiv.org/abs/2508.10104), [iBOT](https://arxiv.org/abs/2111.07832), [JEM](https://arxiv.org/abs/2610.10013), [MSN](https://arxiv.org/abs/2204.07141), [PMSN](https://arxiv.org/abs/2210.07277), [ReSSL](https://arxiv.org/abs/2107.09282), [SimDINOv2](https://arxiv.org/abs/2502.10385), [SwAV](https://arxiv.org/abs/2006.09882), [TWIST](https://arxiv.org/abs/2110.07402) |
+| Masked Image Modeling | [BEiT](https://arxiv.org/abs/2106.08254), [CAPI](https://arxiv.org/abs/2502.08769), [CMAE](https://arxiv.org/abs/2207.13532), [CrossMAE](https://arxiv.org/abs/2401.14391), [I-JEPA](https://arxiv.org/abs/2301.08243), [iGPT](https://arxiv.org/abs/2401.08541), [IWM](https://arxiv.org/abs/2403.00504), [LeJEPA](https://arxiv.org/abs/2511.08544), [MAE](https://arxiv.org/abs/2111.06377), [MaskFeat](https://arxiv.org/abs/2112.09133), [MIMRefiner](https://arxiv.org/abs/2402.10093), [SALT](https://arxiv.org/abs/2509.24317), [SimMIM](https://arxiv.org/abs/2111.09886), [VISReg](https://arxiv.org/abs/2606.02572), [λ-JEPA](https://arxiv.org/abs/2609.35288) |
+| Language-Image Pretraining | [FLIP](https://arxiv.org/abs/2212.00794), [LeVLJEPA](https://arxiv.org/abs/2607.00784), [SigLIP](https://arxiv.org/abs/2303.15343) |
+| World Models | [LeHami](https://arxiv.org/abs/2610.15267), [LeWM](https://arxiv.org/abs/2603.19312), [RC-aux](https://arxiv.org/abs/2605.07278), [Sub-JEPA](https://arxiv.org/abs/2605.09241) |
+| Other | [DIET](https://arxiv.org/abs/2302.10260), [NEPA](https://arxiv.org/abs/2512.16922), [Point-JEPA](https://arxiv.org/abs/2404.16432), [RotNet](https://arxiv.org/abs/1803.07728), [TS2Vec](https://arxiv.org/abs/2106.10466) |
+<!-- END GENERATED: methods -->
 
-The table above covers forward functions for use with `spt.Module`. For 30 full `LightningModule` implementations (BEiT, CMAE, Data2Vec, iBOT, iGPT, IJEPA, LeJEPA, MAE, MaskFeat, MIMRefiner, MoCov2, MoCov3, MSN, PIRL, SimMIM, SimSiam, TiCO, VICRegL, VISReg, WMSE, and more), see [`METHODS.md`](METHODS.md) and `stable_pretraining/methods/`.
+For plain supervised training with labels, use the `spt.forward.supervised` forward function.
 
 <a id="backbones"></a>
 ## Backbones
@@ -818,7 +844,7 @@ module = spt.Module(
     optim={
         "optimizer": {"type": "LARS", "lr": 5, "weight_decay": 1e-6},
         "scheduler": {"type": "LinearWarmupCosineAnnealing"},
-        "interval": "epoch",
+        "interval": "step",
     },
 )
 ```
@@ -861,7 +887,7 @@ simclr_transform = transforms.MultiViewTransform(
             transforms.RandomHorizontalFlip(p=0.5),
             transforms.ColorJitter(brightness=0.4, contrast=0.4, saturation=0.2, hue=0.1, p=0.8),
             transforms.RandomGrayscale(p=0.2),
-            transforms.RandomSolarize(threshold=0.5, p=0.2),
+            transforms.RandomSolarize(threshold=128, p=0.2),
             transforms.ToImage(**spt.data.static.CIFAR10),
         ),
     ]
@@ -927,7 +953,7 @@ module = spt.Module(
     optim={
         "optimizer": {"type": "LARS", "lr": 5, "weight_decay": 1e-6},
         "scheduler": {"type": "LinearWarmupCosineAnnealing"},
-        "interval": "epoch",
+        "interval": "step",
     },
 )
 
@@ -938,7 +964,7 @@ linear_probe = spt.callbacks.OnlineProbe(
     input="embedding",
     target="label",
     probe=torch.nn.Linear(512, 10),
-    loss_fn=torch.nn.CrossEntropyLoss(),
+    loss=torch.nn.CrossEntropyLoss(),
     metrics={
         "top1": torchmetrics.classification.MulticlassAccuracy(10),
         "top5": torchmetrics.classification.MulticlassAccuracy(10, top_k=5),
@@ -983,14 +1009,14 @@ The `spt` command launches training from YAML configuration files using Hydra.
 
 ```bash
 # Run with a config file
-spt examples/simclr_cifar10_config.yaml
+spt run examples/simclr_cifar10_config.yaml
 
 # With parameter overrides
-spt examples/simclr_cifar10_config.yaml trainer.max_epochs=50 module.optim.lr=0.01
+spt run examples/simclr_cifar10_config.yaml trainer.max_epochs=50 module.optim.lr=0.01
 
 # Run from any directory - supports absolute and relative paths
-spt ../configs/my_config.yaml
-spt /path/to/config.yaml
+spt run ../configs/my_config.yaml
+spt run /path/to/config.yaml
 ```
 
 ### SLURM Cluster Training
@@ -999,10 +1025,10 @@ For training on SLURM clusters, use the `-m` flag to enable multirun mode:
 
 ```bash
 # Use the provided SLURM template (customize partition/QOS in the file)
-spt examples/simclr_cifar10_slurm.yaml -m
+spt run examples/simclr_cifar10_slurm.yaml -m
 
 # Override SLURM parameters via command line
-spt examples/simclr_cifar10_slurm.yaml -m \
+spt run examples/simclr_cifar10_slurm.yaml -m \
     hydra.launcher.partition=gpu \
     hydra.launcher.qos=normal \
     hydra.launcher.timeout_min=720
@@ -1042,6 +1068,7 @@ python -m pip install "stable-pretraining[trackio]"
 python -m pip install "stable-pretraining[swanlab]"
 python -m pip install "stable-pretraining[jax]"
 python -m pip install "stable-pretraining[deepspeed]"
+python -m pip install "stable-pretraining[tpu]"
 ```
 
 The default install already includes the vision, dataset, and Lightning
@@ -1150,18 +1177,17 @@ Core contributors (in order of joining the project):
 > tuning was performed.** Several methods (e.g. MIM-family at short
 > schedules, whitening methods at small batch) are known to need
 > longer training or larger batches to reach their headline accuracy.
-> Treat the table as a sanity-check sweep over the 27 method classes,
+> Treat the table as a sanity-check sweep over the 29 method classes,
 > not a SOTA comparison.
 
-Online linear probe and 20-NN probe top-1 accuracy on Imagenette,
-single A100, no W&B. Full details, hyperparameters per method, and
-reproduction commands:
+Best online linear-probe and 20-NN top-1 accuracy on Imagenette, no W&B.
+Full details, per-method hyperparameters, and reproduction commands:
 [`benchmarks/imagenet10/RESULTS.md`](benchmarks/imagenet10/RESULTS.md).
 
 | Method | Family | KNN top-1 | Linear top-1 |
 |---|---|---:|---:|
-| VISReg        | multi-view + sliced wasserstein| 86.5% | **90.2%** |
-| SwAV          | multi-crop clustering          | 86.4% | **89.7%** |
+| VISReg        | multi-view + sliced wasserstein| **86.5%** | **90.2%** |
+| SwAV          | multi-crop clustering          | 86.4% | 89.7% |
 | LeJEPA        | multi-view + sliced Epps-Pulley | 85.4% | 87.1% |
 | DINO          | self-distill + multi-crop      | 83.8% | 86.1% |
 | MoCo v3       | contrastive + EMA              | 82.6% | 84.7% |
@@ -1170,11 +1196,13 @@ reproduction commands:
 | NNCLR         | contrastive + queue            | 75.6% | 80.2% |
 | VICReg        | variance / invariance / cov.   | 75.0% | 79.4% |
 | SimCLR        | NT-Xent contrastive            | 73.3% | 74.9% |
+| SimDINOv2     | self-distill (comp + expa)     | 73.6% | 74.8% |
 | VICRegL       | VICReg + local matching        | 67.2% | 72.7% |
 | CMAE          | MAE + contrastive              | 61.9% | 72.2% |
 | MoCo v2       | momentum + queue               | 70.0% | 70.8% |
 | BYOL          | EMA target + predictor         | 56.0% | 63.9% |
 | SimSiam       | siamese + stop-grad            | 54.9% | 62.8% |
+| IWM †         | predictive + action-conditioned | 48.1% | 60.3% |
 | iBOT          | DINO + masked-patch loss       | 43.3% | 57.9% |
 | MSN           | masked-siamese                 | 50.6% | 57.6% |
 | DINOv3 *      | DINOv2 + registers + KoLeo     | 39.2% | 48.9% |
@@ -1190,3 +1218,5 @@ reproduction commands:
 | iGPT (AIM-style) | autoregressive              | 18.8% | 12.8% |
 
 \* = run still climbing at time of writing.
+† = batch 64 on 1 GPU; an I-JEPA re-run in that same setup reaches 50.8% /
+69.9%, above IWM (the IJEPA row is the original sweep run).

@@ -383,7 +383,7 @@ class PatchMasking(nn.Module):
         noise = torch.rand(B, N, device=device)
 
         # Apply crop masking where selected
-        if use_crop.any():
+        if self.crop_ratio > 0 and use_crop.any():
             crop_noise = self._generate_crop_noise(B, grid_h, grid_w, num_keep, device)
             noise = torch.where(use_crop.view(B, 1), crop_noise, noise)
 
@@ -984,14 +984,10 @@ class MultiBlockMasking(nn.Module):
         ids_keep = context_flat.nonzero(as_tuple=True)[0]  # [N_keep]
         num_keep = ids_keep.shape[0]
 
-        # Build ids_restore: assign low noise to context, high to masked
-        noise = torch.zeros(N, device=device)
-        noise[ids_keep] = torch.arange(num_keep, device=device, dtype=torch.float)
-        noise[~context_flat] = torch.arange(
-            num_keep, N, device=device, dtype=torch.float
-        )
-        ids_shuffle = noise.long()
-        ids_restore = torch.argsort(ids_shuffle)
+        # ids_restore[i] is where patch i ends up when the visible patches come first
+        ids_restore = torch.empty(N, dtype=torch.long, device=device)
+        ids_restore[context_flat] = torch.arange(num_keep, device=device)
+        ids_restore[~context_flat] = torch.arange(num_keep, N, device=device)
 
         # Expand to batch
         ids_keep = ids_keep.unsqueeze(0).expand(B, -1)

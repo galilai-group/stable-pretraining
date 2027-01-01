@@ -116,7 +116,7 @@ module:
       _partial_: true
       warmup_steps: 1960  # 10 epochs * 196 steps/epoch (50000/256)
       max_steps: 196000  # 1000 epochs * 196 steps/epoch
-    interval: epoch
+    interval: step
 
 # Data module configuration
 data:
@@ -178,7 +178,7 @@ data:
               - _target_: stable_pretraining.data.transforms.RandomGrayscale
                 p: 0.2
               - _target_: stable_pretraining.data.transforms.RandomSolarize
-                threshold: 0.5
+                threshold: 128
                 p: 0.2
               - _target_: stable_pretraining.data.transforms.ToImage
                 mean: [0.485, 0.456, 0.406]

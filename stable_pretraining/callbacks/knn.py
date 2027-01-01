@@ -63,9 +63,15 @@ class OnlineKNN(Callback):
             'euclidean', 'squared_euclidean', 'cosine', 'manhattan'. Default is 'euclidean'.
         verbose: If ``True``, log extra per-step detail. ``None`` inherits the
             global ``spt`` verbosity setting.
+        multi_label: Set to ``True`` when the targets are multi-hot vectors of shape
+            ``[B, num_classes]`` (0/1, any dtype). Requires ``num_classes``. The
+            prediction for each class is then the distance-weighted fraction of
+            neighbors that have it, in ``[0, 1]``, and the metrics receive integer
+            targets, as torchmetrics' multilabel metrics expect.
 
     Raises:
-        ValueError: If k <= 0, temperature <= 0, or chunk_size is invalid.
+        ValueError: If k <= 0, temperature <= 0, or chunk_size is invalid, or if
+            ``multi_label=True`` without ``num_classes``.
 
     Note:
         - The callback automatically handles distributed training by gathering data
@@ -91,6 +97,7 @@ class OnlineKNN(Callback):
             "euclidean", "squared_euclidean", "cosine", "manhattan"
         ] = "euclidean",
         verbose: bool = None,
+        multi_label: bool = False,
     ) -> None:
         super().__init__()
 
@@ -102,6 +109,8 @@ class OnlineKNN(Callback):
             raise ValueError(f"chunk_size must be positive or -1, got {chunk_size}")
         if num_classes is not None and num_classes <= 0:
             raise ValueError(f"num_classes must be positive, got {num_classes}")
+        if multi_label and num_classes is None:
+            raise ValueError("You must provide `num_classes` when `multi_label=True`.")
 
         if input_dim is not None and isinstance(input_dim, (list, tuple)):
             input_dim = int(np.prod(input_dim))
@@ -113,6 +122,7 @@ class OnlineKNN(Callback):
         self.input_dim = input_dim
         self.target_dim = target_dim
         self.num_classes = num_classes
+        self.multi_label = multi_label
         self.k = k
         self.temperature = temperature
         self.chunk_size = chunk_size
@@ -211,6 +221,8 @@ class OnlineKNN(Callback):
                 raise ValueError(f"Key '{prediction_key}' already exists in batch")
             batch[prediction_key] = predictions
 
+            if self.multi_label:
+                target_data = target_data.long()
             self._log_metrics(pl_module, predictions, target_data)
 
     @torch.no_grad()
@@ -223,11 +235,12 @@ class OnlineKNN(Callback):
     ) -> Optional[Tensor]:
         """Compute KNN predictions."""
         batch_size = features.size(0)
-        num_classes = self._resolve_num_classes(cached_labels, current_targets)
-
-        predictions = torch.zeros(
-            batch_size, num_classes, device=features.device, dtype=torch.float32
-        )
+        if self.multi_label:
+            self._check_multi_hot(cached_labels)
+            if current_targets is not None:
+                self._check_multi_hot(current_targets)
+        else:
+            num_classes = self._resolve_num_classes(cached_labels, current_targets)
 
         if cached_features.device != features.device:
             cached_features = cached_features.to(features.device)
@@ -251,6 +264,11 @@ class OnlineKNN(Callback):
 
         dist_weight = 1 / dist_weight.add_(self.temperature)
 
+        if self.multi_label:
+            votes = cached_labels[sim_indices].to(dist_weight.dtype)
+            weights = dist_weight.unsqueeze(-1)
+            return (weights * votes).sum(0) / weights.sum(0)
+
         labels_1d = (
             cached_labels.squeeze(-1) if cached_labels.dim() > 1 else cached_labels
         )
@@ -259,6 +277,14 @@ class OnlineKNN(Callback):
 
         predictions = (dist_weight.unsqueeze(-1) * one_hot_labels).sum(0)
         return predictions
+
+    def _check_multi_hot(self, labels: Tensor) -> None:
+        """Check that multi-label targets have shape ``[B, num_classes]``."""
+        if labels.dim() != 2 or labels.size(1) != self.num_classes:
+            raise ValueError(
+                f"OnlineKNN[{self.name}]: multi_label=True expects multi-hot targets "
+                f"of shape [B, {self.num_classes}], got {tuple(labels.shape)}."
+            )
 
     def _resolve_num_classes(
         self,

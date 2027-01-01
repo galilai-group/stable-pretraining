@@ -9,6 +9,7 @@
 | `OnlineProbe` | [probe.py](probe.py) | Trains a lightweight linear probe on frozen representations during pretraining to monitor downstream task performance in real time. Maintains its own optimizer and training loop, fully independent of the main model. |
 | `OnlineKNN` | [knn.py](knn.py) | Non-parametric k-nearest neighbors evaluator. Uses a rolling queue of cached embeddings and labels to compute weighted KNN predictions during validation. |
 | `RankMe` | [rankme.py](rankme.py) | Tracks the effective rank of feature representations by computing the exponential entropy of normalized singular values. A drop in rank signals dimensional collapse. |
+| `Sparsity` | [sparsity.py](sparsity.py) | Logs normalized L0 and L1 feature sparsity during training and validation, averaging over samples across distributed ranks. Lower values indicate greater sparsity. Can monitor only the first training view. |
 | `LiDAR` | [lidar.py](lidar.py) | Monitors representation quality via Linear Discriminant Analysis Rank - the effective rank of the LDA eigenvalue distribution over surrogate classes of augmented views. |
 | `CLIPZeroShot` | [clip_zero_shot.py](clip_zero_shot.py) | Zero-shot classification evaluator for CLIP-style models. Compares image embeddings against pre-encoded class text embeddings to produce predictions without any fine-tuning. |
 | `ImageRetrieval` | [image_retrieval.py](image_retrieval.py) | Image retrieval evaluator (following the DINO protocol). Computes normalized embeddings, gathers across ranks, and evaluates retrieval metrics on query/gallery splits. |
@@ -22,6 +23,7 @@
 |----------|------|-------------|
 | `TeacherStudentCallback` | [teacher_student.py](teacher_student.py) | Automatically discovers `TeacherStudentWrapper` instances and performs EMA (exponential moving average) teacher updates at configurable frequency - after backward or after optimizer step. |
 | `WeightDecayUpdater` | [wd_schedule.py](wd_schedule.py) | Updates the optimizer's weight decay on a per-batch schedule. Supports constant, linear, cosine, and exponential schedules with per-param-group targeting. |
+| `MFUMonitor` | [mfu_monitor.py](mfu_monitor.py) | Logs model FLOPs utilization (MFU) as defined in the PaLM paper, next to the utilization that the GPU itself measures (`perf/tfu_pct`), samples/s, step time, and how long the GPU waits for data or for other GPUs. Knows about FP8, FlashAttention, FlexAttention, activation checkpointing, GPU variants and MIG. Counts FLOPs on one step, then never waits for the GPU. A high `perf/gpu_starved_pct` means that data loading or Python is the bottleneck, a high `perf/comm_wait_pct` the network; the log says which. |
 | `EmbeddingCache` | [embedding_cache.py](embedding_cache.py) | Registers forward hooks on named submodules to cache their intermediate outputs, optionally merging them into the model's forward output dict. |
 
 

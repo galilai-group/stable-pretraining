@@ -5,6 +5,7 @@ import os
 import signal
 import time
 import uuid
+from collections import Counter
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Optional, Union
@@ -35,6 +36,10 @@ from .loggers.trackio import find_trackio_logger
 from .loggers.swanlab import find_swanlab_logger
 from .utils import get_required_fn_parameters
 from stable_pretraining.callbacks.utils import log_header
+from stable_pretraining.utils.auto_precision import (
+    set_precision,
+    why_not_bf16,
+)
 from stable_pretraining.utils.error_handling import catch_errors_class
 
 
@@ -126,10 +131,16 @@ def print_signal_info(label: str = "current"):
     """Dump the currently-bound signal handlers for the four signals we care about.
 
     ``label`` is folded into the section header so successive dumps are easy to
-    distinguish in the log (e.g. ``"pre-fit"``, ``"post-fit"``).
+    distinguish in the log (e.g. ``"pre-fit"``, ``"post-fit"``). Signals that do
+    not exist on the current platform (e.g. ``SIGUSR1``/``SIGUSR2``/``SIGCONT`` on
+    Windows) are logged as unavailable rather than raising ``AttributeError``.
     """
     log_header(f"SignalHandlers ({label})")
-    for sig in (signal.SIGUSR1, signal.SIGUSR2, signal.SIGCONT, signal.SIGTERM):
+    for sig_name in ("SIGUSR1", "SIGUSR2", "SIGCONT", "SIGTERM"):
+        sig = getattr(signal, sig_name, None)
+        if sig is None:
+            logging.info(f"  {sig_name:<8} → <unavailable on {os.name}>")
+            continue
         logging.info(f"  {sig.name:<8} → {_describe_handler(signal.getsignal(sig))}")
 
 
@@ -193,23 +204,37 @@ def _install_sigterm_preempt_handler() -> None:
             else "submitit default (USR2)"
         )
     except Exception as e:
-        usr_sig = signal.SIGUSR2
+        usr_sig = getattr(signal, "SIGUSR2", None)
+        if usr_sig is None:
+            logging.warning(
+                f"  ! submitit query failed ({e!r}) and SIGUSR2 is unavailable on {os.name}; "
+                "leaving SIGTERM handler unchanged."
+            )
+            return
         usr_src = f"fallback to SIGUSR2 (submitit query failed: {e!r})"
+    try:
+        usr_sig_enum = signal.Signals(usr_sig)
+        prior_usr = signal.getsignal(usr_sig)
+    except (ValueError, OSError, TypeError) as sig_err:
+        logging.warning(
+            f"  ! submitit preempt signal {usr_sig!r} is unsupported on {os.name} ({sig_err!r}); "
+            "leaving SIGTERM handler unchanged."
+        )
+        return
+
     logging.info(
-        f"  submitit preempt signal = {signal.Signals(usr_sig).name} "
+        f"  submitit preempt signal = {usr_sig_enum.name} "
         f"(signum={int(usr_sig)}; source: {usr_src})"
     )
 
     prior_term = signal.getsignal(signal.SIGTERM)
-    prior_usr = signal.getsignal(usr_sig)
     logging.info(f"  prior SIGTERM handler   = {_describe_handler(prior_term)}")
     logging.info(
-        f"  prior {signal.Signals(usr_sig).name} handler   = "
-        f"{_describe_handler(prior_usr)}"
+        f"  prior {usr_sig_enum.name} handler   = {_describe_handler(prior_usr)}"
     )
     if not callable(prior_usr):
         logging.warning(
-            f"  ! {signal.Signals(usr_sig).name} has no callable handler — "
+            f"  ! {usr_sig_enum.name} has no callable handler — "
             "submitit may not have installed its SignalHandler yet. Forwarding "
             "SIGTERM to it will hit the OS default action instead of "
             "checkpoint_and_try_requeue. Requeue will likely NOT happen."
@@ -360,7 +385,7 @@ def _ddp_launch_key() -> Optional[str]:
     if addr and port:
         try:
             pgid = str(os.getpgid(0))
-        except OSError:
+        except (OSError, AttributeError):
             pgid = "nopgid"
         return f"local-{addr}-{port}-{pgid}"
     return None
@@ -537,7 +562,9 @@ class Manager(submitit.helpers.Checkpointable):
             with full state (``weights_only=False``) regardless of this flag,
             because the goal is to resume in-flight training exactly where
             preempt struck.
-        compile (bool, optional): Should we compile the given module. Defaults to False.
+        compile (bool, optional): ``None`` (default) compiles the repeated blocks of the
+            model on CUDA when it is safe. ``True`` compiles the whole module instead,
+            ``False`` nothing.
     """
 
     def __init__(
@@ -548,7 +575,7 @@ class Manager(submitit.helpers.Checkpointable):
         seed: int = None,
         ckpt_path: str = None,
         weights_only: bool = True,
-        compile: bool = False,
+        compile: Optional[bool] = None,
     ):
         # Install the SIGTERM→USR_SIG forwarder FIRST — before any other init
         # work — so the long DDP / data / hydra setup window (which can take
@@ -1682,6 +1709,11 @@ class Manager(submitit.helpers.Checkpointable):
         # Automatic-optimization modules let Lightning handle clip/accumulation;
         # never strip those (it would silently disable them).
         if getattr(module, "automatic_optimization", True):
+            if trainer.gradient_clip_val:
+                # Lightning does not clip the gradients of fused optimizers.
+                from . import _fast
+
+                _fast.set_enabled(False)
             return
 
         if trainer.gradient_clip_val is not None and trainer.gradient_clip_val > 0:
@@ -1868,12 +1900,11 @@ class Manager(submitit.helpers.Checkpointable):
             return
 
         if isinstance(self.trainer, pl.Trainer):
-            logging.warning(
-                "! make_it_fast() is on but `trainer` was passed as an already-"
-                "built pl.Trainer; cannot apply bf16-mixed / DDP tuning "
-                "(precision & strategy are fixed at construction). Pass `trainer`"
-                " as a config dict to get the fast defaults."
-            )
+            if self.trainer.world_size > 1:
+                logging.info(
+                    "  DDP communication is not tuned, as `trainer` is already built; "
+                    "pass it as a config dict to tune it"
+                )
             return
         if not isinstance(self.trainer, (dict, DictConfig)):
             return
@@ -1882,8 +1913,11 @@ class Manager(submitit.helpers.Checkpointable):
 
         # --- precision: default to bf16-mixed when supported & unset ---
         if not self._cfg_has("precision"):
-            if torch.cuda.is_available() and torch.cuda.is_bf16_supported():
+            if self._wants_tpu() or (
+                torch.cuda.is_available() and torch.cuda.is_bf16_supported()
+            ):
                 self.trainer["precision"] = "bf16-mixed"
+                self._auto_precision = True
                 logging.info("  make_it_fast: trainer.precision → bf16-mixed")
             else:
                 logging.info(
@@ -1892,6 +1926,101 @@ class Manager(submitit.helpers.Checkpointable):
 
         # --- DDP comm tuning (multi-GPU only) ---
         self._maybe_tune_ddp_strategy()
+
+    def _enable_fast_kernels(self) -> None:
+        """Turn on what ``make_it_fast()`` does, for a run on CUDA."""
+        import torch
+
+        from . import _fast, make_it_fast
+
+        trainer = self.trainer
+        if _fast.enabled() or not get_config().auto_speedup:
+            return
+        if not torch.cuda.is_available():
+            return
+        passed = set()
+        if isinstance(trainer, pl.Trainer):
+            if trainer.strategy.root_device.type != "cuda":
+                return
+            passed = getattr(trainer, "_spt_passed", passed)
+        elif self._cfg_has("accelerator") and trainer["accelerator"] == "cpu":
+            return
+        make_it_fast(
+            tf32=False,  # decided in ``_setup_speed``
+            matmul_precision=None,
+            cudnn_benchmark=not passed & {"benchmark", "deterministic"},
+            verbose=False,
+        )
+
+    def _choose_precision(self) -> str:
+        """Use bf16 if the user chose no precision; describe the result."""
+        trainer = self._trainer
+        if getattr(self, "_auto_precision", False):
+            trainer._spt_auto_bf16 = True
+            return "bf16-mixed (automatic)"
+        reason = why_not_bf16(trainer)
+        if reason is None:
+            set_precision(trainer, bf16=True)
+            return "bf16-mixed (automatic, pass precision to choose)"
+        return f"{trainer.precision} ({reason})"
+
+    def _why_not_compile(self) -> Optional[str]:
+        """Reason to leave the model uncompiled, or ``None`` to compile it."""
+        trainer, module = self._trainer, self.instantiated_module
+        if self.compile is not None:
+            whole = "the whole module is compiled instead, " if self.compile else ""
+            return f"{whole}as you passed compile={self.compile}"
+        if not get_config().auto_speedup:
+            return "turned off by auto_speedup=False"
+        device = trainer.strategy.root_device.type
+        if device != "cuda":
+            return f"only automatic on CUDA, not on {device}"
+        strategy = type(trainer.strategy).__name__
+        if any(name in strategy for name in ("FSDP", "ModelParallel", "DeepSpeed")):
+            return f"not supported with {strategy}"
+        if any(m._compiled_call_impl is not None for m in module.modules()):
+            return "you already compiled some modules"
+        # Compiling takes up to a minute: too long for a debugging run.
+        steps = trainer.max_steps if trainer.max_steps > 0 else float("inf")
+        if isinstance(trainer.limit_train_batches, int) and trainer.max_epochs:
+            epochs = trainer.max_epochs if trainer.max_epochs > 0 else float("inf")
+            steps = min(steps, trainer.limit_train_batches * epochs)
+        if trainer.fast_dev_run or steps < 500:
+            return "the run is shorter than 500 steps"
+        return None
+
+    def _setup_speed(self) -> None:
+        """Compile the model if it is safe, and log what makes the run fast or slow."""
+        log_header("Speed")
+        module = self.instantiated_module
+        reason = self._why_not_compile()
+        if reason is None:
+            from .backbone.utils import compile_blocks
+
+            if compile_blocks(module):
+                compiled = Counter(
+                    type(m).__name__
+                    for m in module.modules()
+                    if m._compiled_call_impl is not None
+                )
+                names = ", ".join(f"{n} {name}" for name, n in compiled.items())
+                logging.info(f"  compile: {names} (the first steps are slow)")
+            else:
+                logging.info("  compile blocks: off, the model has no repeated blocks")
+        else:
+            logging.info(f"  compile blocks: off, {reason}")
+
+        import torch
+
+        # Plain float32 products are several times slower than TF32 ones, which
+        # convolutions already use by default. "highest" is PyTorch's default.
+        on_cuda = self._trainer.strategy.root_device.type == "cuda"
+        if get_config().auto_speedup and on_cuda:
+            if torch.get_float32_matmul_precision() == "highest":
+                torch.set_float32_matmul_precision("high")
+                logging.info("  float32 matrix products: TF32 (automatic)")
+        logging.info(f"  precision: {self._choose_precision()}")
+        logging.info("  debug without automatic speedups: spt.set(auto_speedup=False)")
 
     def _maybe_tune_ddp_strategy(self) -> None:
         """Replace a plain DDP strategy with a comm-tuned ``DDPStrategy``.
@@ -1933,6 +2062,43 @@ class Manager(submitit.helpers.Checkpointable):
             f"(find_unused_parameters={find_unused}, gradient_as_bucket_view=True)"
         )
 
+    def _wants_tpu(self) -> bool:
+        """True if the trainer config asks for ``accelerator: tpu`` and one is usable."""
+        from .utils.tpu import TPU_DEVICE_TYPE, is_tpu_available
+
+        cfg = self.trainer
+        if not isinstance(cfg, (dict, DictConfig)):
+            return False
+        return cfg.get("accelerator", None) == TPU_DEVICE_TYPE and is_tpu_available()
+
+    def _launch_multi_chip_tpu(self) -> None:
+        """Start one worker per chip for a multi-chip ``accelerator: tpu`` run."""
+        from .utils.tpu import TPU_DEVICE_TYPE, TPUAccelerator, launch_tpu_workers
+
+        cfg = self.trainer
+        if not isinstance(cfg, (dict, DictConfig)):
+            return
+        # only the config and the import are checked: the launching process
+        # must not touch a chip
+        if cfg.get("accelerator", None) != TPU_DEVICE_TYPE:
+            return
+        try:
+            import torch_tpu  # noqa: F401
+        except ImportError:
+            return
+        launch_tpu_workers(TPUAccelerator.parse_devices(cfg.get("devices", None)))
+
+    def _resolve_tpu_accelerator(self) -> None:
+        """Route ``accelerator: tpu`` through ``torch_tpu`` when it is installed.
+
+        Without ``torch_tpu`` the config is left alone, so Lightning's own
+        (``torch_xla``) handling and error message still apply.
+        """
+        from .utils.tpu import resolve_tpu_trainer_config
+
+        if self._wants_tpu():
+            resolve_tpu_trainer_config(self.trainer)
+
     def __call__(self):
         """Run a full training loop — seed, build, checkpoint, fit, teardown.
 
@@ -1962,6 +2128,7 @@ class Manager(submitit.helpers.Checkpointable):
             ``Manager`` handles SLURM preemption, deterministic run IDs, and
             multi-logger resume logic that ``Trainer`` alone does not provide.
         """
+        self._launch_multi_chip_tpu()
         log_header("WorkingDirectory")
         logging.info(f"  cwd: {Path().resolve()}")
         log_header("Seed")
@@ -1976,7 +2143,9 @@ class Manager(submitit.helpers.Checkpointable):
 
         # make_it_fast(): fill in bf16-mixed precision + tuned DDP comm for any
         # config-dict trainer (only where the user left them unset).
+        self._enable_fast_kernels()
         self._apply_fast_trainer_defaults()
+        self._resolve_tpu_accelerator()
 
         if isinstance(self.trainer, pl.Trainer):
             self._trainer = self.trainer
@@ -2049,6 +2218,8 @@ class Manager(submitit.helpers.Checkpointable):
         print_logger_info(self._trainer.logger)
         print_signal_info("after submitit setup (spt SIGTERM installed in __init__)")
 
+        self._setup_speed()
+
         log_header("Callbacks")
         logging.info(f"  count: {len(self._trainer.callbacks)}")
 
@@ -2075,7 +2246,12 @@ class Manager(submitit.helpers.Checkpointable):
 
         if self.compile:
             logging.warning("Compiling module!")
-            self.instantiated_module.compile()
+            from .utils.tpu import TPU_DEVICE_TYPE, TPUAccelerator
+
+            if isinstance(self._trainer.accelerator, TPUAccelerator):
+                self.instantiated_module.compile(backend=TPU_DEVICE_TYPE, dynamic=False)
+            else:
+                self.instantiated_module.compile()
 
         fit_kwargs = {
             "datamodule": self.instantiated_data,
@@ -2269,7 +2445,7 @@ class Manager(submitit.helpers.Checkpointable):
             if verbose:
                 print(f"  saving checkpoint to local path {path} ...", flush=True)
         else:
-            path = Path(path)
+            path = Path(os.path.expanduser(path))
             if not path.parent.is_dir():
                 path.parent.mkdir(parents=True)
             if verbose:
@@ -2470,6 +2646,8 @@ class Manager(submitit.helpers.Checkpointable):
             trainer = OmegaConf.create(trainer)
         if type(trainer) is DictConfig:
             self.trainer: DictConfig = copy.deepcopy(trainer)
+            # Hydra configs are in struct mode, and keys get added later on
+            OmegaConf.set_struct(self.trainer, False)
             logging.debug("  trainer config saved")
         elif isinstance(trainer, pl.Trainer):
             self.trainer = trainer

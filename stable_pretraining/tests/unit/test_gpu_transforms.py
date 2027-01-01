@@ -213,6 +213,24 @@ class TestGPUCompose:
         out = chain(batch)
         assert out["image"].shape == batch["image"].shape
 
+    @pytest.mark.skipif(torch.cuda.is_available(), reason="CUDA takes precedence")
+    def test_tpu_is_used_when_available(self, monkeypatch):
+        monkeypatch.setattr(gt, "is_tpu_available", lambda: True)
+        monkeypatch.setattr(gt, "TPU_DEVICE_TYPE", "xla")
+        assert gt.ToDevice().device == torch.device("xla", 0)
+        compiled = []
+        monkeypatch.setattr(
+            torch, "compile", lambda fn, **kw: compiled.append(kw) or fn
+        )
+        chain = gt.GPUCompose(
+            [gt.GPUNormalize(mean=[0.5, 0.5, 0.5], std=[0.5, 0.5, 0.5])],
+            compile=True,
+        )
+        assert compiled == [] and chain.compile is False
+        chain(_rand_batch(size=16))
+        chain(_rand_batch(size=16))
+        assert compiled == [{"dynamic": False}] and chain.compile is True
+
     def test_mixed_todevice_and_normalize(self):
         chain = gt.GPUCompose(
             [
@@ -645,3 +663,140 @@ class TestModuleHook:
         # Stub the bits ``on_train_start`` would touch before our guard.
         with pytest.raises(RuntimeError, match="not supported"):
             m.on_train_start()
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("shape", [(32, 32), (48, 40)])
+@pytest.mark.parametrize("size", [(24, 24), (32, 32), (20, 56), (1, 1)])
+def test_batched_crop_matches_torchvision(shape, size):
+    """Same boxes as kornia, same pixels as torchvision (up- and downsampling)."""
+    import kornia.augmentation as K
+    from torchvision.transforms.v2.functional import resized_crop
+
+    x = torch.rand(6, 3, *shape)
+    for scale in [(0.001, 0.01), (0.1, 0.4), (0.5, 1.0), (1.0, 1.0)]:
+        torch.manual_seed(0)
+        op = K.RandomResizedCrop(size, scale=scale)
+        op(x)
+        torch.manual_seed(0)
+        out = gt.GPURandomResizedCrop(size, scale=scale)({"image": x})["image"]
+        for image, box, crop in zip(x, op._params["src"].long(), out):
+            (left, top), (right, bottom) = box[0].tolist(), box[2].tolist()
+            expected = resized_crop(
+                image, top, left, bottom - top + 1, right - left + 1, list(size)
+            )
+            torch.testing.assert_close(crop, expected, atol=1e-5, rtol=0)
+
+
+@pytest.mark.unit
+def test_to_float_scales_uint8_only():
+    op = gt.GPUToFloat()
+    out = op({"image": torch.tensor([0, 51, 255], dtype=torch.uint8)})["image"]
+    torch.testing.assert_close(out, torch.tensor([0.0, 0.2, 1.0]))
+    already = torch.tensor([0.5, 2.0])
+    assert op({"image": already})["image"] is already
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "size,kernel", [((40, 33), 23), ((40, 33), (3, 9)), ((8, 40), 9)]
+)
+def test_batched_blur_matches_kornia(size, kernel):
+    import kornia.augmentation as K
+
+    x = torch.rand(6, 3, *size)
+    pair = (kernel, kernel) if isinstance(kernel, int) else kernel
+    for seed in range(3):
+        torch.manual_seed(seed)
+        expected = K.RandomGaussianBlur(pair, (0.1, 2.0), p=0.6)(x)
+        torch.manual_seed(seed)
+        out = gt.GPUGaussianBlur(kernel, p=0.6)({"image": x})["image"]
+        torch.testing.assert_close(out, expected, atol=1e-5, rtol=0)
+
+
+@pytest.mark.unit
+def test_compiled_color_jitter_matches_eager():
+    """Compiling the color steps, as ``GPUCompose`` does, keeps the pixels."""
+    x = torch.rand(4, 3, 16, 16)
+    kwargs = dict(brightness=0.4, contrast=0.4, saturation=0.2, hue=0.1, p=0.8)
+    eager, compiled = gt.GPUColorJitter(**kwargs), gt.GPUColorJitter(**kwargs)
+    compiled._enable_compile(backend="eager")
+    for seed in range(3):
+        torch.manual_seed(seed)
+        expected = eager({"image": x})["image"]
+        torch.manual_seed(seed)
+        torch.testing.assert_close(compiled({"image": x})["image"], expected)
+
+
+@pytest.mark.unit
+def test_color_jitter_matches_kornia():
+    """Each image equals what kornia gives with the factors and order of that image."""
+    import kornia.augmentation as K
+
+    x = torch.rand(48, 3, 16, 16)
+    for args in ((0.4, 0.4, 0.2, 0.1), (0.4, 0.0, 0.2, 0.0), (0.0, 0.0, 0.0, 0.5)):
+        torch.manual_seed(0)
+        batch = gt.GPUColorJitter(*args, p=0.7)({"image": x})
+        params = batch["GPUColorJitter"]
+        assert len(params["order"].unique(dim=0)) > 10
+        for i in range(len(x)):
+            one = {k: v[i : i + 1] for k, v in params.items() if k != "order"}
+            one["order"] = params["order"][i]
+            one["forward_input_shape"] = torch.tensor([1, 3, 16, 16])
+            expected = K.ColorJitter(*args, p=0.7)(x[i : i + 1], params=one)
+            torch.testing.assert_close(
+                batch["image"][i : i + 1], expected, atol=2e-5, rtol=0
+            )
+
+
+def test_color_jitter_of_gray_images():
+    x = torch.rand(8, 1, 16, 16)
+    out = gt.GPUColorJitter(0.4, 0.4, 0.2)({"image": x})["image"]
+    assert out.shape == x.shape and not torch.equal(out, x)
+
+
+@pytest.mark.gpu
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="needs CUDA")
+def test_augmentations_do_not_wait_for_the_gpu(request):
+    """The CPU can queue the whole chain, and draws what it would draw on the CPU."""
+    # Another test may have left TF32 on, which is less exact than the CPU.
+    before = torch.get_float32_matmul_precision()
+    request.addfinalizer(lambda: torch.set_float32_matmul_precision(before))
+    torch.set_float32_matmul_precision("highest")
+    chain = [
+        gt.GPURandomResizedCrop(16),
+        gt.GPUColorJitter(0.4, 0.4, 0.2, 0.1, p=0.8),
+        gt.GPURandomGrayscale(),
+        gt.GPUGaussianBlur(5),
+        gt.GPURandomSolarize(),
+        gt.GPURandomHorizontalFlip(),
+    ]
+    x = torch.rand(8, 3, 32, 32)
+    torch.manual_seed(0)
+    expected = gt.GPUCompose(chain, compile=False)({"image": x})["image"]
+    on_gpu = gt.GPUCompose(chain, compile=False).cuda()
+    x = x.cuda()
+    on_gpu({"image": x})
+    torch.manual_seed(0)
+    torch.cuda.set_sync_debug_mode("error")
+    try:
+        batch = on_gpu({"image": x})
+    finally:
+        torch.cuda.set_sync_debug_mode("default")
+    torch.testing.assert_close(batch["image"].cpu(), expected, atol=1e-4, rtol=0)
+    assert batch["GPUColorJitter"]["hue_factor"].is_cuda
+
+
+@pytest.mark.unit
+def test_one_cpu_thread_restores_the_setting():
+    before = torch.get_num_threads()
+    torch.set_num_threads(2)
+    try:
+        with pytest.raises(RuntimeError), gt._one_cpu_thread():
+            assert torch.get_num_threads() == 1
+            raise RuntimeError
+        assert torch.get_num_threads() == 2
+        with gt._one_cpu_thread(enabled=False):
+            assert torch.get_num_threads() == 2
+    finally:
+        torch.set_num_threads(before)

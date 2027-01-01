@@ -9,6 +9,7 @@ Tests in stable-pretraining are categorized to separate fast unit tests from slo
 - **Integration Tests** (`@pytest.mark.integration`): Full training runs
 - **Regression Tests** (`@pytest.mark.regression`): CPU training on synthetic data, registry checks, and reference losses
 - **GPU Tests** (`@pytest.mark.gpu`): Require CUDA
+- **TPU Tests** (`@pytest.mark.tpu`): Require a Google TPU (`torch_tpu`)
 - **Slow Tests** (`@pytest.mark.slow`): Take > 1 minute
 - **Download Tests** (`@pytest.mark.download`): Download data
 
@@ -121,13 +122,24 @@ def test_simclr_training():
 
 ## CI Configuration
 
-GitHub Actions runs PyTorch unit tests in four shards and JAX unit tests in a
-separate CPU job with two host devices. Integration and regression tests have
-their own jobs. A dependent coverage job requires all four `.coverage.<shard>`
-artifacts plus `.coverage.jax`, combines them, and requires at least
+GitHub Actions cuts every suite into shards that run at the same time: PyTorch unit
+tests, JAX unit tests (CPU with two host devices), integration and regression tests.
+The shard counts are in `.github/workflows/testing.yml`. A dependent coverage job
+combines the `.coverage.*` files of all unit shards and requires at least
 **95% production line coverage**. The threshold applies to the combined suite,
 not to individual shards or either backend alone. Relative coverage paths allow
 data from separate workers to be combined. Codecov receives the combined report.
+
+The last job, `Test`, passes only if every other job did. It is the check that branch
+protection requires, so keep its name.
+
+`pytest-split` balances the shards with the times in `.test_durations`. A test missing
+from that file counts as an average one, so refresh it when one shard gets much slower
+than the others, and commit the result:
+
+```bash
+python -m pytest stable_pretraining/ -m "unit or integration or regression" --store-durations
+```
 
 To check the same threshold locally, include the optional backend:
 

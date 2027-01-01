@@ -1,0 +1,849 @@
+{
+ "stable_pretraining": {
+  "ADNCE": "class",
+  "AlignUniform": "class",
+  "All4One": "class",
+  "BYOL": "class",
+  "BarlowTwins": "class",
+  "BayesNCL": "class",
+  "CAPI": "class",
+  "CAPIEMA": "class",
+  "CMC": "class",
+  "COSTAR": "class",
+  "CPLearn": "class",
+  "CorInfoMax": "class",
+  "CrossMAE": "class",
+  "DCL": "class",
+  "DIET": "class",
+  "DINO": "class",
+  "DINOv2": "class",
+  "DenseCL": "class",
+  "DirectCLR": "class",
+  "DirectPred": "class",
+  "EarlyStopping": "class",
+  "EquiMod": "class",
+  "FLIP": "class",
+  "FlatNCE": "class",
+  "FroSSL": "class",
+  "HCL": "class",
+  "IWM": "class",
+  "ImageRetrieval": "class",
+  "JEM": "class",
+  "LFR": "class",
+  "LambdaJEPA": "class",
+  "LeHami": "class",
+  "LeVLJEPA": "class",
+  "LeWM": "class",
+  "LiDAR": "class",
+  "LocalDIM": "class",
+  "LoggingCallback": "class",
+  "LpJEPA": "class",
+  "MAE": "class",
+  "MEC": "class",
+  "MMCR": "class",
+  "MSF": "class",
+  "Manager": "class",
+  "Module": "class",
+  "ModuleSummary": "class",
+  "NNCLR": "class",
+  "OnlineKNN": "class",
+  "OnlineProbe": "class",
+  "OnlineWriter": "class",
+  "PCL": "class",
+  "PointJEPA": "class",
+  "PolyView": "class",
+  "RCaux": "class",
+  "RINCE": "class",
+  "RankMe": "class",
+  "ReSA": "class",
+  "ReSSL": "class",
+  "RegistryLogger": "class",
+  "RotNet": "class",
+  "SCE": "class",
+  "SFRIK": "class",
+  "SKLEARN_AVAILABLE": "value",
+  "SSLEY": "class",
+  "SWANLAB_AVAILABLE": "value",
+  "SigLIP": "class",
+  "SimCLR": "class",
+  "SimCo": "class",
+  "SimDINOv2": "class",
+  "SklearnCheckpoint": "class",
+  "SpectralCL": "class",
+  "SubJEPA": "class",
+  "SwAV": "class",
+  "SwanLabLogger": "class",
+  "TRACKIO_AVAILABLE": "value",
+  "TS2Vec": "class",
+  "TWIST": "class",
+  "TeacherStudentCallback": "class",
+  "TeacherStudentWrapper": "class",
+  "TrackioLogger": "class",
+  "TrainerInfo": "class",
+  "VICReg": "class",
+  "VIbCReg": "class",
+  "WANDB_AVAILABLE": "value",
+  "__author__": "value",
+  "__license__": "value",
+  "__summary__": "value",
+  "__title__": "value",
+  "__url__": "value",
+  "__version__": "value",
+  "backbone": "module",
+  "callbacks": "module",
+  "data": "module",
+  "forward": "module",
+  "get_config": "function",
+  "log": "function",
+  "log_dict": "function",
+  "loggers": "module",
+  "losses": "module",
+  "make_it_fast": "function",
+  "methods": "module",
+  "module": "module",
+  "open_registry": "function",
+  "optim": "module",
+  "registry": "module",
+  "set": "function",
+  "static": "module",
+  "utils": "module"
+ },
+ "stable_pretraining.forward": {
+  "OnlineQueue": "class",
+  "ROTNET_ROTATIONS": "value",
+  "adnce": "function",
+  "align_uniform": "function",
+  "all4one": "function",
+  "all_gather": "function",
+  "barlow_twins": "function",
+  "bayesncl": "function",
+  "byol": "function",
+  "capi": "function",
+  "cmc": "function",
+  "corinfomax": "function",
+  "costar": "function",
+  "cplearn": "function",
+  "dcl": "function",
+  "densecl": "function",
+  "diet": "function",
+  "dino": "function",
+  "dinov2": "function",
+  "directclr": "function",
+  "directpred": "function",
+  "equimod": "function",
+  "find_or_create_queue_callback": "function",
+  "flatnce": "function",
+  "flip": "function",
+  "frossl": "function",
+  "get_rank": "function",
+  "get_world_size": "function",
+  "iwm": "function",
+  "jem": "function",
+  "lambda_jepa": "function",
+  "lehami": "function",
+  "levljepa": "function",
+  "lewm": "function",
+  "lfr": "function",
+  "local_dim": "function",
+  "lpjepa": "function",
+  "mec": "function",
+  "mmcr": "function",
+  "msf": "function",
+  "nnclr": "function",
+  "pcl": "function",
+  "point_jepa": "function",
+  "poly_view": "function",
+  "rcaux": "function",
+  "resa": "function",
+  "ressl": "function",
+  "rotnet": "function",
+  "sce": "function",
+  "select_prototypes": "function",
+  "sfrik": "function",
+  "siglip": "function",
+  "simclr": "function",
+  "simco": "function",
+  "simdinov2": "function",
+  "spectral": "function",
+  "ssley": "function",
+  "straight_through_gate": "function",
+  "subjepa": "function",
+  "supervised": "function",
+  "swav": "function",
+  "ts2vec": "function",
+  "twist": "function",
+  "vibcreg": "function",
+  "vicreg": "function"
+ },
+ "stable_pretraining.losses": {
+  "ADNCELoss": "class",
+  "AlignUniformLoss": "class",
+  "All4OneLoss": "class",
+  "BYOLLoss": "class",
+  "BarlowTwinsLoss": "class",
+  "BatchwiseBarlowTwinsLoss": "class",
+  "BayesNCLLoss": "class",
+  "BudgetConditionedReachabilityHead": "class",
+  "CAPILoss": "class",
+  "CLIPLoss": "class",
+  "COSTARLoss": "class",
+  "CPLearnLoss": "class",
+  "CorInfoMaxLoss": "class",
+  "DCLLoss": "class",
+  "DIMPriorLoss": "class",
+  "DINOv1Loss": "class",
+  "DINOv2Loss": "class",
+  "DenseCLLoss": "class",
+  "FlatNCELoss": "class",
+  "FroSSLLoss": "class",
+  "HCLLoss": "class",
+  "JEMLoss": "class",
+  "LeHamiLoss": "class",
+  "LeVLJEPALoss": "class",
+  "LeWMLoss": "class",
+  "LocalDIMLoss": "class",
+  "MAELoss": "class",
+  "MECLoss": "class",
+  "MMCRLoss": "class",
+  "MSFLoss": "class",
+  "NTXEntLoss": "class",
+  "NegativeCosineSimilarity": "class",
+  "PVCLoss": "class",
+  "ProtoNCELoss": "class",
+  "RCauxLoss": "class",
+  "RDMReg": "class",
+  "RINCELoss": "class",
+  "ReSALoss": "class",
+  "ReSSLLoss": "class",
+  "SACRegLoss": "class",
+  "SCELoss": "class",
+  "SFRIKLoss": "class",
+  "SSLEYLoss": "class",
+  "SigLIPLoss": "class",
+  "SimCoLoss": "class",
+  "SimDINOv2Loss": "class",
+  "SlicedWassersteinDistance": "class",
+  "SpectralContrastiveLoss": "class",
+  "SubJEPALoss": "class",
+  "SufficientStatisticsLoss": "class",
+  "SwAVLoss": "class",
+  "TS2VecLoss": "class",
+  "TWISTLoss": "class",
+  "VCRegLoss": "class",
+  "VICRegLoss": "class",
+  "VIbCRegLoss": "class",
+  "iBOTPatchLoss": "class",
+  "mae": "function",
+  "off_diagonal": "function",
+  "sinkhorn_knopp": "function"
+ },
+ "stable_pretraining.losses.adnce": {
+  "ADNCELoss": "class"
+ },
+ "stable_pretraining.losses.align_uniform": {
+  "AlignUniformLoss": "class"
+ },
+ "stable_pretraining.losses.all4one": {
+  "All4OneLoss": "class"
+ },
+ "stable_pretraining.losses.bayesncl": {
+  "BayesNCLLoss": "class",
+  "bernoulli_kl": "function",
+  "straight_through_gate": "function"
+ },
+ "stable_pretraining.losses.capi": {
+  "CAPILoss": "class",
+  "positionwise_sinkhorn": "function"
+ },
+ "stable_pretraining.losses.costar": {
+  "COSTARLoss": "class"
+ },
+ "stable_pretraining.losses.densecl_loss": {
+  "DenseCLLoss": "class",
+  "dense_contrastive_loss": "function",
+  "dense_correspondence": "function",
+  "feature_map_to_feature_vector": "function",
+  "global_contrastive_loss": "function",
+  "info_nce": "function"
+ },
+ "stable_pretraining.losses.dim": {
+  "DIMPriorLoss": "class",
+  "LocalDIMLoss": "class"
+ },
+ "stable_pretraining.losses.dino": {
+  "DINOv1Loss": "class",
+  "DINOv2Loss": "class",
+  "cross_entropy_loss": "function",
+  "iBOTPatchLoss": "class"
+ },
+ "stable_pretraining.losses.flatnce": {
+  "FlatNCELoss": "class"
+ },
+ "stable_pretraining.losses.frossl": {
+  "FroSSLLoss": "class"
+ },
+ "stable_pretraining.losses.jem": {
+  "JEMLoss": "class"
+ },
+ "stable_pretraining.losses.joint_embedding": {
+  "BYOLLoss": "class",
+  "BarlowTwinsLoss": "class",
+  "CPLearnLoss": "class",
+  "CorInfoMaxLoss": "class",
+  "DCLLoss": "class",
+  "HCLLoss": "class",
+  "InfoNCELoss": "class",
+  "MECLoss": "class",
+  "MSFLoss": "class",
+  "NTXEntLoss": "class",
+  "PVCLoss": "class",
+  "RINCELoss": "class",
+  "SACRegLoss": "class",
+  "SufficientStatisticsLoss": "class",
+  "SwAVLoss": "class",
+  "TWISTLoss": "class",
+  "VICRegLoss": "class",
+  "VIbCRegLoss": "class"
+ },
+ "stable_pretraining.losses.lehami": {
+  "LeHamiLoss": "class"
+ },
+ "stable_pretraining.losses.levljepa": {
+  "LeVLJEPALoss": "class"
+ },
+ "stable_pretraining.losses.lfr": {
+  "BatchwiseBarlowTwinsLoss": "class"
+ },
+ "stable_pretraining.losses.lpjepa": {
+  "RDMReg": "class",
+  "SlicedWassersteinDistance": "class"
+ },
+ "stable_pretraining.losses.mmcr": {
+  "MMCRLoss": "class"
+ },
+ "stable_pretraining.losses.multimodal": {
+  "CLIPLoss": "class",
+  "SigLIPLoss": "class"
+ },
+ "stable_pretraining.losses.pcl": {
+  "ProtoNCELoss": "class",
+  "select_prototypes": "function"
+ },
+ "stable_pretraining.losses.rcaux": {
+  "BudgetConditionedReachabilityHead": "class",
+  "RCauxLoss": "class"
+ },
+ "stable_pretraining.losses.reconstruction": {
+  "MAELoss": "class",
+  "mae": "function"
+ },
+ "stable_pretraining.losses.resa": {
+  "ReSALoss": "class"
+ },
+ "stable_pretraining.losses.ressl": {
+  "ReSSLLoss": "class"
+ },
+ "stable_pretraining.losses.sce": {
+  "SCELoss": "class"
+ },
+ "stable_pretraining.losses.sfrik": {
+  "SFRIKLoss": "class"
+ },
+ "stable_pretraining.losses.simco": {
+  "SimCoLoss": "class"
+ },
+ "stable_pretraining.losses.simdinov2": {
+  "SimDINOv2Loss": "class"
+ },
+ "stable_pretraining.losses.spectral": {
+  "SpectralContrastiveLoss": "class"
+ },
+ "stable_pretraining.losses.ssley": {
+  "SSLEYLoss": "class"
+ },
+ "stable_pretraining.losses.subjepa": {
+  "SubJEPALoss": "class"
+ },
+ "stable_pretraining.losses.ts2vec": {
+  "TS2VecLoss": "class"
+ },
+ "stable_pretraining.losses.utils": {
+  "NegativeCosineSimilarity": "class",
+  "VCRegLoss": "class",
+  "off_diagonal": "function",
+  "sinkhorn_knopp": "function"
+ },
+ "stable_pretraining.losses.world_model": {
+  "LeWMLoss": "class"
+ },
+ "stable_pretraining.methods": {
+  "ADNCE": "class",
+  "AlignUniform": "class",
+  "All4One": "class",
+  "BEiT": "class",
+  "BYOL": "class",
+  "BarlowTwins": "class",
+  "BayesNCL": "class",
+  "CAPI": "class",
+  "CMAE": "class",
+  "CMC": "class",
+  "COSTAR": "class",
+  "CPLearn": "class",
+  "CorInfoMax": "class",
+  "CrossMAE": "class",
+  "DCL": "class",
+  "DIET": "class",
+  "DINO": "class",
+  "DINOv2": "class",
+  "DINOv3": "class",
+  "Data2Vec": "class",
+  "DenseCL": "class",
+  "DirectCLR": "class",
+  "DirectPred": "class",
+  "EquiMod": "class",
+  "FLIP": "class",
+  "FlatNCE": "class",
+  "FroSSL": "class",
+  "HCL": "class",
+  "IJEPA": "class",
+  "IWM": "class",
+  "JEM": "class",
+  "LFR": "class",
+  "LambdaJEPA": "class",
+  "LeHami": "class",
+  "LeJEPA": "class",
+  "LeVLJEPA": "class",
+  "LeWM": "class",
+  "LocalDIM": "class",
+  "LpJEPA": "class",
+  "MAE": "class",
+  "MEC": "class",
+  "MIMRefiner": "class",
+  "MMCR": "class",
+  "MSF": "class",
+  "MSN": "class",
+  "MaskFeat": "class",
+  "MoCov2": "class",
+  "MoCov3": "class",
+  "NEPA": "class",
+  "NNCLR": "class",
+  "PCL": "class",
+  "PCLClusteringCallback": "class",
+  "PIRL": "class",
+  "PMSN": "class",
+  "PointJEPA": "class",
+  "PolyView": "class",
+  "RCaux": "class",
+  "RINCE": "class",
+  "ReSA": "class",
+  "ReSSL": "class",
+  "RotNet": "class",
+  "SALT": "class",
+  "SCE": "class",
+  "SFRIK": "class",
+  "SSLEY": "class",
+  "SigLIP": "class",
+  "SimCLR": "class",
+  "SimCo": "class",
+  "SimDINOv2": "class",
+  "SimMIM": "class",
+  "SimSiam": "class",
+  "SpectralCL": "class",
+  "SubJEPA": "class",
+  "SwAV": "class",
+  "TS2Vec": "class",
+  "TWIST": "class",
+  "TiCO": "class",
+  "VICReg": "class",
+  "VICRegL": "class",
+  "VISReg": "class",
+  "VIbCReg": "class",
+  "WMSE": "class",
+  "iBOT": "class",
+  "iGPT": "class"
+ },
+ "stable_pretraining.methods._sigreg_triton": {},
+ "stable_pretraining.methods.adnce": {
+  "ADNCE": "class",
+  "ADNCEOutput": "class"
+ },
+ "stable_pretraining.methods.align_uniform": {
+  "AlignUniform": "class",
+  "AlignUniformOutput": "class"
+ },
+ "stable_pretraining.methods.all4one": {
+  "All4One": "class",
+  "All4OneOutput": "class"
+ },
+ "stable_pretraining.methods.barlow_twins": {
+  "BarlowTwins": "class",
+  "BarlowTwinsOutput": "class"
+ },
+ "stable_pretraining.methods.bayesncl": {
+  "BayesNCL": "class",
+  "BayesNCLOutput": "class"
+ },
+ "stable_pretraining.methods.beit": {
+  "BEiT": "class",
+  "BEiTOutput": "class",
+  "patch_kmeans_tokenizer": "function"
+ },
+ "stable_pretraining.methods.byol": {
+  "BYOL": "class",
+  "BYOLOutput": "class"
+ },
+ "stable_pretraining.methods.capi": {
+  "CAPI": "class",
+  "CAPIOutput": "class"
+ },
+ "stable_pretraining.methods.cmae": {
+  "CMAE": "class",
+  "CMAEOutput": "class"
+ },
+ "stable_pretraining.methods.cmc": {
+  "CMC": "class",
+  "CMCOutput": "class"
+ },
+ "stable_pretraining.methods.corinfomax": {
+  "CorInfoMax": "class",
+  "CorInfoMaxOutput": "class"
+ },
+ "stable_pretraining.methods.costar": {
+  "COSTAR": "class",
+  "COSTARAugmentation": "class",
+  "COSTAREncoder": "class",
+  "COSTARFeatureBlock": "class",
+  "COSTAROutput": "class",
+  "COSTARPooling": "class",
+  "COSTARTemporalAttention": "class",
+  "COSTARTemporalBlock": "class",
+  "select_last_valid_representations": "function"
+ },
+ "stable_pretraining.methods.cplearn": {
+  "CPLearn": "class",
+  "CPLearnOutput": "class",
+  "CPLearnProjector": "class"
+ },
+ "stable_pretraining.methods.cross_mae": {
+  "CrossMAE": "class",
+  "CrossMAEDecoder": "class",
+  "CrossMAEOutput": "class"
+ },
+ "stable_pretraining.methods.data2vec": {
+  "Data2Vec": "class",
+  "Data2VecOutput": "class"
+ },
+ "stable_pretraining.methods.dcl": {
+  "DCL": "class",
+  "DCLOutput": "class"
+ },
+ "stable_pretraining.methods.densecl": {
+  "DenseCL": "class",
+  "DenseCLOutput": "class"
+ },
+ "stable_pretraining.methods.diet": {
+  "DIET": "class",
+  "DIETOutput": "class"
+ },
+ "stable_pretraining.methods.dim": {
+  "LocalDIM": "class",
+  "LocalDIMOutput": "class"
+ },
+ "stable_pretraining.methods.dino": {
+  "DINO": "class",
+  "DINOOutput": "class"
+ },
+ "stable_pretraining.methods.dinov2": {
+  "DINOv2": "class",
+  "DINOv2Output": "class"
+ },
+ "stable_pretraining.methods.dinov3": {
+  "DINOv3": "class",
+  "DINOv3Output": "class"
+ },
+ "stable_pretraining.methods.directclr": {
+  "DirectCLR": "class",
+  "DirectCLROutput": "class"
+ },
+ "stable_pretraining.methods.directpred": {
+  "DirectPred": "class"
+ },
+ "stable_pretraining.methods.equimod": {
+  "EquiMod": "class",
+  "EquiModOutput": "class",
+  "EquivarianceModule": "class"
+ },
+ "stable_pretraining.methods.flatnce": {
+  "FlatNCE": "class",
+  "FlatNCEOutput": "class"
+ },
+ "stable_pretraining.methods.flip": {
+  "FLIP": "class",
+  "FLIPOutput": "class"
+ },
+ "stable_pretraining.methods.frossl": {
+  "FroSSL": "class",
+  "FroSSLOutput": "class"
+ },
+ "stable_pretraining.methods.hcl": {
+  "HCL": "class",
+  "HCLOutput": "class"
+ },
+ "stable_pretraining.methods.ibot": {
+  "iBOT": "class",
+  "iBOTOutput": "class"
+ },
+ "stable_pretraining.methods.igpt": {
+  "iGPT": "class",
+  "iGPTOutput": "class"
+ },
+ "stable_pretraining.methods.ijepa": {
+  "IJEPA": "class",
+  "IJEPAOutput": "class"
+ },
+ "stable_pretraining.methods.iwm": {
+  "IWM": "class",
+  "IWMOutput": "class"
+ },
+ "stable_pretraining.methods.jem": {
+  "JEM": "class",
+  "JEMOutput": "class"
+ },
+ "stable_pretraining.methods.lambda_jepa": {
+  "LambdaJEPA": "class",
+  "LambdaJEPAOutput": "class"
+ },
+ "stable_pretraining.methods.lehami": {
+  "CAUSAL_WINDOW": "value",
+  "CENTERED_HALFWIDTH": "value",
+  "LeHami": "class",
+  "LeHamiOutput": "class",
+  "SeparableHamiltonianFlow": "class",
+  "causal_momentum": "function",
+  "centered_momentum": "function"
+ },
+ "stable_pretraining.methods.lejepa": {
+  "EppsPulley": "class",
+  "LeJEPA": "class",
+  "LeJEPAOutput": "class",
+  "SlicedEppsPulley": "class"
+ },
+ "stable_pretraining.methods.levljepa": {
+  "LeVLJEPA": "class"
+ },
+ "stable_pretraining.methods.lewm": {
+  "LeWM": "class",
+  "LeWMOutput": "class"
+ },
+ "stable_pretraining.methods.lewm_components": {},
+ "stable_pretraining.methods.lewm_components.architecture": {
+  "ARPredictor": "class",
+  "Attention": "class",
+  "Block": "class",
+  "ConditionalBlock": "class",
+  "Embedder": "class",
+  "FeedForward": "class",
+  "MLP": "class",
+  "SIGReg": "class",
+  "Transformer": "class",
+  "modulate": "function"
+ },
+ "stable_pretraining.methods.lewm_components.jepa": {
+  "JEPA": "class",
+  "detach_clone": "function",
+  "encode_frames": "function"
+ },
+ "stable_pretraining.methods.lfr": {
+  "LFR": "class",
+  "LFROutput": "class",
+  "beta_init_": "function",
+  "predictor_mlp": "function",
+  "random_image_projector": "function",
+  "select_diverse_projectors": "function",
+  "weight_dropout_": "function"
+ },
+ "stable_pretraining.methods.lpjepa": {
+  "LpJEPA": "class",
+  "LpJEPAOutput": "class"
+ },
+ "stable_pretraining.methods.mae": {
+  "MAE": "class",
+  "MAEOutput": "class"
+ },
+ "stable_pretraining.methods.maskfeat": {
+  "MaskFeat": "class",
+  "MaskFeatOutput": "class",
+  "pi": "value"
+ },
+ "stable_pretraining.methods.mec": {
+  "MEC": "class",
+  "MECOutput": "class"
+ },
+ "stable_pretraining.methods.mim_refiner": {
+  "MIMRefiner": "class",
+  "MIMRefinerOutput": "class"
+ },
+ "stable_pretraining.methods.mmcr": {
+  "MMCR": "class",
+  "MMCROutput": "class"
+ },
+ "stable_pretraining.methods.mocov2": {
+  "MoCov2": "class",
+  "MoCov2Output": "class"
+ },
+ "stable_pretraining.methods.mocov3": {
+  "MoCov3": "class",
+  "MoCov3Output": "class"
+ },
+ "stable_pretraining.methods.msf": {
+  "MSF": "class",
+  "MSFOutput": "class"
+ },
+ "stable_pretraining.methods.msn": {
+  "MSN": "class",
+  "MSNOutput": "class"
+ },
+ "stable_pretraining.methods.nepa": {
+  "NEPA": "class",
+  "NEPAOutput": "class",
+  "nepa_base_patch14": "function",
+  "nepa_large_patch14": "function"
+ },
+ "stable_pretraining.methods.nnclr": {
+  "NNCLR": "class",
+  "NNCLROutput": "class"
+ },
+ "stable_pretraining.methods.pcl": {
+  "PCL": "class",
+  "PCLClusteringCallback": "class",
+  "PCLClusteringState": "class",
+  "PCLOutput": "class",
+  "estimate_concentrations": "function",
+  "extract_clustering_features": "function",
+  "kmeans": "function"
+ },
+ "stable_pretraining.methods.pirl": {
+  "PIRL": "class",
+  "PIRLOutput": "class"
+ },
+ "stable_pretraining.methods.pmsn": {
+  "PMSN": "class",
+  "PMSNOutput": "class",
+  "power_law_prior": "function",
+  "uniform_prior": "function"
+ },
+ "stable_pretraining.methods.point_jepa": {
+  "PointJEPA": "class",
+  "PointJEPAOutput": "class"
+ },
+ "stable_pretraining.methods.poly_view": {
+  "PolyView": "class",
+  "PolyViewOutput": "class"
+ },
+ "stable_pretraining.methods.rcaux": {
+  "RCaux": "class"
+ },
+ "stable_pretraining.methods.resa": {
+  "ReSA": "class",
+  "ReSAOutput": "class"
+ },
+ "stable_pretraining.methods.ressl": {
+  "ReSSL": "class",
+  "ReSSLOutput": "class"
+ },
+ "stable_pretraining.methods.rince": {
+  "RINCE": "class"
+ },
+ "stable_pretraining.methods.rotnet": {
+  "NIN_CHANNELS": "value",
+  "ROTNET_ROTATIONS": "value",
+  "RotNet": "class",
+  "RotNetOutput": "class"
+ },
+ "stable_pretraining.methods.salt": {
+  "SALT": "class",
+  "SALTOutput": "class"
+ },
+ "stable_pretraining.methods.sce": {
+  "SCE": "class",
+  "SCEOutput": "class"
+ },
+ "stable_pretraining.methods.sfrik": {
+  "SFRIK": "class",
+  "SFRIKOutput": "class"
+ },
+ "stable_pretraining.methods.siglip": {
+  "SigLIP": "class",
+  "SigLIPOutput": "class"
+ },
+ "stable_pretraining.methods.simclr": {
+  "SimCLR": "class",
+  "SimCLROutput": "class"
+ },
+ "stable_pretraining.methods.simco": {
+  "SimCo": "class",
+  "SimCoOutput": "class"
+ },
+ "stable_pretraining.methods.simdinov2": {
+  "SimDINOv2": "class",
+  "SimDINOv2Output": "class"
+ },
+ "stable_pretraining.methods.simmim": {
+  "SimMIM": "class",
+  "SimMIMOutput": "class"
+ },
+ "stable_pretraining.methods.simsiam": {
+  "SimSiam": "class",
+  "SimSiamOutput": "class"
+ },
+ "stable_pretraining.methods.spectral_cl": {
+  "SpectralCL": "class",
+  "SpectralCLOutput": "class"
+ },
+ "stable_pretraining.methods.ssley": {
+  "SSLEY": "class",
+  "SSLEYOutput": "class"
+ },
+ "stable_pretraining.methods.subjepa": {
+  "SubJEPA": "class",
+  "SubJEPAOutput": "class",
+  "SubJEPAPredictor": "class"
+ },
+ "stable_pretraining.methods.swav": {
+  "SwAV": "class",
+  "SwAVOutput": "class"
+ },
+ "stable_pretraining.methods.tico": {
+  "TiCO": "class",
+  "TiCOOutput": "class"
+ },
+ "stable_pretraining.methods.ts2vec": {
+  "TS2Vec": "class",
+  "TS2VecOutput": "class"
+ },
+ "stable_pretraining.methods.twist": {
+  "TWIST": "class",
+  "TWISTOutput": "class"
+ },
+ "stable_pretraining.methods.vibcreg": {
+  "VIbCReg": "class",
+  "VIbCRegOutput": "class"
+ },
+ "stable_pretraining.methods.vicreg": {
+  "VICReg": "class",
+  "VICRegOutput": "class"
+ },
+ "stable_pretraining.methods.vicregl": {
+  "VICRegL": "class",
+  "VICRegLOutput": "class"
+ },
+ "stable_pretraining.methods.visreg": {
+  "VISReg": "class",
+  "VISRegLoss": "class",
+  "VISRegOutput": "class"
+ },
+ "stable_pretraining.methods.wmse": {
+  "WMSE": "class",
+  "WMSEOutput": "class"
+ }
+}

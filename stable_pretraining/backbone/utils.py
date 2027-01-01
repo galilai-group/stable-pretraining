@@ -1,7 +1,7 @@
 import copy
 import math
 from functools import partial
-from typing import Union, Iterable, List, Optional, Any, Dict
+from typing import Union, Iterable, List, Optional, Any, Dict, Literal
 
 import torch
 import torchvision
@@ -9,6 +9,8 @@ from loguru import logger as logging
 from torch import nn
 from dataclasses import dataclass
 from transformers.utils import ModelOutput
+
+from stable_pretraining.utils.host_state import HostStateMixin
 
 # Try to import optional dependencies
 try:
@@ -58,6 +60,175 @@ def register_lr_scale_hook(module, lr_scale, weight_decay=0.0):
     return module
 
 
+# transformers 5.9 renamed the ViT submodules. ``from_pretrained`` converts the old
+# names, but a plain ``load_state_dict`` does not.
+_LEGACY_VIT_LAYER_NAMES = {
+    "attention.attention.query": "attention.q_proj",
+    "attention.attention.key": "attention.k_proj",
+    "attention.attention.value": "attention.v_proj",
+    "attention.output.dense": "attention.o_proj",
+    "intermediate.dense": "mlp.fc1",
+    "output.dense": "mlp.fc2",
+    "layernorm_before": "layernorm_before",
+    "layernorm_after": "layernorm_after",
+}
+
+
+def _rename_legacy_vit_keys(module, state_dict, prefix, *args) -> None:
+    """Load-time hook: rename ViT keys saved with transformers < 5.9, in place."""
+    legacy_prefix = f"{prefix}encoder.layer."
+    indices = {str(i) for i in range(len(module.layers))}
+    for key in [k for k in state_dict if k.startswith(legacy_prefix)]:
+        index, _, name = key[len(legacy_prefix) :].partition(".")
+        layer, _, parameter = name.rpartition(".")
+        new_layer = _LEGACY_VIT_LAYER_NAMES.get(layer)
+        # Keep unknown and partially converted keys intact for PyTorch diagnostics.
+        if (
+            index not in indices
+            or new_layer is None
+            or parameter not in ("weight", "bias")
+        ):
+            continue
+        new_key = f"{prefix}layers.{index}.{new_layer}.{parameter}"
+        if new_key not in state_dict:  # else strict loading reports the legacy key
+            state_dict[new_key] = state_dict.pop(key)
+
+
+def remap_vit_adamw_state(
+    model: nn.Module,
+    optimizer_state: dict,
+    *,
+    saved_param_names: Optional[Iterable[str]] = None,
+) -> dict:
+    """Align a saved AdamW group with the current model.parameters() order.
+
+    In Lightning, replace the relevant entry in ``checkpoint["optimizer_states"]``
+    in ``on_load_checkpoint`` only if optimizer states are present. Keep
+    ``StrictCheckpointCallback`` in strict mode if installed. Its non-strict
+    filtering discards unmatched legacy weights and clears optimizer states.
+
+    Supply the original names only for the initial migration. After saving
+    the remapped optimizer, omit ``saved_param_names`` on subsequent loads.
+    The group now carries its own ``param_names`` in the new order.
+
+    Example:
+        For an spt.Module with the main optimizer stored at index 0, and a
+        legacy checkpoint whose state_dict parameter order is known to match
+        that optimizer (with unchanged buffer names)::
+
+            def on_load_checkpoint(self, checkpoint):
+                states = checkpoint.get("optimizer_states", [])
+                if not states:
+                    return
+                state = states[0]  # main optimizer only; leave probe states alone
+                names = None
+                if "param_names" not in state["param_groups"][0]:
+                    buffers = set(dict(self.named_buffers()))
+                    prefixes = ("callbacks_modules.", "callbacks_metrics.")
+                    names = [
+                        name
+                        for name in checkpoint["state_dict"]
+                        if not name.startswith(prefixes) and name not in buffers
+                    ]
+                states[0] = remap_vit_adamw_state(self, state, saved_param_names=names)
+
+        Import this helper from ``stable_pretraining.backbone``. Do not infer
+        legacy names this way when buffer names or registration order changed,
+        the optimizer used a different parameter order, or parameters were
+        tied. Supply the actual saved names instead, or start a fresh optimizer
+        if the original order is unknown.
+
+    Args:
+        model: Current ViT or enclosing module. The destination optimizer must
+            contain a single group in model.parameters() order, excluding
+            parameters under callbacks_modules. and callbacks_metrics. as
+            in the main optimizer of spt.Module.
+        optimizer_state: Valid AdamW state dict for the main optimizer before
+            restoration, not the separate callback optimizer states.
+            The group fields alone cannot identify the optimizer class.
+        saved_param_names: Names in the original optimizer order, required if
+            the group lacks param_names. Exclude callback parameters and buffers
+            from names reconstructed from checkpoint weight keys; only do so
+            when their original order is known to match.
+
+    Returns:
+        A new state dict sharing the original moment tensors.
+
+    Raises:
+        ValueError: If the mapping is ambiguous or a moment has the wrong shape.
+    """
+    groups = optimizer_state["param_groups"]
+    if len(groups) != 1:
+        raise ValueError("Expected a single AdamW parameter group")
+    group = groups[0]
+    if not {"betas", "eps", "weight_decay"}.issubset(group):
+        raise ValueError("Expected an AdamW parameter group")
+    ids = group["params"]
+    names = group.get("param_names")
+    if saved_param_names is not None:
+        supplied = list(saved_param_names)
+        if names is not None and list(names) != supplied:
+            raise ValueError("Conflicting saved parameter names")
+        names = supplied
+    if names is None:
+        raise ValueError("Provide saved_param_names in original optimizer order")
+    by_name = dict(zip(names, ids, strict=True))
+    group_ids = set(ids)
+    if len(by_name) != len(ids) or len(group_ids) != len(ids):
+        raise ValueError("Duplicate parameter names or IDs")
+    # AdamW creates state lazily, so parameters without gradients may be absent.
+    if optimizer_state["state"].keys() - group_ids:
+        raise ValueError("AdamW state contains IDs outside the parameter group")
+    for path, module in model.named_modules():
+        if (
+            ViTModel is not None
+            and isinstance(module, ViTModel)
+            and hasattr(module, "layers")
+        ):
+            _rename_legacy_vit_keys(module, by_name, f"{path}." if path else "")
+
+    callback_prefixes = ("callbacks_modules.", "callbacks_metrics.")
+    named_params = dict(model.named_parameters())
+    callback_ids = {
+        id(param)
+        for name, param in named_params.items()
+        if name.startswith(callback_prefixes)
+    }
+    params = {
+        name: param
+        for name, param in named_params.items()
+        if not name.startswith(callback_prefixes)
+    }
+    if by_name.keys() != params.keys():
+        raise ValueError("Saved names must match all model parameters")
+    moments = ["exp_avg", "exp_avg_sq"]
+    if group.get("amsgrad"):
+        moments.append("max_exp_avg_sq")
+    for name, param in params.items():
+        state = optimizer_state["state"].get(by_name[name], {})
+        if not state:
+            continue
+        for key in moments:
+            if not torch.is_tensor(state.get(key)) or state[key].shape != param.shape:
+                raise ValueError(f"Missing or incompatible {key} for {name}")
+        if "step" not in state:
+            raise ValueError(f"Missing AdamW step for {name}")
+
+    # PyTorch zips saved IDs with live parameters by position, ignoring names.
+    # Wrappers can override parameters() independently of named_parameters().
+    name_by_id = {id(param): name for name, param in params.items()}
+    order = [
+        name_by_id.get(id(param))
+        for param in model.parameters()
+        if id(param) not in callback_ids
+    ]
+    if len(order) != len(params) or set(order) != params.keys():
+        raise ValueError("parameters() must yield each named parameter exactly once")
+    aligned = dict(group, params=[by_name[name] for name in order], param_names=order)
+    states = {key: dict(value) for key, value in optimizer_state["state"].items()}
+    return dict(optimizer_state, state=states, param_groups=[aligned])
+
+
 def vit_hf(
     size: str = "tiny",
     patch_size: int = 16,
@@ -72,6 +243,15 @@ def vit_hf(
     - Masking via bool_masked_pos parameter
     - Learnable mask token
     - Easy access to CLS and patch tokens
+
+    State dicts saved with transformers < 5.9, which used other submodule names, still
+    load with ``load_state_dict`` under newer versions.
+
+    Warning:
+        This migration covers model weights only. Transformers 5.9 changed the
+        parameter order. Restoring optimizer state by position can attach it to
+        the wrong parameters. When upgrading across 5.9, start with a fresh
+        optimizer or use :func:`remap_vit_adamw_state` for a single AdamW group.
 
     Args:
         size: Model size - "tiny", "small", "base", or "large"
@@ -156,6 +336,10 @@ def vit_hf(
     # This allows processing images of different sizes (e.g., 224x224 global + 96x96 local views)
     # Must be set as instance attribute, not in config
     model.config.interpolate_pos_encoding = True
+
+    # Older transformers still use the legacy names, so there is nothing to rename.
+    if hasattr(model, "layers"):
+        model.register_load_state_dict_pre_hook(_rename_legacy_vit_keys)
 
     return model
 
@@ -347,7 +531,77 @@ class HiddenStateExtractor(nn.Module):
         self._hooks.clear()
 
 
-class TeacherStudentWrapper(nn.Module):
+def compile_blocks(module: nn.Module, **compile_kwargs) -> int:
+    """Compile the repeated blocks of a model in place with ``torch.compile``.
+
+    A repeated block is a child of a ``ModuleList`` or ``Sequential`` whose children
+    share one class: transformer blocks, residual blocks, stages. Compiling them one by one
+    gives nearly the speed of compiling the whole model, but takes seconds, works
+    whichever method of the backbone is called (``forward``, ``forward_features``,
+    ...), and keeps parameter names, so checkpoints do not change.
+
+    Convolutional blocks are the exception: they are much faster compiled together,
+    as the compiler then picks one memory layout for all of them. The module that
+    holds them (e.g. the whole ResNet) is compiled instead, and only its ``forward``
+    is then faster.
+
+    Args:
+        module: Any module, e.g. a backbone or a whole :class:`~stable_pretraining.Module`.
+        **compile_kwargs: Forwarded to ``torch.compile``.
+
+    Returns:
+        Number of compiled modules.
+
+    Note:
+        If compiling fails, the blocks run uncompiled and a warning is logged.
+    """
+    from ..utils.safe_compile import compile_or_fall_back
+
+    containers = (nn.ModuleList, nn.Sequential)
+
+    # By default, a hook added to a layer after its first compiled call is ignored
+    # without any error. Checking for new hooks costs a few microseconds per block.
+    torch._dynamo.config.skip_nnmodule_hook_guards = False
+
+    def compile_all(modules):
+        state = {}  # shared: if one block does not compile, neither do the others
+        for m in modules:
+            m._compiled_call_impl = compile_or_fall_back(
+                m._call_impl, type(m).__name__, state, **compile_kwargs
+            )
+
+    def visit(m):
+        """Compile the blocks in ``m``; return their number and the convnets found."""
+        if isinstance(m, containers) and len(m) > 1:
+            is_layer = any(True for _ in m[0].children())
+            same = len({type(child) for child in m}) == 1
+            if same and is_layer and not isinstance(m[0], nn.Sequential):
+                if any(isinstance(layer, nn.Conv2d) for layer in m[0].modules()):
+                    return 0, [m]
+                compile_all(m)
+                return len(m), []
+        results = [visit(child) for child in m.children()]
+        count = sum(n for n, _ in results)
+        convnets = [c for _, found in results for c in found]
+        if not isinstance(m, containers):
+            # The convnet is the outermost module from the file that defines its parts.
+            parts = [
+                c
+                for c in convnets
+                if isinstance(c, containers) or type(c).__module__ == type(m).__module__
+            ]
+            if parts:
+                convnets = [c for c in convnets if c not in parts] + [m]
+        return count, convnets
+
+    count, convnets = visit(module)
+    convnets = [c for c in convnets if not isinstance(c, nn.ModuleList)]
+    for convnet in convnets:
+        compile_all([convnet])
+    return count + len(convnets)
+
+
+class TeacherStudentWrapper(HostStateMixin, nn.Module):
     """Backbone wrapper that implements teacher-student distillation via EMA.
 
     This is a wrapper for backbones that creates a teacher model as an exponential moving average (EMA) of the student model.
@@ -355,9 +609,9 @@ class TeacherStudentWrapper(nn.Module):
     forward_student() and forward_teacher() methods in your custom forward function.
 
     The teacher model is updated by taking a running average of the student's
-    parameters and buffers. When `ema_coefficient == 0.0`, the teacher and student
-    are literally the same object, saving memory but forward passes through the teacher
-    will not produce any gradients.
+    parameters and, by default, buffers. When both EMA endpoints are zero and
+    ``update_buffers=True``, the teacher and student are the same object, saving
+    memory. Forward passes through the teacher will not produce any gradients.
 
     Usage example::
 
@@ -382,7 +636,23 @@ class TeacherStudentWrapper(nn.Module):
             Default is 0.996.
         final_ema_coefficient (float, optional): EMA decay factor at the end of training.
             Default is 1.
+        update_buffers: Whether EMA also updates floating-point buffers and
+            copies integer buffers. Default is True. If False, teacher buffers
+            evolve only through the teacher's own forward passes (e.g. batch
+            normalization in train mode); student buffers are not copied.
+        ema_schedule: Schedule clock used by ``TeacherStudentCallback``.
+            Default is ``"epoch"``, which sets the coefficient before updating
+            the teacher. ``"step"`` updates the teacher with the current
+            coefficient, then schedules the next one using completed optimizer
+            steps. The first step uses ``base_ema_coefficient``.
+
+    Note:
+        Reconstruct the wrapper with the same ``update_buffers`` and
+        ``ema_schedule`` settings when loading a state dict. These configuration
+        options add no checkpoint keys; existing checkpoints remain compatible.
     """
+
+    _state_names = ("base_ema_coefficient", "final_ema_coefficient", "ema_coefficient")
 
     def __init__(
         self,
@@ -390,7 +660,10 @@ class TeacherStudentWrapper(nn.Module):
         warm_init: bool = True,
         base_ema_coefficient: float = 0.996,
         final_ema_coefficient: float = 1,
-    ):
+        *,
+        update_buffers: bool = True,
+        ema_schedule: Literal["epoch", "step"] = "epoch",
+    ) -> None:
         if not (0.0 <= base_ema_coefficient <= 1.0) or not (
             0.0 <= final_ema_coefficient <= 1.0
         ):
@@ -401,8 +674,12 @@ class TeacherStudentWrapper(nn.Module):
             )
             logging.error(error_msg)
             raise ValueError(error_msg)
+        if ema_schedule not in ("epoch", "step"):
+            raise ValueError("ema_schedule must be 'epoch' or 'step'")
 
         super().__init__()
+        self.update_buffers = update_buffers
+        self.ema_schedule = ema_schedule
         self.student = student
         # Register EMA coefficients as buffers so they persist through checkpointing
         self.register_buffer("base_ema_coefficient", torch.tensor(base_ema_coefficient))
@@ -410,7 +687,11 @@ class TeacherStudentWrapper(nn.Module):
             "final_ema_coefficient", torch.tensor(final_ema_coefficient)
         )
 
-        if self.base_ema_coefficient == 0.0 and self.final_ema_coefficient == 0.0:
+        if (
+            self.base_ema_coefficient == 0.0
+            and self.final_ema_coefficient == 0.0
+            and self.update_buffers
+        ):
             # No need to create a teacher network if the EMA coefficient is 0.0.
             self.teacher = student
             # Even when teacher == student, register the buffer for consistency
@@ -432,7 +713,7 @@ class TeacherStudentWrapper(nn.Module):
                 )
 
     @torch.no_grad
-    def update_teacher(self):
+    def update_teacher(self) -> None:
         """Perform one EMA update step on the teacher’s parameters.
 
         The update rule is:
@@ -442,29 +723,39 @@ class TeacherStudentWrapper(nn.Module):
         This is done in a `no_grad` context to ensure the teacher’s parameters do
         not accumulate gradients, but the student remains fully trainable.
 
-        Everything is updated, including buffers (e.g. batch norm running averages).
+        Buffers (e.g. batch norm running averages) are updated only when
+        ``update_buffers=True``. Parameter-only EMA keeps a separate teacher
+        even at zero decay so its buffers remain independent.
         """
         if not self.training:
             return  # We don't update in eval
         elif self.teacher is self.student:
             return  # Nothing to update when the teacher is the student.
-        elif self.ema_coefficient.item() == 1.0:
+        decay = self._read_state()["ema_coefficient"]
+        if decay == 1.0:
             return  # No need to update when the teacher is fixed.
 
-        for teacher_group, student_group in [
-            (self.teacher.parameters(), self.student.parameters()),
-            (self.teacher.buffers(), self.student.buffers()),
-        ]:
+        groups = [(self.teacher.parameters(), self.student.parameters())]
+        if self.update_buffers:
+            groups.append((self.teacher.buffers(), self.student.buffers()))
+        plain = (torch.Tensor, nn.Parameter)
+        teachers, students = [], []
+        for teacher_group, student_group in groups:
             for t, s in zip(teacher_group, student_group):
-                if t.is_floating_point() or t.is_complex():
-                    t.mul_(self.ema_coefficient.to(dtype=t.dtype))
-                    t.add_((1.0 - self.ema_coefficient).to(dtype=t.dtype) * s)
-                else:
+                if not (t.is_floating_point() or t.is_complex()):
                     # Counters and boolean state have no fractional EMA value.
                     t.copy_(s)
+                elif type(t) in plain and type(s) in plain:
+                    teachers.append(t)
+                    students.append(s)
+                else:  # e.g. sharded DTensors
+                    t.mul_(decay).add_(s, alpha=1.0 - decay)
+        if teachers:
+            torch._foreach_mul_(teachers, decay)
+            torch._foreach_add_(teachers, students, alpha=1.0 - decay)
 
     @torch.no_grad
-    def update_ema_coefficient(self, epoch: int, total_epochs: int):
+    def update_ema_coefficient(self, epoch: int, total_epochs: int) -> None:
         """Update the EMA coefficient following a cosine schedule.
 
         The EMA coefficient is updated following a cosine schedule:
@@ -473,14 +764,18 @@ class TeacherStudentWrapper(nn.Module):
             * (1 + cos(epoch / total_epochs * pi))
 
         Args:
-            epoch (int): Current epoch in the training loop.
-            total_epochs (int): Total number of epochs in the training loop.
+            epoch: Current epoch, or completed optimizer steps when the callback
+                anneals over steps. The argument name is retained for
+                compatibility with existing callers.
+            total_epochs: Total epochs, or total optimizer steps in step mode.
         """
-        new_value = self.final_ema_coefficient - 0.5 * (
-            self.final_ema_coefficient - self.base_ema_coefficient
-        ) * (1 + math.cos(epoch / total_epochs * math.pi))
+        state = self._read_state()
+        base, final = state["base_ema_coefficient"], state["final_ema_coefficient"]
+        new_value = final - 0.5 * (final - base) * (
+            1 + math.cos(epoch / total_epochs * math.pi)
+        )
         # Update the buffer in-place to maintain persistence
-        self.ema_coefficient.copy_(new_value)
+        self._write_state(ema_coefficient=new_value)
 
     def forward_student(self, *args, **kwargs):
         """Forward pass through the student network. Gradients will flow normally."""
@@ -489,9 +784,8 @@ class TeacherStudentWrapper(nn.Module):
     def forward_teacher(self, *args, **kwargs):
         """Forward pass through the teacher network.
 
-        By default, the teacher network does not require grad.
-        If ema_coefficient == 0, then teacher==student,
-        so we wrap in torch.no_grad() to ensure no gradients flow.
+        The no-grad context also covers the shared teacher/student case when
+        both EMA endpoints are zero and buffer updates are enabled.
         """
         with torch.no_grad():
             return self.teacher(*args, **kwargs)

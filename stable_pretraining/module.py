@@ -1,3 +1,4 @@
+from contextlib import contextmanager
 import re
 import types
 from functools import partial
@@ -11,7 +12,10 @@ from tabulate import tabulate
 from pathlib import Path
 from prettytable import PrettyTable
 from lightning.pytorch.core.optimizer import LightningOptimizer
+from lightning.pytorch.plugins.precision import Precision
 from .optim import create_optimizer, create_scheduler
+from .optim.lr_scheduler import _schedule_length
+from stable_pretraining.utils.auto_precision import forward_or_fall_back
 from stable_pretraining.utils.error_handling import catch_errors_class
 from stable_pretraining.callbacks.registry import log as _spt_log
 from stable_pretraining.callbacks.utils import log_header
@@ -93,6 +97,26 @@ def _gpu_transform_from_current_dataset(trainer, stage, dataloader_idx):
     return None
 
 
+@contextmanager
+def _clipping_allowed(optimizer):
+    """Let Lightning clip the gradients of a fused optimizer.
+
+    A fused optimizer divides by the loss scale inside its own step, so Lightning
+    refuses to clip: its limit would apply to scaled gradients. ``training_step``
+    scales the limit as well, and without a loss scale there is nothing to refuse.
+    """
+    inner = getattr(optimizer, "optimizer", optimizer)
+    handles_scaling = getattr(inner, "_step_supports_amp_scaling", False)
+    if not handles_scaling:
+        yield
+        return
+    inner._step_supports_amp_scaling = False
+    try:
+        yield
+    finally:
+        inner._step_supports_amp_scaling = handles_scaling
+
+
 @catch_errors_class()
 class Module(pl.LightningModule):
     """PyTorch Lightning module using manual optimization with multi-optimizer support.
@@ -153,6 +177,12 @@ class Module(pl.LightningModule):
       added (default: ``"val_loss"``). You may specify ``monitor`` either
       alongside the optimizer config (top level) or inside the scheduler
       dict itself.
+    - ``interval`` is when the scheduler steps: ``"step"`` (default) is after each
+      step of its optimizer, ``"epoch"`` is at the end of each epoch. The smart
+      defaults count their lengths in this unit. Lengths that you give must be in
+      this unit too: ``T_max`` is a number of optimizer steps with ``"step"``, and a
+      number of epochs with ``"epoch"``. Use ``"step"`` for a warmup: with
+      ``"epoch"``, the whole first epoch has the starting learning rate.
     - The resulting Lightning scheduler dict includes ``interval`` and
       ``frequency`` (or ``scheduler_frequency``).
 
@@ -222,10 +252,13 @@ class Module(pl.LightningModule):
 
         logging.info("  Setting custom forward method.")
         if forward is None:
-            logging.warning(
-                "! You didn't pass a forward method. "
-                "This will fail unless you implemented your own Module class."
-            )
+            # Subclasses that define ``forward`` themselves (e.g. ``methods.Method``)
+            # need no forward argument.
+            if type(self).forward is Module.forward:
+                logging.warning(
+                    "! You didn't pass a forward method. "
+                    "This will fail unless you implemented your own Module class."
+                )
         elif not callable(forward):
             msg = "! You passed a `forward' object that is not callable!"
             logging.warning(msg)
@@ -457,6 +490,17 @@ class Module(pl.LightningModule):
             return "predict"
         return None
 
+    def _forward_or_fall_back(self, batch, stage):
+        """Call ``forward``; leave automatic bf16 if the model does not support it."""
+        return forward_or_fall_back(self, getattr(self, "_trainer", None), batch, stage)
+
+    def _share_progress(self):
+        """Let the data workers see the current step and epoch."""
+        loader = getattr(getattr(self, "_trainer", None), "train_dataloader", None)
+        share = getattr(getattr(loader, "dataset", None), "share_progress", None)
+        if share is not None:
+            share()
+
     def training_step(self, batch, batch_idx):
         """Run one training step with manual optimization across all configured optimizers.
 
@@ -483,7 +527,8 @@ class Module(pl.LightningModule):
             logging.warning(msg)
             raise ValueError(msg)
         batch["batch_idx"] = batch_idx
-        state = self(batch, stage="fit")
+        self._share_progress()
+        state = self._forward_or_fall_back(batch, "fit")
         if not isinstance(state, dict):
             raise ValueError(
                 f"forward(batch, stage='fit') must return a dict, got {type(state).__name__}"
@@ -569,11 +614,29 @@ class Module(pl.LightningModule):
             clip_val = self._optimizer_gradient_clip_val[name]
             clip_algo = self._optimizer_gradient_clip_algorithm[name]
             if clip_val is not None:
-                self.clip_gradients(
-                    opt,
-                    gradient_clip_val=clip_val,
-                    gradient_clip_algorithm=clip_algo,
-                )
+                # 16-mixed: Lightning unscales the gradients inside ``opt.step()``,
+                # after this clip, so the limit has to carry the loss scale too.
+                plugin = self.trainer.precision_plugin
+                scaler = getattr(plugin, "scaler", None)
+                # A plugin that overrides ``unscale_gradients`` is expected to use
+                # it in ``clip_gradients`` (Lightning-AI/pytorch-lightning#22306).
+                if type(plugin).unscale_gradients is not Precision.unscale_gradients:
+                    scaler = None
+                # A disabled scaler skips no step, so the NaN below would be applied.
+                if scaler is not None and scaler.is_enabled():
+                    clip_val = clip_val * scaler.get_scale()
+                    if (clip_algo or "").lower() == "value":
+                        # Clamping would hide an inf from the scaler. A NaN stays.
+                        for group in opt.param_groups:
+                            for p in group["params"]:
+                                if p.grad is not None:
+                                    p.grad.masked_fill_(p.grad.isinf(), float("nan"))
+                with _clipping_allowed(opt):
+                    self.clip_gradients(
+                        opt,
+                        gradient_clip_val=clip_val,
+                        gradient_clip_algorithm=clip_algo,
+                    )
 
             if not isinstance(opt, LightningOptimizer):
                 msg = (
@@ -605,10 +668,8 @@ class Module(pl.LightningModule):
                     opt._on_before_step = saved_before
                     opt._on_after_step = saved_after
             zero_grad_opts.append(opt)
-            # Step its scheduler if it exists. Epoch-interval schedulers
-            # are stepped in ``on_train_epoch_end`` instead — Lightning
-            # never steps them here because ``automatic_optimization`` is
-            # off.
+            # Step its scheduler if it exists; those with ``interval="epoch"``
+            # step in ``on_train_epoch_end``.
             if (
                 schedulers[idx] is not None
                 and self._optimizer_intervals.get(name, "step") == "step"
@@ -621,6 +682,8 @@ class Module(pl.LightningModule):
                 if isinstance(opt, LightningOptimizer)
                 else opt.param_groups[0]["lr"]
             )
+            # A CPU tensor: Lightning copies a float to the GPU, which waits for it.
+            lr = torch.as_tensor(lr)
             _spt_log(f"hparams/lr_{name}", lr, on_step=True, on_epoch=False)
 
         # zero grad what's needed
@@ -701,28 +764,7 @@ class Module(pl.LightningModule):
                 logging.warning(f"! Will use the Trainer's value of {clip_algo}")
                 self._optimizer_gradient_clip_algorithm[name] = clip_algo
             if name not in self._optimizer_frequencies:
-                freq = getattr(self.trainer, "accumulate_grad_batches", 1)
-                freq = getattr(self.trainer, "accumulate_grad_batches_", freq)
-                freq = max(int(freq), 1)
-                # config priority — guard against ``self.optim is None``
-                # (eval-only ``Module(optim=None)`` setup) and against
-                # ``self.optim`` being a single per-optimizer config dict
-                # (no ``.get("frequency", ...)`` semantics there).
-                optim_cfg = getattr(self, "optim", None) or {}
-                if isinstance(optim_cfg, dict):
-                    freq = optim_cfg.get("frequency", freq)
-                self._optimizer_frequencies[name] = int(freq)
-            if name not in self._optimizer_intervals:
-                # Multi-optimizer configs register their ``interval`` per
-                # name in ``configure_optimizers``; only the flat
-                # single-optimizer dict carries a top-level ``interval``.
-                # Callback optimizers (OnlineProbe, ...) have neither and
-                # keep the step default.
-                optim_cfg = getattr(self, "optim", None) or {}
-                interval = "step"
-                if isinstance(optim_cfg, dict) and "optimizer" in optim_cfg:
-                    interval = optim_cfg.get("interval", "step")
-                self._optimizer_intervals[name] = interval
+                self._optimizer_frequencies[name] = self._default_frequency()
 
         table = PrettyTable()
         # 2. Define the column headers.
@@ -734,33 +776,78 @@ class Module(pl.LightningModule):
             row.append(str(self._optimizer_gradient_clip_algorithm[name]))
             table.add_row(row)
         logging.success("✓ Optimizer check complete:\n{}", table)
+        self._check_epoch_schedulers()
+
+    def _default_frequency(self) -> int:
+        """Return the frequency of an optimizer that has none registered by name.
+
+        Returns:
+            ``self.optim["frequency"]`` if given, else the Trainer's gradient accumulation.
+        """
+        freq = getattr(self.trainer, "accumulate_grad_batches", 1)
+        freq = getattr(self.trainer, "accumulate_grad_batches_", freq)
+        # ``self.optim`` is None for eval-only modules
+        optim_cfg = getattr(self, "optim", None) or {}
+        if isinstance(optim_cfg, (dict, DictConfig)):
+            freq = optim_cfg.get("frequency", freq)
+        return max(int(freq), 1)
+
+    def _epoch_schedulers(self):
+        """Return ``(name, scheduler)`` for each scheduler with ``interval="epoch"``."""
+        schedulers = self.lr_schedulers()
+        if schedulers is None:
+            return []
+        if not isinstance(schedulers, (list, tuple)):
+            schedulers = [schedulers]
+        names = [self._optimizer_index_to_name.get(i) for i in range(len(schedulers))]
+        return [
+            (name, scheduler)
+            for name, scheduler in zip(names, schedulers)
+            if self._optimizer_intervals.get(name) == "epoch"
+        ]
+
+    def _check_epoch_schedulers(self):
+        """Warn about ``interval="epoch"`` schedulers that were made to step per batch.
+
+        ``interval`` used to be ignored: every scheduler stepped after each optimizer
+        step. Configs and checkpoints from that time would train at an almost constant
+        learning rate.
+        """
+        epoch, max_epochs = self.trainer.current_epoch, self.trainer.max_epochs
+        for name, scheduler in self._epoch_schedulers():
+            if isinstance(scheduler, torch.optim.lr_scheduler.ReduceLROnPlateau):
+                raise NotImplementedError(
+                    f"Optimizer '{name}': ReduceLROnPlateau is not supported yet, "
+                    "because Module does not pass the monitored metric to it."
+                )
+            steps = getattr(scheduler, "last_epoch", 0)
+            if self.trainer.global_step > 0 and steps > epoch + 1:
+                logging.warning(
+                    f"! The scheduler of optimizer '{name}' has interval='epoch', but "
+                    f"the checkpoint has {steps} scheduler steps at epoch {epoch}. It "
+                    "comes from a version that ignored `interval`. This run keeps "
+                    "stepping the scheduler after each optimizer step."
+                )
+                self._optimizer_intervals[name] = "step"
+                continue
+            length = _schedule_length(scheduler)
+            if length and 0 < max_epochs and length > max(max_epochs, 2):
+                logging.warning(
+                    f"! The scheduler of optimizer '{name}' needs {length} steps, but "
+                    f"with interval='epoch' it steps only {max_epochs} times (once per "
+                    "epoch). If its length is a number of batches, use "
+                    "interval='step'."
+                )
 
     def on_train_epoch_end(self) -> None:
-        """Step every scheduler configured with ``interval="epoch"`` once per epoch.
+        """Step each scheduler with ``interval="epoch"`` once.
 
-        ``Module`` disables ``automatic_optimization``, so Lightning's own
-        scheduler stepping never runs and the ``interval`` key of the scheduler
-        config is inert. Step-interval schedulers are stepped explicitly in
-        :meth:`training_step`; epoch-interval ones are stepped here, once per
-        epoch and independently of the per-optimizer ``frequency`` (which would
-        otherwise silently drop the epoch step whenever the last batch of an
-        epoch falls off a frequency boundary).
+        Lightning does not step schedulers under manual optimization. Those with
+        ``interval="step"`` step in :meth:`training_step`. The optimizer's ``frequency``
+        does not matter here. Subclasses that override this hook must call
+        ``super().on_train_epoch_end()``.
         """
-        lr_schedulers = self.lr_schedulers()
-        if lr_schedulers is None:
-            return
-        if not isinstance(lr_schedulers, (list, tuple)):
-            lr_schedulers = [lr_schedulers]
-
-        for idx, scheduler in enumerate(lr_schedulers):
-            name = self._optimizer_index_to_name.get(idx)
-
-            if (
-                scheduler is None
-                or self._optimizer_intervals.get(name, "step") != "epoch"
-            ):
-                continue
-
+        for _, scheduler in self._epoch_schedulers():
             scheduler.step()
 
     def validation_step(self, batch, batch_idx):
@@ -783,7 +870,7 @@ class Module(pl.LightningModule):
         # Route through ``__call__`` (not ``.forward``) so FSDP2's all-gather
         # pre-forward hooks fire — a direct ``.forward()`` would leave sharded
         # DTensor params un-gathered. Harmless under DDP/single-device.
-        return self(batch, stage="validate")
+        return self._forward_or_fall_back(batch, "validate")
 
     def test_step(self, batch, batch_idx):
         """Run the forward pass for a single test batch.
@@ -800,7 +887,7 @@ class Module(pl.LightningModule):
             dict: Output dict returned by ``forward``.
         """
         batch["batch_idx"] = batch_idx
-        return self(batch, stage="test")
+        return self._forward_or_fall_back(batch, "test")
 
     def predict_step(self, batch, batch_idx):
         """Run the forward pass for a single prediction batch.
@@ -817,7 +904,7 @@ class Module(pl.LightningModule):
             dict: Output dict returned by ``forward``.
         """
         batch["batch_idx"] = batch_idx
-        return self(batch, stage="predict")
+        return self._forward_or_fall_back(batch, "predict")
 
     def _get_scheduler_name(self, scheduler_config, scheduler_instance=None):
         """Extract scheduler name from various config formats.
@@ -840,6 +927,21 @@ class Module(pl.LightningModule):
         else:
             return "Unknown"
 
+    @staticmethod
+    def _get_interval(config) -> str:
+        """Return when the scheduler of an optimizer config steps.
+
+        Args:
+            config: Optimizer configuration, with an optional ``interval``.
+
+        Returns:
+            ``"step"`` (the default) or ``"epoch"``.
+        """
+        interval = config.get("interval", "step")
+        if interval not in ("step", "epoch"):
+            raise ValueError(f"`interval` must be 'step' or 'epoch', got {interval!r}")
+        return interval
+
     def _build_scheduler_config(self, scheduler, config, name=None):
         """Build scheduler config dict for Lightning.
 
@@ -853,7 +955,7 @@ class Module(pl.LightningModule):
         """
         scheduler_dict = {
             "scheduler": scheduler,
-            "interval": config.get("interval", "step"),
+            "interval": self._get_interval(config),
             "frequency": config.get("scheduler_frequency", config.get("frequency", 1)),
         }
 
@@ -1060,11 +1162,17 @@ class Module(pl.LightningModule):
             opt = create_optimizer(params, optimizer_cfg, named_params=named_params)
 
             # Create scheduler
-            default = dict(
-                type="CosineAnnealingLR", T_max=self.trainer.estimated_stepping_batches
+            name = self._optimizer_index_to_name.setdefault(0, "default_0")
+            interval = self._get_interval(self.optim)
+            self._optimizer_intervals[name] = interval
+            sched_config = self.optim.get("scheduler", "CosineAnnealingLR")
+            sched = create_scheduler(
+                opt,
+                sched_config,
+                module=self,
+                interval=interval,
+                frequency=self._default_frequency(),
             )
-            sched_config = self.optim.get("scheduler", default)
-            sched = create_scheduler(opt, sched_config, module=self)
             sched_name = self._get_scheduler_name(sched_config, sched)
 
             logging.info(
@@ -1127,8 +1235,12 @@ class Module(pl.LightningModule):
             )
             optimizers.append(opt)
 
+            interval = self._get_interval(config)
+            frequency = int(config.get("frequency", 1))
             sched_config = config.get("scheduler", "CosineAnnealingLR")
-            scheduler = create_scheduler(opt, sched_config, module=self)
+            scheduler = create_scheduler(
+                opt, sched_config, module=self, interval=interval, frequency=frequency
+            )
             sched_name = self._get_scheduler_name(sched_config, scheduler)
 
             # Build scheduler config dict for Lightning
@@ -1150,7 +1262,7 @@ class Module(pl.LightningModule):
             # gradient accumulation never engaged for named/multi-optimizer
             # configs).
             self._optimizer_index_to_name[len(optimizers) - 1] = name
-            self._optimizer_frequencies[name] = int(config.get("frequency", 1))
-            self._optimizer_intervals[name] = config.get("interval", "step")
+            self._optimizer_frequencies[name] = frequency
+            self._optimizer_intervals[name] = interval
 
         return optimizers, schedulers

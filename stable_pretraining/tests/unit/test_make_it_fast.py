@@ -5,11 +5,16 @@ These assert the flags actually land and that the determinism guard suppresses
 CPU-only machines (where those settings are deliberate no-ops).
 """
 
+import contextlib
+import os
+
 import pytest
 import torch
+from loguru import logger
 
 import stable_pretraining as spt
 from stable_pretraining import _fast
+from stable_pretraining.backbone.utils import TeacherStudentWrapper, compile_blocks
 
 
 @pytest.fixture(autouse=True)
@@ -22,6 +27,27 @@ def _restore_fast_flag():
         _fast.set_enabled(prev)
 
 
+class Block(torch.nn.Module):
+    """A residual layer."""
+
+    def __init__(self, dim):
+        super().__init__()
+        self.layer = torch.nn.Linear(dim, dim)
+
+    def forward(self, x):
+        return x + self.layer(x)
+
+
+@contextlib.contextmanager
+def captured_warnings():
+    messages = []
+    sink = logger.add(messages.append, level="WARNING", format="{message}")
+    try:
+        yield messages
+    finally:
+        logger.remove(sink)
+
+
 @pytest.mark.unit
 class TestMakeItFast:
     """Unit tests for :func:`stable_pretraining.make_it_fast`."""
@@ -32,6 +58,26 @@ class TestMakeItFast:
         assert applied["matmul_precision"] == "high"
         assert torch.get_float32_matmul_precision() == "high"
 
+    def test_tf32_matmul_precision_skipped_with_torch_tpu(self, monkeypatch):
+        monkeypatch.setattr(spt, "_find_spec", lambda name: object())
+        monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+        torch.set_float32_matmul_precision("medium")
+        applied = spt.make_it_fast(verbose=False)
+        assert applied["matmul_precision"] == "skipped: torch_tpu installed"
+        assert torch.get_float32_matmul_precision() == "medium"
+        spt.make_it_fast(matmul_precision="highest", verbose=False)
+        assert torch.get_float32_matmul_precision() == "highest"
+
+    def test_tf32_matmul_precision_kept_with_torch_tpu_and_cuda(self, monkeypatch):
+        monkeypatch.setattr(spt, "_find_spec", lambda name: object())
+        monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+        torch.set_float32_matmul_precision("medium")
+        applied = spt.make_it_fast(
+            tf32=False, cudnn_benchmark=False, flash_sdp=False, verbose=False
+        )
+        assert applied["matmul_precision"] == "high"
+        assert torch.get_float32_matmul_precision() == "high"
+
     def test_sets_fast_mode_tag(self):
         _fast.set_enabled(False)
         spt.make_it_fast(verbose=False)
@@ -39,7 +85,6 @@ class TestMakeItFast:
 
     def test_inductor_cache_env_set(self):
         spt.make_it_fast(verbose=False)
-        import os
 
         assert os.environ["TORCHINDUCTOR_FX_GRAPH_CACHE"] == "1"
 
@@ -239,3 +284,102 @@ class TestManagerFastDefaults:
         m = self._manager(trainer)
         m._apply_fast_trainer_defaults()  # must not raise
         assert m.trainer is trainer
+
+
+@pytest.mark.unit
+class TestCompileBlocks:
+    """``compile_blocks`` finds the repeated blocks of common architectures."""
+
+    @staticmethod
+    def _compiled(model):
+        return [
+            type(m).__name__
+            for m in model.modules()
+            if m._compiled_call_impl is not None
+        ]
+
+    @pytest.mark.parametrize(
+        "name,block,count",
+        [
+            ("vit_tiny_patch16_224", "Block", 12),
+            # Convolutions are compiled together: one memory layout for all.
+            ("resnet18", "ResNet", 1),
+            ("convnext_atto", "ConvNeXt", 1),
+            ("swin_tiny_patch4_window7_224", "SwinTransformerStage", 4),
+        ],
+    )
+    def test_finds_the_repeated_blocks(self, name, block, count):
+        import timm
+
+        model = timm.create_model(name)
+        keys = list(model.state_dict())
+        assert compile_blocks(model) == count
+        assert self._compiled(model) == [block] * count
+        assert list(model.state_dict()) == keys
+
+    def test_leaves_mlps_and_lists_of_layers_alone(self):
+        model = torch.nn.ModuleDict(
+            {
+                "mlp": torch.nn.Sequential(torch.nn.Linear(2, 2), torch.nn.ReLU()),
+                "heads": torch.nn.ModuleList(torch.nn.Linear(2, 2) for _ in range(3)),
+            }
+        )
+        assert compile_blocks(model) == 0
+
+    def test_huggingface_resnet_is_compiled_whole(self):
+        from transformers import ResNetConfig, ResNetModel
+
+        model = ResNetModel(ResNetConfig(depths=[2, 2], hidden_sizes=[8, 16]))
+        assert compile_blocks(torch.nn.ModuleDict({"backbone": model})) == 1
+        assert self._compiled(model) == ["ResNetModel"]
+
+    def test_teacher_and_student_convnets_are_compiled_separately(self):
+        import timm
+
+        wrapper = TeacherStudentWrapper(timm.create_model("resnet18"))
+        assert compile_blocks(wrapper) == 2
+        assert self._compiled(wrapper) == ["ResNet", "ResNet"]
+
+    def test_compiled_blocks_compute_the_same(self):
+        import timm
+
+        model = timm.create_model("vit_tiny_patch16_224", depth=2, num_classes=0)
+        x = torch.randn(2, 3, 224, 224)
+        expected = model.eval()(x)
+        compile_blocks(model, backend="eager")
+        torch.testing.assert_close(model(x), expected)
+
+    def test_failed_compile_warns_once_and_runs_uncompiled(self):
+        def broken(graph, inputs):
+            raise RuntimeError("no kernel for this block")
+
+        model = torch.nn.Sequential(*[Block(4) for _ in range(3)])
+        x = torch.randn(2, 4)
+        expected = model(x)
+        assert compile_blocks(model, backend=broken) == 3
+        with captured_warnings() as messages:
+            for _ in range(2):
+                torch.testing.assert_close(model(x), expected)
+        assert len(messages) == 1
+        assert "Block" in messages[0] and "runs uncompiled" in messages[0]
+        model(x).sum().backward()
+        assert model[0].layer.weight.grad is not None
+
+    def test_error_of_the_model_is_not_hidden(self):
+        model = torch.nn.Sequential(*[Block(4) for _ in range(2)])
+        compile_blocks(model, backend="eager")
+        with captured_warnings() as messages:
+            with pytest.raises(RuntimeError, match="mat1 and mat2"):
+                model(torch.randn(2, 5))
+            model(torch.randn(2, 4))
+        assert not messages
+
+    def test_hooks_added_after_compiling_run(self):
+        model = torch.nn.Sequential(*[Block(4) for _ in range(2)])
+        compile_blocks(model, backend="eager")
+        x, seen = torch.randn(2, 4), []
+        model(x)
+        model[0].register_forward_hook(lambda *_: seen.append("block"))
+        model[0].layer.register_forward_hook(lambda *_: seen.append("layer"))
+        model(x)
+        assert seen == ["layer", "block"]

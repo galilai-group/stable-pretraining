@@ -7,7 +7,13 @@ and other data-related functionality for the stable-pretraining framework.
 from . import dataset_stats, gpu_transforms, sampler, synthetic_data, transforms
 from .collate import Collator
 from .datasets import Dataset, FromTorchDataset, HFDataset, Subset
-from .gpu_transforms import GPUCompose, MultiView, StackedMultiView, ToDevice
+from .point_cloud import PointCloudTransform
+from .gpu_transforms import (
+    GPUCompose,
+    MultiView,
+    StackedMultiView,
+    ToDevice,
+)
 from .download import bulk_download, download
 from .module import DataModule
 from .sampler import RandomBatchSampler, RepeatedRandomSampler, SupervisedBatchSampler
@@ -60,6 +66,7 @@ __all__ = [
     "DataModule",
     "Collator",
     "Dataset",
+    "PointCloudTransform",
     # GPU-side transforms (ToDevice + GPUCompose + view fan-out wrappers
     # are kornia-free; the kornia-backed ops live in ``gpu_transforms``
     # submodule)

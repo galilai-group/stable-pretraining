@@ -51,7 +51,8 @@ def _needs_multirun(overrides: List[str]) -> bool:
     )
 
 
-@app.command()
+# Unknown options go to ``overrides``, so ``spt run config.yaml -m`` reaches Hydra.
+@app.command(context_settings={"ignore_unknown_options": True})
 def run(
     config: str = typer.Argument(..., help="Config file path or name"),
     overrides: Optional[List[str]] = typer.Argument(None, help="Hydra overrides"),

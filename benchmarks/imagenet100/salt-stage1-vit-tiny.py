@@ -70,11 +70,9 @@ def mae_forward(self, batch, stage):
     with torch.no_grad():
         features = self.encoder.forward_features(batch["image"])
 
-    self.log(f"{stage}/loss", output.loss, on_step=True, on_epoch=True, sync_dist=True)
-
     return {
-        "loss": output.loss,
         "embedding": features[:, 0, :].detach(),  # CLS token
+        **({"loss": output.loss} if output.loss is not None else {}),
         **({"label": batch["label"].long()} if "label" in batch else {}),
     }
 
@@ -100,7 +98,7 @@ module.optim = {
     "scheduler": {
         "type": "LinearWarmupCosineAnnealing",
     },
-    "interval": "epoch",
+    "interval": "step",
 }
 
 linear_probe = spt.callbacks.OnlineProbe(

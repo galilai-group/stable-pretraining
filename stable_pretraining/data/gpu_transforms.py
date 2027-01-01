@@ -74,11 +74,18 @@ record kornia's sampled per-sample parameters into the batch dict
 ``Transform.get_name`` convention.
 """
 
+import contextlib
+import math
 from typing import Optional, Sequence, Tuple, Union
 
 import kornia.augmentation as K
 import torch
+from kornia.color import rgb_to_grayscale
+from kornia.enhance import adjust_hue
 from torch import nn
+
+from ..utils.safe_compile import compile_or_fall_back
+from ..utils.tpu import TPU_DEVICE_TYPE, is_tpu_available
 
 
 def _walk_tensors(obj, fn):
@@ -141,6 +148,8 @@ class ToDevice(nn.Module):
         if spec is None:
             if torch.cuda.is_available():
                 return torch.device("cuda", torch.cuda.current_device())
+            if is_tpu_available():
+                return torch.device(TPU_DEVICE_TYPE, 0)
             return torch.device("cpu")
         d = torch.device(spec)
         # Normalize bare "cuda" to a specific index so `tensor.device == d`
@@ -233,7 +242,9 @@ class _GPUTensorOp(_GPUTransformBase):
 
     def _enable_compile(self, **compile_kwargs):
         """Called by :class:`GPUCompose` to wrap :meth:`_op` in ``torch.compile``."""
-        self._compiled_op = torch.compile(self._op, **compile_kwargs)
+        self._compiled_op = compile_or_fall_back(
+            self._op, type(self).__name__, **compile_kwargs
+        )
 
     def _apply_op(self, x: torch.Tensor) -> torch.Tensor:
         return self._compiled_op(x) if self._compiled_op is not None else self._op(x)
@@ -250,9 +261,11 @@ class GPUCompose(nn.Module):
         transforms: Sequence of GPU transforms (e.g. :class:`ToDevice`,
             :class:`GPUNormalize`, ...). Applied in order.
         compile: If ``True`` (default), wrap each :class:`_GPUTensorOp`'s
-            tensor op with ``torch.compile``. The first batch will pay a
+            tensor op, and the pixel part of the crop, color jitter and blur, with
+            ``torch.compile``. The first batch will pay a
             one-time compile cost; subsequent batches benefit from kernel
-            fusion. Compile is skipped on CPU.
+            fusion. Compile is skipped on CPU; on a TPU it happens at the
+            first batch.
         compile_mode: Mode passed to ``torch.compile`` (e.g.
             ``"reduce-overhead"`` for low launch overhead at the cost of
             extra memory). Defaults to ``None`` (PyTorch's default mode).
@@ -272,15 +285,29 @@ class GPUCompose(nn.Module):
         self.compile = compile and torch.cuda.is_available()
         self.compile_mode = compile_mode
         self.dynamic = dynamic
+        # a TPU is only probed at the first batch: probing it here could touch
+        # a chip before the per-chip workers are launched
+        self._probe_tpu = compile and not self.compile
         if self.compile:
-            kwargs = {"dynamic": dynamic}
-            if compile_mode is not None:
-                kwargs["mode"] = compile_mode
-            for t in self.transforms:
-                if isinstance(t, _GPUTensorOp):
-                    t._enable_compile(**kwargs)
+            self._compile_ops()
+
+    def _compile_ops(self):
+        kwargs = {"dynamic": self.dynamic}
+        if self.compile_mode is not None:
+            kwargs["mode"] = self.compile_mode
+        for t in self.transforms:
+            # The kornia-backed transforms are only known to compile on CUDA.
+            if isinstance(t, _GPUTensorOp) or (
+                hasattr(t, "_enable_compile") and torch.cuda.is_available()
+            ):
+                t._enable_compile(**kwargs)
 
     def forward(self, batch):
+        if self._probe_tpu:
+            self._probe_tpu = False
+            self.compile = is_tpu_available()
+            if self.compile:
+                self._compile_ops()
         for t in self.transforms:
             batch = t(batch)
         return batch
@@ -318,6 +345,37 @@ class GPUNormalize(_GPUTensorOp):
         return (x - self.mean) / self.std
 
 
+class GPUToFloat(_GPUTensorOp):
+    """Turn uint8 images in [0, 255] into float32 in [0, 1] on the GPU.
+
+    Put it first in the chain and let the workers emit uint8 (e.g.
+    ``transforms.ToImage(dtype=torch.uint8, scale=False)``): batches are then four
+    times smaller to collate, pin and copy. Float input is returned unchanged.
+    """
+
+    def _op(self, x: torch.Tensor) -> torch.Tensor:
+        return x if x.is_floating_point() else x.float() / 255
+
+
+@contextlib.contextmanager
+def _one_cpu_thread(enabled: bool = True):
+    """Run small CPU operations on the calling thread only.
+
+    Sampling the parameters of a batch takes microseconds, but PyTorch splits it over
+    its CPU threads. When data workers occupy all the cores, waiting for those threads
+    takes tens of milliseconds.
+    """
+    threads = torch.get_num_threads()
+    if not enabled or threads == 1:
+        yield
+        return
+    torch.set_num_threads(1)
+    try:
+        yield
+    finally:
+        torch.set_num_threads(threads)
+
+
 class _KorniaWrap(_GPUTransformBase):
     """Thin wrapper that runs a kornia augmentation and records its sampled params.
 
@@ -331,7 +389,8 @@ class _KorniaWrap(_GPUTransformBase):
 
     Compile note: kornia stochastic ops do not currently compile cleanly
     (graph breaks on per-sample random sampling), so :class:`GPUCompose`
-    skips ``torch.compile`` for kornia-backed transforms.
+    only compiles what runs after the sampling, for the crop, the color jitter and
+    the blur.
 
     Multi-view note: when the input ``source`` is a list/dict of views, the
     recorded params are a list/dict of the per-view sampled params, in the
@@ -359,12 +418,30 @@ class _KorniaWrap(_GPUTransformBase):
         # so we have to snapshot it inside _apply_op.
         self._last_call_params: list = []
 
+    def _apply(self, fn, *args, **kwargs):
+        """Move the module, but keep sampling the random parameters on the CPU.
+
+        Kornia branches on the sampled values: on the GPU, each branch would make
+        the CPU wait for all the work already queued there.
+        """
+        out = super()._apply(fn, *args, **kwargs)
+        for module in self.kornia_op.modules():
+            if hasattr(module, "set_rng_device_and_dtype"):
+                module.set_rng_device_and_dtype(torch.device("cpu"), module.dtype)
+        return out
+
     def _apply_op(self, x: torch.Tensor) -> torch.Tensor:
-        out = self.kornia_op(x)
+        with _one_cpu_thread(enabled=x.device.type != "cpu"):
+            out = self.kornia_op(x)
         if self.record_params:
             # ``op._params`` is the dict of per-sample sampled params for
             # this last call. Snapshot it (kornia will overwrite next call).
             params = getattr(self.kornia_op, "_params", None)
+            if params is not None:
+                params = {
+                    k: v.to(x.device, non_blocking=True) if torch.is_tensor(v) else v
+                    for k, v in params.items()
+                }
             self._last_call_params.append(params)
         return out
 
@@ -382,12 +459,60 @@ class _KorniaWrap(_GPUTransformBase):
         batch[key] = snapshot[0] if n_calls == 1 else snapshot
 
 
+def _linear_resize_weights(start, length, n_in: int, n_out: int) -> torch.Tensor:
+    """Per-sample weights ``(B, n_out, n_in)`` resizing ``[start, start + length)``.
+
+    Antialiased bilinear, as in ``torchvision`` and PIL.
+    """
+    pixels = torch.arange(n_in, device=start.device) - start[:, None]
+    scale = (length.float() / n_out)[:, None]
+    centers = (torch.arange(n_out, device=start.device) + 0.5) * scale - 0.5
+    distance = (pixels[:, None] - centers[..., None]).abs()
+    weights = (1 - distance / scale[..., None].clamp(min=1)).clamp(min=0)
+    weights = weights * ((pixels >= 0) & (pixels < length[:, None]))[:, None]
+    return weights / weights.sum(-1, keepdim=True)
+
+
+def _batched_crop_resize(x: torch.Tensor, boxes: torch.Tensor, size) -> torch.Tensor:
+    """Crop one box per image and resize all crops to ``size`` at once.
+
+    Args:
+        x: Images ``(B, C, H, W)``.
+        boxes: Corners ``(B, 4, 2)`` in ``(x, y)`` order, clockwise from top-left,
+            with inclusive ends (kornia's convention).
+        size: Output ``(height, width)``.
+    """
+    height, width = x.shape[-2:]
+    left, right = boxes[:, 0, 0].clamp(min=0), boxes[:, 1, 0].clamp(max=width - 1)
+    top, bottom = boxes[:, 0, 1].clamp(min=0), boxes[:, 3, 1].clamp(max=height - 1)
+    rows = _linear_resize_weights(top, bottom - top + 1, height, size[0])
+    columns = _linear_resize_weights(left, right - left + 1, width, size[1])
+    with torch.autocast(x.device.type, enabled=False):
+        out = x.float() @ columns[:, None].transpose(-1, -2)
+        return (rows[:, None] @ out).to(x.dtype)
+
+
+class _BatchedResizedCrop(K.RandomResizedCrop):
+    """``K.RandomResizedCrop`` without its Python loop over the images.
+
+    The sampled boxes are kornia's. The pixels are those of ``torchvision``
+    (antialiased, corners not aligned) up to float rounding: kornia aligns the
+    corners, which costs accuracy on small images.
+    """
+
+    _crop = staticmethod(_batched_crop_resize)
+
+    def apply_transform(self, input, params, flags, transform=None):
+        boxes = params["src"].to(input.device, non_blocking=True).long()
+        return self._crop(input, boxes, tuple(flags["size"]))
+
+
 class GPURandomResizedCrop(_KorniaWrap):
     """Batched random resized crop on GPU (kornia-backed).
 
     Each sample gets independent crop params. Matches the SSL convention
     of crops sampled uniformly in area within ``scale`` and aspect ratio
-    in ``ratio``.
+    in ``ratio``. Resizes like ``torchvision``'s ``RandomResizedCrop``.
 
     Args:
         size: Output spatial size ``(H, W)`` or a single int.
@@ -408,9 +533,15 @@ class GPURandomResizedCrop(_KorniaWrap):
         if isinstance(size, int):
             size = (size, size)
         super().__init__(
-            kornia_op=K.RandomResizedCrop(size=size, scale=scale, ratio=ratio, p=p),
+            kornia_op=_BatchedResizedCrop(size=size, scale=scale, ratio=ratio, p=p),
             source=source,
             target=target,
+        )
+
+    def _enable_compile(self, **compile_kwargs):
+        """Called by :class:`GPUCompose` to fuse the kernels of the crop."""
+        self.kornia_op._crop = compile_or_fall_back(
+            _batched_crop_resize, "GPURandomResizedCrop", **compile_kwargs
         )
 
 
@@ -428,6 +559,75 @@ class GPURandomHorizontalFlip(_KorniaWrap):
             source=source,
             target=target,
         )
+
+
+def _color_jitter(x, factors, order, hue: bool) -> torch.Tensor:
+    """Jitter the colors of each image with its own factors, in its own order.
+
+    Brightness, contrast and saturation all blend the image with a gray one, so one
+    formula applies a different one of them to each image. Hue does not: these
+    blends therefore run in three slots before it and three after, and a slot that an
+    image does not need leaves it unchanged.
+
+    Args:
+        x: Images ``(B, C, H, W)`` in ``[0, 1]``.
+        factors: Brightness, contrast, saturation, hue (radians): ``(4, B)``.
+        order: Permutation of these four per image: ``(B, 4)``.
+        hue: Whether to change the hue at all.
+    """
+    hue_slot = (order == 3).int().argmax(1)
+
+    def blend(x, slot, active):
+        op = order[:, slot]
+        factor = factors.gather(0, op[None])[0]
+        factor = torch.where(active & (op != 3), factor, torch.ones_like(factor))
+        factor, op = factor[:, None, None, None], op[:, None, None, None]
+        gray = rgb_to_grayscale(x) if x.shape[1] == 3 else x.mean(1, keepdim=True)
+        other = torch.where(op == 1, gray.mean((-2, -1), keepdim=True), gray)
+        other = torch.where(op == 0, torch.zeros_like(other), other)
+        return (x * factor + other * (1 - factor)).clamp(0, 1)
+
+    x = x.clamp(0, 1)
+    if not hue:
+        for slot in range(4):
+            x = blend(x, slot, torch.ones_like(hue_slot, dtype=torch.bool))
+        return x
+    for slot in range(3):
+        x = blend(x, slot, slot < hue_slot)
+    x = adjust_hue(x, factors[3])
+    for slot in range(1, 4):
+        x = blend(x, slot, slot > hue_slot)
+    return x.clamp(0, 1)
+
+
+class _BatchedColorJitter(K.ColorJitter):
+    """``K.ColorJitter`` with one random order per image, as in ``torchvision``.
+
+    Kornia draws one order for the whole batch. The factors are kornia's.
+    """
+
+    _FACTORS = (
+        "brightness_factor",
+        "contrast_factor",
+        "saturation_factor",
+        "hue_factor",
+    )
+    _jitter = staticmethod(_color_jitter)
+
+    def generate_parameters(self, batch_shape):
+        params = super().generate_parameters(batch_shape)
+        params["order"] = torch.rand(batch_shape[0], 4).argsort(1)
+        return params
+
+    def apply_transform(self, input, params, flags, transform=None):
+        factors = torch.stack([params[name] for name in self._FACTORS])
+        hue = bool(factors[3].any())
+        factors[3] *= 2 * math.pi  # from turns to radians
+        factors = factors.to(input.device, torch.float32, non_blocking=True)
+        order = params["order"].expand(len(input), 4)
+        order = order.to(input.device, non_blocking=True)
+        with torch.autocast(input.device.type, enabled=False):
+            return self._jitter(input.float(), factors, order, hue).to(input.dtype)
 
 
 class GPUColorJitter(_KorniaWrap):
@@ -448,7 +648,7 @@ class GPUColorJitter(_KorniaWrap):
         target: str = "image",
     ):
         super().__init__(
-            kornia_op=K.ColorJitter(
+            kornia_op=_BatchedColorJitter(
                 brightness=brightness,
                 contrast=contrast,
                 saturation=saturation,
@@ -458,6 +658,58 @@ class GPUColorJitter(_KorniaWrap):
             source=source,
             target=target,
         )
+
+    def _enable_compile(self, **compile_kwargs):
+        """Called by :class:`GPUCompose` to fuse the kernels of the jitter."""
+        self.kornia_op._jitter = compile_or_fall_back(
+            _color_jitter, "GPUColorJitter", **compile_kwargs
+        )
+
+
+def _gaussian_blur_weights(size: int, kernel_size: int, sigma) -> torch.Tensor:
+    """Per-sample matrices ``(B, size, size)`` blurring one axis, reflect-padded."""
+    half = kernel_size // 2
+    offsets = torch.arange(-half, half + 1, device=sigma.device)
+    taps = torch.exp(-0.5 * (offsets / sigma[:, None]) ** 2)
+    taps = taps / taps.sum(-1, keepdim=True)
+    index = (torch.arange(size, device=sigma.device)[:, None] + offsets).abs()
+    index = torch.where(index >= size, 2 * (size - 1) - index, index)
+    index = index.expand(len(sigma), -1, -1)
+    weights = taps.new_zeros(len(sigma), size, size)
+    return weights.scatter_add_(2, index, taps[:, None].expand_as(index))
+
+
+def _batched_gaussian_blur(
+    x: torch.Tensor, sigma: torch.Tensor, kernel
+) -> torch.Tensor:
+    """Blur each image ``x[i]`` with its own ``sigma[i]``."""
+    rows = _gaussian_blur_weights(x.shape[-2], kernel[0], sigma)
+    columns = _gaussian_blur_weights(x.shape[-1], kernel[1], sigma)
+    with torch.autocast(x.device.type, enabled=False):
+        out = x.float() @ columns[:, None].transpose(-1, -2)
+        return (rows[:, None] @ out).to(x.dtype)
+
+
+class _BatchedGaussianBlur(K.RandomGaussianBlur):
+    """``K.RandomGaussianBlur`` as two batched matrix products.
+
+    Kornia convolves with one group per image and channel, which GPUs run slowly.
+    The sampled parameters are kornia's; the pixels match up to float rounding.
+    """
+
+    # The cost per pixel grows with the image: convolve larger ones.
+    _MAX_SIZE = 512
+    _blur = staticmethod(_batched_gaussian_blur)
+
+    def apply_transform(self, input, params, flags, transform=None):
+        height, width = input.shape[-2:]
+        kernel = flags["kernel_size"]
+        if max(height, width) > self._MAX_SIZE or (
+            height <= kernel[0] // 2 or width <= kernel[1] // 2
+        ):
+            return super().apply_transform(input, params, flags, transform)
+        sigma = params["sigma"].to(input.device, torch.float32, non_blocking=True)
+        return self._blur(input, sigma, tuple(kernel))
 
 
 class GPUGaussianBlur(_KorniaWrap):
@@ -480,9 +732,15 @@ class GPUGaussianBlur(_KorniaWrap):
         if isinstance(kernel_size, int):
             kernel_size = (kernel_size, kernel_size)
         super().__init__(
-            kornia_op=K.RandomGaussianBlur(kernel_size=kernel_size, sigma=sigma, p=p),
+            kornia_op=_BatchedGaussianBlur(kernel_size=kernel_size, sigma=sigma, p=p),
             source=source,
             target=target,
+        )
+
+    def _enable_compile(self, **compile_kwargs):
+        """Called by :class:`GPUCompose` to fuse the kernels of the blur."""
+        self.kornia_op._blur = compile_or_fall_back(
+            _batched_gaussian_blur, "GPUGaussianBlur", **compile_kwargs
         )
 
 
@@ -741,19 +999,3 @@ class MultiView(nn.Module):
         batch[self.views_key] = views
         del batch[self.source]
         return batch
-
-
-__all__ = [
-    "ToDevice",
-    "GPUCompose",
-    "GPUNormalize",
-    "GPURandomResizedCrop",
-    "GPURandomHorizontalFlip",
-    "GPUColorJitter",
-    "GPUGaussianBlur",
-    "GPURandomGrayscale",
-    "GPURandomSolarize",
-    "GPURandomErasing",
-    "StackedMultiView",
-    "MultiView",
-]

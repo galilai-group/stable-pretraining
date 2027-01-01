@@ -18,7 +18,7 @@ import stable_pretraining as spt
 from stable_pretraining.data import transforms
 
 sys.path.append(str(Path(__file__).parent.parent))
-from utils import get_data_dir  # noqa: E402
+from utils import imagenette  # noqa: E402
 
 
 def two_view_train_transform():
@@ -44,7 +44,7 @@ def two_view_train_transform():
                 ),
                 transforms.RandomGrayscale(p=0.2),
                 transforms.PILGaussianBlur(p=0.1),
-                transforms.RandomSolarize(threshold=0.5, p=0.2),
+                transforms.RandomSolarize(threshold=128, p=0.2),
                 transforms.RandomHorizontalFlip(p=0.5),
                 transforms.ToImage(**spt.data.static.ImageNet),
             ),
@@ -61,34 +61,25 @@ def val_transform():
     )
 
 
-def make_imagenette_data(batch_size: int = 256, num_workers: int = 8):
-    data_dir = str(get_data_dir("imagenet10"))
+def make_imagenette_data(batch_size: int = 256, train_transform=None, **loader_options):
     return spt.data.DataModule(
         train=torch.utils.data.DataLoader(
-            dataset=spt.data.HFDataset(
-                "frgfm/imagenette",
-                split="train",
-                revision="refs/convert/parquet",
-                cache_dir=data_dir,
-                transform=two_view_train_transform(),
+            dataset=imagenette(
+                "train",
+                transform=train_transform or two_view_train_transform(),
             ),
             batch_size=batch_size,
-            num_workers=num_workers,
+            **loader_options,
             drop_last=True,
-            persistent_workers=num_workers > 0,
             shuffle=True,
         ),
         val=torch.utils.data.DataLoader(
-            dataset=spt.data.HFDataset(
-                "frgfm/imagenette",
-                split="validation",
-                revision="refs/convert/parquet",
-                cache_dir=data_dir,
+            dataset=imagenette(
+                "validation",
                 transform=val_transform(),
             ),
             batch_size=batch_size,
-            num_workers=num_workers,
-            persistent_workers=num_workers > 0,
+            **loader_options,
         ),
     )
 
@@ -124,13 +115,16 @@ def make_two_view_forward(method_cls):
             n_repeat = max(embedding.shape[0] // B, 1)
             label_views = [views[i]["label"] for i in range(n_repeat)]
             out["label"] = torch.cat(label_views, dim=0).long()
-        self.log(
-            f"{stage}/loss",
-            output.loss,
-            on_step=True,
-            on_epoch=True,
-            sync_dist=True,
-        )
+        if not issubclass(method_cls, spt.methods.Method):
+            # A Method's forward function logs ``{stage}/loss`` itself; logging
+            # it again with other arguments makes Lightning raise.
+            self.log(
+                f"{stage}/loss",
+                output.loss,
+                on_step=True,
+                on_epoch=True,
+                sync_dist=True,
+            )
         return out
 
     return fwd
@@ -165,6 +159,7 @@ def standard_callbacks(module, embed_dim, num_classes=10):
             k=20,
         ),
         pl.pytorch.callbacks.LearningRateMonitor(logging_interval="step"),
+        spt.callbacks.MFUMonitor(),
     ]
 
 
@@ -177,7 +172,7 @@ def standard_trainer(callbacks, max_epochs, log_name):
             save_dir=str(Path(__file__).parent / "logs"),
             name=log_name,
         ),
-        precision="16-mixed",
+        precision="bf16-mixed",
         enable_checkpointing=False,
         devices=torch.cuda.device_count() or 1,
         accelerator="gpu",

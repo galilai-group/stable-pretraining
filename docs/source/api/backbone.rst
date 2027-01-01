@@ -14,8 +14,10 @@ Architectures
 
    MLP
    Resnet9
+   NetworkInNetwork
    ConvMixer
    Jet
+   TS2VecEncoder
 
 Utility Functions
 -----------------
@@ -24,8 +26,10 @@ Utility Functions
    :toctree: gen_modules/
    :template: myfunc_template.rst
 
+   capi_backbone
    from_timm
    from_torchvision
+   remap_vit_adamw_state
    set_embedding_dim
 
 Specialized Modules
@@ -36,4 +40,17 @@ Specialized Modules
    :template: myclass_template.rst
 
    TeacherStudentWrapper
+   DirectPredictor
+   IterNorm
    EvalOnly
+   PointTokenizer
+   PointSequencer
+   PointTokenTransformer
+   DIMEmbedding
+   LocalGlobalCritic
+
+.. autosummary::
+   :toctree: gen_modules/
+   :template: myfunc_template.rst
+
+   farthest_point_indices

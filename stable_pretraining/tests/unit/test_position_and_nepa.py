@@ -55,6 +55,23 @@ def test_sinusoidal_positions_match_independent_formula(learnable):
     torch.testing.assert_close(encoding.pos_embed[0, 0], torch.zeros(8))
 
 
+def test_rope_rotates_each_pair_with_its_own_frequency():
+    dim, grid = 32, (3, 4)
+    encoding = PositionalEncoding2D(dim, grid, pos_type="rope", num_prefix_tokens=0)
+    x = torch.randn(2, 12, dim)
+    out = encoding(x)
+
+    # Channels are laid out as [h_real, h_imag, w_real, w_imag].
+    freqs = 10000.0 ** (-torch.arange(dim // 4) / (dim // 4))
+    row, col = torch.meshgrid(torch.arange(3), torch.arange(4), indexing="ij")
+    for position, real, imag in ((row, 0, 1), (col, 2, 3)):
+        angles = position.flatten()[:, None] * freqs
+        a, b = x.chunk(4, dim=-1)[real], x.chunk(4, dim=-1)[imag]
+        rotated = torch.complex(a, b) * torch.polar(torch.ones_like(angles), angles)
+        torch.testing.assert_close(out.chunk(4, dim=-1)[real], rotated.real)
+        torch.testing.assert_close(out.chunk(4, dim=-1)[imag], rotated.imag)
+
+
 def test_unknown_position_kind_is_rejected():
     with pytest.raises(ValueError, match="Unknown pos_type"):
         PositionalEncoding2D(8, (2, 2), pos_type="typo")
@@ -112,11 +129,12 @@ def test_nepa_loss_matches_detached_next_patch_targets(rope, swiglu):
     assert torch.isfinite(model.patch_embed.proj.weight.grad).all()
     model.eval()
     evaluation = model(x)
-    assert evaluation.loss.item() == 0.0
+    assert evaluation.loss is None
     torch.testing.assert_close(model.get_dense_features(x), evaluation.embeddings)
     torch.testing.assert_close(
         model.get_classifier_features(x), evaluation.embeddings[:, -1]
     )
+    torch.testing.assert_close(model.get_classifier_features(x), evaluation.embedding)
     model.freeze_patch_embed()
     assert all(not p.requires_grad for p in model.patch_embed.parameters())
 

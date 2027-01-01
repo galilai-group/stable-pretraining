@@ -35,7 +35,7 @@ nnclr_transform = transforms.MultiViewTransform(
             ),
             transforms.RandomGrayscale(p=0.2),
             transforms.PILGaussianBlur(p=0.1),
-            transforms.RandomSolarize(threshold=0.5, p=0.2),
+            transforms.RandomSolarize(threshold=128, p=0.2),
             transforms.RandomHorizontalFlip(p=0.5),
             transforms.ToImage(**spt.data.static.ImageNet),
         ),
@@ -121,7 +121,7 @@ module = spt.Module(
         "scheduler": {
             "type": "LinearWarmupCosineAnnealing",
         },
-        "interval": "epoch",
+        "interval": "step",
     },
     hparams={
         "support_set_size": 16384,

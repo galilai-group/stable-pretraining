@@ -46,7 +46,9 @@ def _config(**overrides):
 )
 @pytest.mark.parametrize("prebuilt", [False, True])
 def test_stage_loader_preserves_samples_and_attaches_trainer(stage, key, prebuilt):
-    source = DataLoader(TinyDataset(), batch_size=3) if prebuilt else _config()
+    # Nothing is left to choose for this loader, so the same object must come back.
+    chosen = {"batch_size": 3, "num_workers": 0, "pin_memory": False}
+    source = DataLoader(TinyDataset(), **chosen) if prebuilt else _config()
     module = DataModule(**{key: source})
     trainer = SimpleNamespace(world_size=1)
     module.set_pl_trainer(trainer)

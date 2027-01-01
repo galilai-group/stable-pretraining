@@ -112,7 +112,7 @@ module = spt.Module(
     optim={
         "optimizer": {"type": "LARS", "lr": 5, "weight_decay": 1e-6},
         "scheduler": {"type": "LinearWarmupCosineAnnealing"},
-        "interval": "epoch",
+        "interval": "step",
     },
     hparams={
         "support_set_size": 6000,

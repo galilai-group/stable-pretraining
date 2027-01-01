@@ -1,5 +1,6 @@
 """Unit tests for positional embedding utilities."""
 
+import itertools
 import math
 
 import pytest
@@ -368,7 +369,6 @@ class TestRotaryPositionEmbedding1D:
         cos1, _ = rope.get_freqs(8, torch.device("cpu"))
         cos2, _ = rope.get_freqs(16, torch.device("cpu"))
         assert cos1.shape != cos2.shape
-        assert rope._cached_seq_len == 16
 
     def test_get_freqs_deterministic(self):
         rope = RotaryPositionEmbedding1D(head_dim=32)
@@ -422,13 +422,10 @@ class TestRotaryPositionEmbedding1D:
         attn1 = (q1 @ k1.transpose(-1, -2)).squeeze()
         assert torch.allclose(attn0, attn1, atol=1e-4)
 
-    def test_cache_buffers_not_persistent(self):
+    def test_state_dict_has_only_inv_freq(self):
         rope = RotaryPositionEmbedding1D(head_dim=32)
         rope.get_freqs(8, torch.device("cpu"))
-        state = rope.state_dict()
-        assert "inv_freq" in state
-        assert "cos_cached" not in state
-        assert "sin_cached" not in state
+        assert set(rope.state_dict()) == {"inv_freq"}
 
     def test_dtype_propagates(self):
         rope = RotaryPositionEmbedding1D(head_dim=32)
@@ -460,7 +457,6 @@ class TestRotaryPositionEmbedding2D:
         cos1, _ = rope.get_freqs(4, 4, torch.device("cpu"))
         cos2, _ = rope.get_freqs(6, 6, torch.device("cpu"))
         assert cos1.shape != cos2.shape
-        assert rope._cached_grid_h == 6 and rope._cached_grid_w == 6
 
     def test_get_freqs_deterministic(self):
         rope = RotaryPositionEmbedding2D(head_dim=32)
@@ -485,13 +481,10 @@ class TestRotaryPositionEmbedding2D:
         assert torch.allclose(q_rot.norm(dim=-1), q.norm(dim=-1), atol=1e-4)
         assert torch.allclose(k_rot.norm(dim=-1), k.norm(dim=-1), atol=1e-4)
 
-    def test_cache_buffers_not_persistent(self):
+    def test_state_dict_has_only_inv_freq(self):
         rope = RotaryPositionEmbedding2D(head_dim=32)
         rope.get_freqs(4, 4, torch.device("cpu"))
-        state = rope.state_dict()
-        assert "inv_freq" in state
-        assert "cos_cached" not in state
-        assert "sin_cached" not in state
+        assert set(rope.state_dict()) == {"inv_freq"}
 
     def test_dtype_propagates(self):
         rope = RotaryPositionEmbedding2D(head_dim=32)
@@ -527,7 +520,6 @@ class TestRotaryPositionEmbedding3D:
         cos1, _ = rope.get_freqs(2, 3, 3, torch.device("cpu"))
         cos2, _ = rope.get_freqs(3, 3, 3, torch.device("cpu"))
         assert cos1.shape != cos2.shape
-        assert rope._cached_grid_t == 3
 
     def test_forward_shapes_preserved(self):
         rope = RotaryPositionEmbedding3D(head_dim=48)
@@ -545,19 +537,130 @@ class TestRotaryPositionEmbedding3D:
         assert torch.allclose(q_rot.norm(dim=-1), q.norm(dim=-1), atol=1e-4)
         assert torch.allclose(k_rot.norm(dim=-1), k.norm(dim=-1), atol=1e-4)
 
-    def test_cache_buffers_not_persistent(self):
+    def test_state_dict_has_only_inv_freq(self):
         rope = RotaryPositionEmbedding3D(head_dim=48)
         rope.get_freqs(2, 3, 4, torch.device("cpu"))
-        state = rope.state_dict()
-        assert "inv_freq" in state
-        assert "cos_cached" not in state
-        assert "sin_cached" not in state
+        assert set(rope.state_dict()) == {"inv_freq"}
 
     def test_dtype_propagates(self):
         rope = RotaryPositionEmbedding3D(head_dim=48)
         cos, sin = rope.get_freqs(2, 3, 4, torch.device("cpu"), dtype=torch.float64)
         assert cos.dtype == torch.float64
         assert sin.dtype == torch.float64
+
+
+@pytest.mark.unit
+class TestRopeTablePrecision:
+    """The tables are built in float32 and follow the dtype, device and weights."""
+
+    CASES = [
+        (RotaryPositionEmbedding1D, 64, (1024,)),
+        (RotaryPositionEmbedding2D, 64, (64, 64)),
+        (RotaryPositionEmbedding3D, 96, (16, 32, 32)),
+    ]
+
+    @pytest.mark.parametrize("cls, head_dim, grid", CASES)
+    @pytest.mark.parametrize("dtype", [torch.bfloat16, torch.float16])
+    def test_half_precision_matches_float32(self, cls, head_dim, grid, dtype):
+        cpu = torch.device("cpu")
+        expected = cls(head_dim).get_freqs(*grid, cpu)
+        table = cls(head_dim).get_freqs(*grid, cpu, dtype=dtype)
+        for half, full in zip(table, expected):
+            assert half.dtype == dtype
+            assert torch.equal(half, full.to(dtype))
+
+    @pytest.mark.parametrize("cls, head_dim, grid", CASES)
+    def test_first_dtype_is_not_kept(self, cls, head_dim, grid):
+        rope, cpu = cls(head_dim), torch.device("cpu")
+        rope.get_freqs(*grid, cpu, dtype=torch.bfloat16)
+        cos, sin = rope.get_freqs(*grid, cpu)
+        expected = cls(head_dim).get_freqs(*grid, cpu)
+        assert cos.dtype == sin.dtype == torch.float32
+        assert torch.equal(cos, expected[0]) and torch.equal(sin, expected[1])
+
+    @pytest.mark.parametrize("cls, head_dim, grid", CASES)
+    def test_follows_load_state_dict(self, cls, head_dim, grid):
+        rope, other, cpu = cls(head_dim), cls(head_dim, base=100.0), torch.device("cpu")
+        rope.get_freqs(*grid, cpu)
+        rope.load_state_dict(other.state_dict())
+        assert torch.equal(
+            rope.get_freqs(*grid, cpu)[0], other.get_freqs(*grid, cpu)[0]
+        )
+
+    @pytest.mark.parametrize("cls, head_dim, grid", CASES)
+    def test_first_device_is_not_kept(self, cls, head_dim, grid):
+        rope = cls(head_dim)
+        rope.get_freqs(*grid, torch.device("cpu"))
+        assert rope.get_freqs(*grid, torch.device("meta"))[0].device.type == "meta"
+
+    def test_autocast_forward_is_accurate(self):
+        rope, x = RotaryPositionEmbedding1D(64), torch.randn(1, 1, 1024, 64)
+        expected, _ = rope(x, x)
+        half = x.bfloat16()
+        with torch.autocast("cpu", dtype=torch.bfloat16):
+            rotated, _ = RotaryPositionEmbedding1D(64)(half, half)
+        assert (rotated.float() - expected).abs().max() < 0.05
+
+
+@pytest.mark.unit
+class TestAxialRopeFrequencies:
+    """Every 2D/3D RoPE frequency rotates exactly one channel pair per axis (#526)."""
+
+    # Even and odd numbers of frequencies per axis: the old layout skipped half
+    # of them only when the number was even.
+    CASES = [
+        (RotaryPositionEmbedding2D, 64, (3, 4)),
+        (RotaryPositionEmbedding2D, 20, (3, 4)),
+        (RotaryPositionEmbedding3D, 96, (2, 3, 4)),
+        (RotaryPositionEmbedding3D, 18, (2, 3, 4)),
+    ]
+
+    @staticmethod
+    def _expected_angles(head_dim, grid):
+        """Angle of each (token, channel pair), written out from the definition."""
+        n_freqs = head_dim // (2 * len(grid))
+        rows = []
+        for position in itertools.product(*(range(size) for size in grid)):
+            rows.append(
+                [
+                    p * 10000.0 ** (-k / n_freqs)
+                    for p in position
+                    for k in range(n_freqs)
+                ]
+            )
+        return torch.tensor(rows, dtype=torch.float64)
+
+    @pytest.mark.parametrize("cls, head_dim, grid", CASES)
+    def test_rotation_matches_definition(self, cls, head_dim, grid):
+        x = torch.randn(1, 2, math.prod(grid), head_dim, dtype=torch.float64)
+        rotated, _ = cls(head_dim)(x, x, *grid)
+
+        angles = self._expected_angles(head_dim, grid)
+        pairs = torch.view_as_complex(x.unflatten(-1, (-1, 2)))
+        expected = pairs * torch.polar(torch.ones_like(angles), angles)
+        # The frequencies are stored in float32, hence the tolerance.
+        torch.testing.assert_close(
+            rotated, torch.view_as_real(expected).flatten(-2), atol=1e-5, rtol=1e-5
+        )
+
+    @pytest.mark.parametrize("cls, head_dim, grid", CASES)
+    def test_attention_depends_only_on_relative_position(self, cls, head_dim, grid):
+        # The same q and k at every position: scores may only depend on the
+        # offset between two positions along each axis.
+        q = torch.randn(head_dim, dtype=torch.float64).expand(math.prod(grid), -1)
+        k = torch.randn(head_dim, dtype=torch.float64).expand(math.prod(grid), -1)
+        q_rot, k_rot = cls(head_dim)(q, k, *grid)
+        scores = q_rot @ k_rot.T
+
+        by_offset = {}
+        positions = list(itertools.product(*(range(size) for size in grid)))
+        for i, a in enumerate(positions):
+            for j, b in enumerate(positions):
+                offset = tuple(y - x for x, y in zip(a, b))
+                by_offset.setdefault(offset, []).append(scores[i, j])
+        for values in by_offset.values():
+            values = torch.stack(values)
+            torch.testing.assert_close(values, values[:1].expand_as(values))
 
 
 @pytest.mark.unit

@@ -8,6 +8,7 @@ import torch
 from timm.models.vision_transformer import VisionTransformer
 
 from stable_pretraining import methods
+from stable_pretraining.methods.igpt.forward import _causal_forward_features
 
 pytestmark = pytest.mark.unit
 
@@ -50,6 +51,7 @@ def _encoder(**kwargs):
         ),
         ("iBOT", {"n_cls_prototypes": 8, "n_patch_prototypes": 8}),
         ("SwAV", {"n_prototypes": 8, "projector_dims": (16, 8)}),
+        ("SimDINOv2", {"projector_dims": (16, 8)}),
     ],
 )
 def test_evaluation_with_prebuilt_encoder_returns_finite_features_and_zero_loss(
@@ -67,22 +69,42 @@ def test_evaluation_with_prebuilt_encoder_returns_finite_features_and_zero_loss(
     with torch.no_grad():
         output = (
             model(images=images)
-            if name in ("DINO", "DINOv2", "DINOv3", "iBOT", "SwAV")
+            if name in ("DINO", "DINOv2", "DINOv3", "iBOT", "SwAV", "SimDINOv2")
             else model(images)
         )
     assert output.embedding.shape == (2, 24)
     assert torch.isfinite(output.embedding).all()
-    assert output.loss.item() == 0
+    if isinstance(model, methods.Method):
+        # Migrated methods compute no loss in eval mode (uniform tensor API).
+        assert output.loss is None
+    else:
+        assert output.loss.item() == 0
     assert not output.embedding.requires_grad
 
 
-@pytest.mark.parametrize("name", ["DINO", "DINOv2", "DINOv3"])
+def test_mec_evaluation_with_prebuilt_encoder_returns_detached_features():
+    """MEC takes ``(batch, stage)`` and returns a dict with no loss in eval."""
+    model = methods.MEC(
+        encoder_name=_encoder(dynamic_img_size=True),
+        projector_dims=(8, 8, 8),
+        predictor_hidden_dim=16,
+    ).eval()
+    with torch.no_grad():
+        output = model({"image": torch.randn(2, 3, 32, 32)}, "validate")
+    assert output["embedding"].shape == (2, 24)
+    assert torch.isfinite(output["embedding"]).all()
+    assert "loss" not in output
+    assert not output["embedding"].requires_grad
+
+
+@pytest.mark.parametrize("name", ["DINO", "DINOv2", "DINOv3", "SimDINOv2"])
 def test_local_crops_receive_gradients_and_teacher_remains_detached(name):
-    kwargs = (
-        {"n_prototypes": 8}
-        if name == "DINO"
-        else {"n_cls_prototypes": 8, "n_patch_prototypes": 8, "mask_ratio": 0.5}
-    )
+    if name == "DINO":
+        kwargs = {"n_prototypes": 8}
+    elif name == "SimDINOv2":
+        kwargs = {"projector_dims": (16, 8)}
+    else:
+        kwargs = {"n_cls_prototypes": 8, "n_patch_prototypes": 8, "mask_ratio": 0.5}
     if name != "DINO":
         kwargs["image_size"] = 32
     model = getattr(methods, name)(
@@ -95,7 +117,8 @@ def test_local_crops_receive_gradients_and_teacher_remains_detached(name):
     output.loss.backward()
     assert local.grad is not None and local.grad.abs().sum() > 0
     assert all(p.grad is None for p in model.backbone.teacher.parameters())
-    with pytest.raises(ValueError, match="global_views"):
+    # Migrated methods pack tensors with ``multi_crop``, which raises TypeError.
+    with pytest.raises(TypeError, match="global_views"):
         model()
 
 
@@ -106,22 +129,22 @@ def test_igpt_legacy_attention_fallback_preserves_causality(monkeypatch, cls_tok
     )
     model = methods.iGPT(encoder_name=encoder, patch_size=8, image_size=32)
     images = torch.randn(2, 3, 32, 32)
-    expected = model._causal_forward_features(images)
+    expected = _causal_forward_features(model, images)
     changed = images.clone()
     changed[:, :, -8:, -8:] += 20
     torch.testing.assert_close(
-        model._causal_forward_features(changed)[:, :-1], expected[:, :-1]
+        _causal_forward_features(model, changed)[:, :-1], expected[:, :-1]
     )
     for block in encoder.blocks:
         monkeypatch.setattr(
             block, "forward", Mock(side_effect=TypeError("unexpected attn_mask"))
         )
-    actual = model._causal_forward_features(images)
+    actual = _causal_forward_features(model, images)
     torch.testing.assert_close(actual, expected)
     changed = images.clone()
     changed[:, :, -8:, -8:] += 20
     torch.testing.assert_close(
-        model._causal_forward_features(changed)[:, :-1], actual[:, :-1]
+        _causal_forward_features(model, changed)[:, :-1], actual[:, :-1]
     )
     loss = model(images).loss
     loss.backward()

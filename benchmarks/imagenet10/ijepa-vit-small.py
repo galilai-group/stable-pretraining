@@ -16,7 +16,7 @@ from stable_pretraining.methods.ijepa import IJEPA
 
 def main():
     sys.path.append(str(Path(__file__).parent.parent))
-    from utils import get_data_dir
+    from utils import imagenette
 
     num_gpus = torch.cuda.device_count() or 1
     batch_size = 64
@@ -24,26 +24,20 @@ def main():
 
     def ijepa_forward(self, batch, stage):
         output = IJEPA.forward(self, batch["image"], embedding_source="student")
-        embedding = output.embedding.mean(dim=1)
+        embedding = output.embedding  # mean-pooled patch features [B, D]
         if self.training:
             embedding = embedding.detach()
-        self.log(
-            f"{stage}/loss", output.loss, on_step=True, on_epoch=True, sync_dist=True
-        )
+        # forward.ijepa logs the training loss; eval computes none
         return {
-            "loss": output.loss,
+            **({"loss": output.loss} if output.loss is not None else {}),
             "embedding": embedding,
             **({"label": batch["label"].long()} if "label" in batch else {}),
         }
 
-    data_dir = str(get_data_dir("imagenet10"))
     data = spt.data.DataModule(
         train=torch.utils.data.DataLoader(
-            dataset=spt.data.HFDataset(
-                "frgfm/imagenette",
-                split="train",
-                revision="refs/convert/parquet",
-                cache_dir=data_dir,
+            dataset=imagenette(
+                "train",
                 transform=transforms.Compose(
                     transforms.RGB(),
                     transforms.RandomResizedCrop((224, 224), scale=(0.3, 1.0)),
@@ -51,17 +45,13 @@ def main():
                 ),
             ),
             batch_size=batch_size,
-            num_workers=8,
             drop_last=True,
             persistent_workers=True,
             shuffle=True,
         ),
         val=torch.utils.data.DataLoader(
-            dataset=spt.data.HFDataset(
-                "frgfm/imagenette",
-                split="validation",
-                revision="refs/convert/parquet",
-                cache_dir=data_dir,
+            dataset=imagenette(
+                "validation",
                 transform=transforms.Compose(
                     transforms.RGB(),
                     transforms.Resize((256, 256)),
@@ -70,7 +60,6 @@ def main():
                 ),
             ),
             batch_size=batch_size,
-            num_workers=8,
             persistent_workers=True,
         ),
     )
@@ -137,12 +126,13 @@ def main():
                 k=20,
             ),
             pl.pytorch.callbacks.LearningRateMonitor(logging_interval="step"),
+            spt.callbacks.MFUMonitor(),
         ],
         logger=pl.pytorch.loggers.CSVLogger(
             save_dir=str(Path(__file__).parent / "logs"),
             name="ijepa-vits-inet10",
         ),
-        precision="16-mixed",
+        precision="bf16-mixed",
         enable_checkpointing=False,
         devices=num_gpus,
         accelerator="gpu",

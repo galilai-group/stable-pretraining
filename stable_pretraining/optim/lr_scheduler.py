@@ -18,82 +18,151 @@ from omegaconf import DictConfig, OmegaConf
 from typing import Any, Union
 
 
+def _num_scheduler_steps(trainer: Any, interval: str, frequency: int):
+    """Count how often ``Module`` steps a scheduler during the run.
+
+    Args:
+        trainer: The trainer that runs the module.
+        interval: ``"step"`` (after each optimizer step) or ``"epoch"``.
+        frequency: Number of batches per optimizer step.
+
+    Returns:
+        The number of scheduler steps, or ``None`` if the trainer does not know it.
+    """
+    total = getattr(trainer, "estimated_stepping_batches", None)
+    if interval == "step" and frequency == 1:
+        return total
+    if trainer.train_dataloader is None:  # only max_steps is set: not loaded yet
+        trainer.fit_loop.setup_data()
+    batches = trainer.num_training_batches
+    per_epoch = math.inf if batches == math.inf else max(1, batches // frequency)
+    epochs = trainer.max_epochs if trainer.max_epochs > 0 else math.inf
+    # ``max_steps`` counts optimizer steps
+    max_steps = trainer.max_steps if trainer.max_steps > 0 else math.inf
+    if interval == "step":
+        steps = min(epochs * per_epoch, max_steps)
+        return total if steps == math.inf else steps
+    if max_steps < math.inf and per_epoch < math.inf:
+        epochs = min(epochs, math.ceil(max_steps / per_epoch))
+    if epochs == math.inf:
+        logging.warning(
+            "! The number of epochs is unknown, so the scheduler has no default "
+            'length. Set its length, or use "interval": "step".'
+        )
+    # A warmup takes one epoch at least, and the decay another one.
+    return max(epochs, 2)
+
+
+def _warmup_steps(total, fraction: float) -> int:
+    return max(1, int(fraction * (1 if total is None else total)))
+
+
+def _one_cycle_defaults(module, opt, length, interval):
+    total = length()
+    if interval == "epoch":
+        # Torch divides by zero without a step on each side of the peak, which is at
+        # step ``pct_start * total_steps - 1``
+        total = max(total, 3)
+        pct_start = (_warmup_steps(total, 0.01) + 1) / total
+    else:
+        pct_start = min(10 / getattr(module.trainer, "max_epochs", 1), 0.01)
+    return {
+        "max_lr": opt.param_groups[0]["lr"],
+        "total_steps": total,
+        "pct_start": pct_start,
+    }
+
+
 # Default parameter factories for common schedulers (both torch and custom)
-# These callables receive the calling module (for trainer context) and optimizer
+# These callables receive the calling module (for trainer context), the optimizer, a
+# function that returns how often the scheduler will step, and its interval
 DEFAULT_SCHEDULER_FACTORIES = {
     # torch schedulers
-    "CosineAnnealingLR": lambda module, opt: {
-        "T_max": getattr(module.trainer, "estimated_stepping_batches", None),
-    },
-    "OneCycleLR": lambda module, opt: {
-        "max_lr": opt.param_groups[0]["lr"],
-        "total_steps": getattr(module.trainer, "estimated_stepping_batches", None),
-        "pct_start": min(10 / getattr(module.trainer, "max_epochs", 1), 0.01),
-    },
-    "StepLR": lambda module, opt: {"step_size": 30, "gamma": 0.1},
-    "ExponentialLR": lambda module, opt: {"gamma": 0.9},
-    "ReduceLROnPlateau": lambda module, opt: {
+    "CosineAnnealingLR": lambda module, opt, length, interval: {"T_max": length()},
+    "OneCycleLR": _one_cycle_defaults,
+    "StepLR": lambda module, opt, length, interval: {"step_size": 30, "gamma": 0.1},
+    "ExponentialLR": lambda module, opt, length, interval: {"gamma": 0.9},
+    "ReduceLROnPlateau": lambda module, opt, length, interval: {
         "mode": "min",
         "patience": 10,
         "factor": 0.1,
     },
-    "LinearLR": lambda module, opt: {},
-    "ConstantLR": lambda module, opt: {},
+    "LinearLR": lambda module, opt, length, interval: {},
+    "ConstantLR": lambda module, opt, length, interval: {},
     # custom schedulers (defined below)
-    "LinearWarmup": lambda module, opt: {
-        "total_steps": getattr(module.trainer, "estimated_stepping_batches", None),
+    "LinearWarmup": lambda module, opt, length, interval: {
+        "total_steps": length(),
         "start_factor": 0.01,
-        "peak_step": max(
-            1, int(0.01 * getattr(module.trainer, "estimated_stepping_batches", 1))
-        ),
+        "peak_step": _warmup_steps(length(), 0.01),
     },
-    "LinearWarmupCosineAnnealing": lambda module, opt: {
-        "total_steps": getattr(module.trainer, "estimated_stepping_batches", None),
+    "LinearWarmupCosineAnnealing": lambda module, opt, length, interval: {
+        "total_steps": length(),
         "start_factor": 0.01,
         "end_lr": 0.0,
-        "peak_step": max(
-            1, int(0.01 * getattr(module.trainer, "estimated_stepping_batches", 1))
-        ),
+        "peak_step": _warmup_steps(length(), 0.01),
     },
-    "LinearWarmupCyclicAnnealing": lambda module, opt: {
-        "total_steps": getattr(module.trainer, "estimated_stepping_batches", None),
+    "LinearWarmupCyclicAnnealing": lambda module, opt, length, interval: {
+        "total_steps": length(),
         "start_factor": 0.01,
-        "peak_step": max(
-            1, int(0.1 * getattr(module.trainer, "estimated_stepping_batches", 1))
-        ),
+        "peak_step": _warmup_steps(length(), 0.1),
     },
-    "LinearWarmupThreeStepsAnnealing": lambda module, opt: {
-        "total_steps": getattr(module.trainer, "estimated_stepping_batches", None),
+    "LinearWarmupThreeStepsAnnealing": lambda module, opt, length, interval: {
+        "total_steps": length(),
         "start_factor": 0.001,
         "gamma": 0.3,
-        "peak_step": max(
-            1, int(0.05 * getattr(module.trainer, "estimated_stepping_batches", 1))
-        ),
+        "peak_step": _warmup_steps(length(), 0.05),
     },
-    "LinearWarmupCosineAnnealingLR": lambda module, opt: {
-        "warmup_steps": max(
-            1, int(0.01 * getattr(module.trainer, "estimated_stepping_batches", 1))
-        ),
-        "max_steps": getattr(module.trainer, "estimated_stepping_batches", None),
+    "LinearWarmupCosineAnnealingLR": lambda module, opt, length, interval: {
+        "warmup_steps": _warmup_steps(length(), 0.01),
+        "max_steps": length(),
         "warmup_start_lr": 0.0,
         "eta_min": 0.0,
     },
 }
 
 
-def _build_default_params(name: str, module, optimizer):
+def _build_default_params(
+    name: str, module, optimizer, interval: str = "step", frequency: int = 1
+):
     factory = DEFAULT_SCHEDULER_FACTORIES.get(name)
     if factory is None:
         return {}
-    params = factory(module, optimizer)
+    params = factory(
+        module,
+        optimizer,
+        lambda: _num_scheduler_steps(module.trainer, interval, frequency),
+        interval,
+    )
+    if interval == "epoch" and {"peak_step", "warmup_steps", "pct_start"} & set(params):
+        logging.warning(
+            f"! {name} with interval='epoch': the whole first epoch trains at the "
+            "starting learning rate, which is close to zero. Use interval='step' to "
+            "warm up within the epoch."
+        )
     # Remove None in case trainer context is missing
     return {k: v for k, v in params.items() if v is not None}
+
+
+def _schedule_length(scheduler) -> Any:
+    """Return after how many steps a schedule ends, or ``None`` if it has no end."""
+    if isinstance(scheduler, SequentialLR):
+        last = _schedule_length(scheduler._schedulers[-1])
+        return None if last is None else scheduler._milestones[-1] + last
+    if isinstance(scheduler, MultiStepLR):
+        return max(scheduler.milestones, default=None)
+    for name in ("T_max", "total_steps", "max_steps"):
+        length = getattr(scheduler, name, None)
+        if length is not None:
+            return length
+    return None
 
 
 def create_scheduler(
     optimizer: torch.optim.Optimizer,
     scheduler_config: Union[str, dict, partial, type],
     module: Any = None,
+    interval: str = "step",
+    frequency: int = 1,
 ) -> torch.optim.lr_scheduler.LRScheduler:
     """Create a learning rate scheduler with flexible configuration.
 
@@ -108,6 +177,10 @@ def create_scheduler(
             - partial: Pre-configured scheduler (e.g., partial(CosineAnnealingLR, T_max=1000))
             - class: Direct scheduler class (will use smart defaults)
         module: Optional module instance for accessing trainer properties (for smart defaults)
+        interval: When the scheduler steps: ``"step"`` (after each optimizer step) or
+            ``"epoch"``. The smart defaults count their lengths in this unit. Lengths
+            that you give are used unchanged.
+        frequency: Number of batches per optimizer step (for smart defaults)
 
     Returns:
         Configured scheduler instance
@@ -195,7 +268,7 @@ def create_scheduler(
     if not params:
         name = fn.__name__ if hasattr(fn, "__name__") else str(fn)
         try:
-            params = _build_default_params(name, module, optimizer)
+            params = _build_default_params(name, module, optimizer, interval, frequency)
         except Exception:
             params = {}
 
@@ -367,9 +440,9 @@ def LinearWarmupThreeStepsAnnealing(
     anneal = MultiStepLR(
         optimizer,
         milestones=[
-            (total_steps - peak_step) * 0.4,
-            (total_steps - peak_step) * 0.6,
-            (total_steps - peak_step) * 0.8,
+            int((total_steps - peak_step) * 0.4),
+            int((total_steps - peak_step) * 0.6),
+            int((total_steps - peak_step) * 0.8),
         ],
         gamma=gamma,
     )

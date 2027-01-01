@@ -21,11 +21,10 @@ from stable_pretraining.methods.simclr import SimCLR
 
 def main():
     sys.path.append(str(Path(__file__).parent.parent))
-    from utils import get_data_dir
+    from utils import imagenette
 
     num_gpus = torch.cuda.device_count() or 1
     batch_size = 256
-    num_workers = 8
     max_epochs = int(__import__("os").environ.get("MAX_EPOCHS", 20))
 
     train_transform = transforms.MultiViewTransform(
@@ -49,7 +48,7 @@ def main():
                 ),
                 transforms.RandomGrayscale(p=0.2),
                 transforms.PILGaussianBlur(p=0.1),
-                transforms.RandomSolarize(threshold=0.5, p=0.2),
+                transforms.RandomSolarize(threshold=128, p=0.2),
                 transforms.RandomHorizontalFlip(p=0.5),
                 transforms.ToImage(**spt.data.static.ImageNet),
             ),
@@ -63,34 +62,22 @@ def main():
         transforms.ToImage(**spt.data.static.ImageNet),
     )
 
-    data_dir = str(get_data_dir("imagenet10"))
-
     data = spt.data.DataModule(
         train=torch.utils.data.DataLoader(
-            dataset=spt.data.HFDataset(
-                "frgfm/imagenette",
-                split="train",
-                revision="refs/convert/parquet",
-                cache_dir=data_dir,
+            dataset=imagenette(
+                "train",
                 transform=train_transform,
             ),
             batch_size=batch_size,
-            num_workers=num_workers,
             drop_last=True,
-            persistent_workers=num_workers > 0,
             shuffle=True,
         ),
         val=torch.utils.data.DataLoader(
-            dataset=spt.data.HFDataset(
-                "frgfm/imagenette",
-                split="validation",
-                revision="refs/convert/parquet",
-                cache_dir=data_dir,
+            dataset=imagenette(
+                "validation",
                 transform=val_transform,
             ),
             batch_size=batch_size,
-            num_workers=num_workers,
-            persistent_workers=num_workers > 0,
         ),
     )
 
@@ -146,7 +133,7 @@ def main():
         "scheduler": {
             "type": "LinearWarmupCosineAnnealing",
         },
-        "interval": "epoch",
+        "interval": "step",
     }
 
     trainer = pl.Trainer(
@@ -176,12 +163,13 @@ def main():
                 k=20,
             ),
             pl.pytorch.callbacks.LearningRateMonitor(logging_interval="step"),
+            spt.callbacks.MFUMonitor(),
         ],
         logger=pl.pytorch.loggers.CSVLogger(
             save_dir=str(Path(__file__).parent / "logs"),
             name="simclr-vits-inet10",
         ),
-        precision="16-mixed",
+        precision="bf16-mixed",
         enable_checkpointing=False,
         devices=num_gpus,
         accelerator="gpu",

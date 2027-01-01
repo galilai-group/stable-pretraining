@@ -9,7 +9,11 @@ from loguru import logger as logging
 from omegaconf import DictConfig, OmegaConf
 from torch.utils.data import DataLoader, Dataset
 
+from .auto_gpu import split_dataset
+from .auto_loader import record_passed_arguments, restore_cpus, tune_loader
 from .sampler import RepeatedRandomSampler
+
+record_passed_arguments()
 
 
 class DictFormat(Dataset):
@@ -144,6 +148,14 @@ class DataModule(pl.LightningDataModule):
             kwargs.setdefault("persistent_workers", True)
         return kwargs
 
+    def _tune(self, loader, train=False):
+        """Fill in the loader arguments that the user left out."""
+        restore_cpus()
+        trainer = self.trainer
+        devices = getattr(trainer, "num_devices", 1) if trainer is not None else 1
+        loader = tune_loader(loader, devices, train)
+        return split_dataset(loader, trainer, self) if trainer is not None else loader
+
     def train_dataloader(self):
         """Return the training DataLoader."""
         if isinstance(self.train, DataLoader):
@@ -155,6 +167,7 @@ class DataModule(pl.LightningDataModule):
             loader.dataset.set_pl_trainer(self._trainer)
         else:
             logging.warning("could not set pl_trainer to train dataset")
+        loader = self._tune(loader, train=True)
         if (
             self.trainer is not None
             and self.trainer.world_size > 1
@@ -194,13 +207,13 @@ class DataModule(pl.LightningDataModule):
                 self.val.dataset.set_pl_trainer(self._trainer)
             else:
                 logging.warning("could not set pl_trainer to train dataset")
-            return self.val
+            return self._tune(self.val)
         kwargs = self._get_loader_kwargs(self.val, self.val_dataset)
         if hasattr(self.val_dataset, "set_pl_trainer"):
             self.val_dataset.set_pl_trainer(self._trainer)
         else:
             logging.warning("could not set pl_trainer to train dataset")
-        return DataLoader(dataset=self.val_dataset, **kwargs)
+        return self._tune(DataLoader(dataset=self.val_dataset, **kwargs))
 
     def test_dataloader(self):
         """Return the test DataLoader."""
@@ -209,13 +222,13 @@ class DataModule(pl.LightningDataModule):
                 self.test.dataset.set_pl_trainer(self._trainer)
             else:
                 logging.warning("could not set pl_trainer to train dataset")
-            return self.test
+            return self._tune(self.test)
         kwargs = self._get_loader_kwargs(self.test, self.test_dataset)
         if hasattr(self.test_dataset, "set_pl_trainer"):
             self.test_dataset.set_pl_trainer(self._trainer)
         else:
             logging.warning("could not set pl_trainer to train dataset")
-        return DataLoader(dataset=self.test_dataset, **kwargs)
+        return self._tune(DataLoader(dataset=self.test_dataset, **kwargs))
 
     def predict_dataloader(self):
         """Return the prediction DataLoader."""
@@ -224,14 +237,14 @@ class DataModule(pl.LightningDataModule):
                 self.predict.dataset.set_pl_trainer(self._trainer)
             else:
                 logging.warning("could not set pl_trainer to train dataset")
-            return self.predict
+            return self._tune(self.predict)
         kwargs = self._get_loader_kwargs(self.predict, self.predict_dataset)
 
         if hasattr(self.predict_dataset, "set_pl_trainer"):
             self.predict_dataset.set_pl_trainer(self._trainer)
         else:
             logging.warning("could not set pl_trainer to train dataset")
-        return DataLoader(dataset=self.predict_dataset, **kwargs)
+        return self._tune(DataLoader(dataset=self.predict_dataset, **kwargs))
 
     def teardown(self, stage: str):
         pass

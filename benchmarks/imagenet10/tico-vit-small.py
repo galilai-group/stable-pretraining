@@ -15,7 +15,7 @@ def main():
     batch_size = 256
     max_epochs = int(__import__("os").environ.get("MAX_EPOCHS", 20))
 
-    data = make_imagenette_data(batch_size=batch_size, num_workers=8)
+    data = make_imagenette_data(batch_size=batch_size)
     module = TiCO(
         encoder_name="vit_small_patch16_224",
         projector_dims=(2048, 256),
@@ -37,7 +37,7 @@ def main():
                 "exclude_bias_n_norm": True,
             },
             "scheduler": {"type": "LinearWarmupCosineAnnealing"},
-            "interval": "epoch",
+            "interval": "step",
         },
     )
     callbacks = standard_callbacks(module, embed_dim=module.embed_dim)

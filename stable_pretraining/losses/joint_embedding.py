@@ -2,16 +2,17 @@
 
 This module contains joint embedding methods that learn to embed different views
 of the same image close together in representation space. Includes both contrastive
-(NTXentLoss) and non-contrastive (BYOL, VICReg, Barlow Twins) methods.
+(NTXentLoss) and non-contrastive (BYOL, VICReg, Barlow Twins, CPLearn, SACReg, TWIST) methods.
 """
 
+from importlib.util import find_spec
 from typing import Optional
 
 import torch
 import torch.nn.functional as F
-
 from ..utils import all_gather, all_reduce, get_rank, get_world_size
-from .utils import off_diagonal, VCRegLoss
+from ..utils.distributed import rank_zero_warn
+from .utils import VCRegLoss, check_paired
 
 
 class BYOLLoss(torch.nn.Module):
@@ -33,10 +34,14 @@ class BYOLLoss(torch.nn.Module):
         Returns:
             torch.Tensor: Scalar loss value.
         """
+        check_paired(online_pred, target_proj)
         online_pred = F.normalize(online_pred, dim=-1, p=2)
         target_proj = F.normalize(target_proj, dim=-1, p=2)
         loss = 2 - 2 * (online_pred * target_proj).sum(dim=-1)
         return loss.mean()
+
+
+_HAS_TRITON = torch.version.cuda is not None and find_spec("triton") is not None
 
 
 class VICRegLoss(torch.nn.Module):
@@ -51,6 +56,8 @@ class VICRegLoss(torch.nn.Module):
             Default is 1.
         epsilon (float, optional): Small value to avoid division by zero.
             Default is 1e-4.
+        fused (bool, optional): Use first-order Triton regularization for supported
+            CUDA projections. Defaults to False. See the VICReg method guide.
     """
 
     def __init__(
@@ -59,10 +66,44 @@ class VICRegLoss(torch.nn.Module):
         std_coeff: float = 25,
         cov_coeff: float = 1,
         epsilon: float = 1e-4,
+        fused: bool = False,
     ):
         super().__init__()
         self.sim_coeff = sim_coeff
         self.vcreg_loss = VCRegLoss(std_coeff, cov_coeff, epsilon)
+        self.fused = fused
+        self._warned_fallback = False
+
+    def _fallback_reason(self, x, y) -> Optional[str]:
+        """Return why the fused path cannot run, or ``None`` if it can."""
+        # Constant strings only: formatting tensor metadata can break torch.compile.
+        if not (x.is_cuda and x.device == y.device):
+            return "the projections are not on the same CUDA device"
+        if not _HAS_TRITON:
+            return "Triton is not installed"
+        if torch.cuda.get_device_capability(x.device)[0] < 8:
+            return "the GPU is older than NVIDIA Ampere"
+        if torch.backends.cuda.matmul.allow_tf32:
+            return (
+                "TF32 matmul is enabled, for example by "
+                'torch.set_float32_matmul_precision("high")'
+            )
+        if x.ndim != 2 or x.shape != y.shape:
+            return "the projections are not two matrices of the same shape"
+        if x.dtype != y.dtype or x.dtype not in (
+            torch.float16,
+            torch.bfloat16,
+            torch.float32,
+        ):
+            return "the projections are not both FP32, FP16 or BF16"
+        if x.shape[0] * get_world_size() not in (256, 512):
+            return "the global batch size is not 256 or 512"
+        if x.shape[1] not in (2048, 4096, 8192):
+            return "the projection width is not 2048, 4096 or 8192"
+        return None
+
+    def _can_fuse(self, x, y) -> bool:
+        return self._fallback_reason(x, y) is None
 
     def forward(self, z_i, z_j):
         """Compute the loss of the VICReg model.
@@ -74,7 +115,30 @@ class VICRegLoss(torch.nn.Module):
         Returns:
             float: The computed loss.
         """
+        check_paired(z_i, z_j)
         repr_loss = F.mse_loss(z_i, z_j)
+
+        if self.fused:
+            reason = self._fallback_reason(z_i, z_j)
+            if reason is None:
+                from ._vicreg_triton import _FusedVCReg
+
+                # Keep similarity local, exactly as in the unfused objective.
+                x, y = z_i.contiguous(), z_j.contiguous()
+                if get_world_size() > 1:
+                    x = torch.cat(all_gather(x), dim=0)
+                    y = torch.cat(all_gather(y), dim=0)
+                reg = self.vcreg_loss
+                penalty = _FusedVCReg.apply(
+                    x, y, reg.std_coeff, reg.cov_coeff, reg.epsilon
+                )
+                return self.sim_coeff * repr_loss + penalty
+            # Python warnings break fullgraph compilation on unsupported shapes.
+            if not torch.compiler.is_compiling() and not self._warned_fallback:
+                rank_zero_warn(
+                    f"Fused VICReg is unavailable: {reason}. Falling back to PyTorch."
+                )
+                self._warned_fallback = True
 
         loss = self.sim_coeff * repr_loss + self.vcreg_loss(z_i) + self.vcreg_loss(z_j)
         return loss
@@ -107,6 +171,9 @@ class BarlowTwinsLoss(torch.nn.Module):
         Returns:
             float: The computed loss.
         """
+        check_paired(z_i, z_j)
+        if z_i.size(0) < 2:
+            raise ValueError("Barlow Twins needs at least two samples")
         c = self._normalize(z_i).T @ self._normalize(
             z_j
         )  # normalize along the batch dimension
@@ -120,8 +187,9 @@ class BarlowTwinsLoss(torch.nn.Module):
         c = c / (z_i.size(0) * get_world_size())
         c = all_reduce(c)
 
-        on_diag = (torch.diagonal(c) - 1).pow(2).sum()
-        off_diag = off_diagonal(c).pow(2).sum()
+        diag = torch.diagonal(c)
+        on_diag = (diag - 1).square().sum()
+        off_diag = c.square().sum() - diag.square().sum()
         loss = on_diag + self.lambd * off_diag
         return loss
 
@@ -165,6 +233,7 @@ class SwAVLoss(torch.nn.Module):
         prototypes (torch.nn.Module): The prototype vectors.
         queue_feats (torch.Tensor, optional): Raw features from the queue.
         """
+        check_paired(proj1, proj2)
         proj1 = F.normalize(proj1, dim=1, p=2)
         proj2 = F.normalize(proj2, dim=1, p=2)
         if queue_feats is not None:
@@ -206,17 +275,27 @@ class SwAVLoss(torch.nn.Module):
     @torch.no_grad()
     def sinkhorn(self, scores):
         """Applies the Sinkhorn-Knopp algorithm."""
-        scores = scores.float()
-        Q = torch.exp(scores / self.epsilon).T
-        Q /= torch.sum(Q)
-        K, B = Q.shape
-        r = torch.ones(K, device=Q.device) / K
-        c = torch.ones(B, device=Q.device) / B
-        for _ in range(self.sinkhorn_iterations):
-            u = torch.sum(Q, dim=1)
-            Q *= (r / u).unsqueeze(1)
-            Q *= (c / torch.sum(Q, dim=0)).unsqueeze(0)
-        return (Q / torch.sum(Q, dim=0, keepdim=True)).T
+        Q = scores.float()
+        if Q.numel() == 0:
+            return Q.clone() if Q is scores else Q
+        max_val = Q.max()
+        if Q is scores:
+            Q = Q.sub(max_val)
+        else:
+            Q.sub_(max_val)
+        Q.div_(self.epsilon).exp_()
+        B, K = Q.shape
+        if self.sinkhorn_iterations == 0:
+            Q.div_(Q.sum(dim=1, keepdim=True))
+            return Q
+        u = torch.ones(B, device=Q.device, dtype=Q.dtype)
+        with torch.autocast(device_type=Q.device.type, enabled=False):
+            for _ in range(self.sinkhorn_iterations):
+                v = (u @ Q).mul_(K).reciprocal_()
+                u = (Q @ v).mul_(B).reciprocal_()
+        Q.mul_(u.mul_(B).unsqueeze(1))
+        Q.mul_(v.unsqueeze(0))
+        return Q
 
 
 class InfoNCELoss(torch.nn.Module):
@@ -289,6 +368,46 @@ class InfoNCELoss(torch.nn.Module):
         return self._compute(anchors, candidates, targets, mask, logit_scale)
 
 
+def _gather_paired_views(z_i: torch.Tensor, z_j: torch.Tensor):
+    """Anchors, global candidates, positive indices and self-mask for two views.
+
+    The local anchors ``[z_i; z_j]`` are scored against the candidates gathered
+    from every process (autograd-aware), so each anchor is contrasted against
+    the global set of negatives. The positive indices and the self-mask are
+    offset by ``rank`` so they point at the right rows of the global candidate
+    set. In a single process the gather is a no-op and the offset is zero.
+
+    Args:
+        z_i (torch.Tensor): First view, shape ``[N, D]``.
+        z_j (torch.Tensor): Second view, shape ``[N, D]``.
+
+    Returns:
+        tuple: ``(anchors [2N, D], candidates [2N * W, D], positives [2N],
+        self_mask [2N, 2N * W])``, where ``positives[a]`` is the column of
+        anchor ``a``'s other view and ``self_mask`` is ``True`` only at each
+        anchor's own copy.
+    """
+    check_paired(z_i, z_j)
+    anchors = torch.cat([z_i, z_j], dim=0)  # local: [2N, D]
+    candidates = torch.cat(all_gather(anchors), dim=0)  # global: [2N * W, D]
+
+    two_n = anchors.size(0)
+    offset = get_rank() * two_n  # where this rank's block sits in `candidates`
+    device = z_i.device
+
+    # Positive of local anchor a is its other view; in the global candidate
+    # block for this rank that is index ``offset + (a + N) % 2N``.
+    local_idx = torch.arange(two_n, device=device)
+    n = z_i.size(0)
+    positives = offset + (local_idx + n) % two_n
+
+    # Exclude only the anchor's own copy (global index ``offset + a``) — not
+    # its positive.
+    own_idx = offset + local_idx
+    self_mask = own_idx[:, None] == torch.arange(candidates.size(0), device=device)
+    return anchors, candidates, positives, self_mask
+
+
 class NTXEntLoss(InfoNCELoss):
     """Normalized temperature-scaled cross entropy loss.
 
@@ -321,25 +440,11 @@ class NTXEntLoss(InfoNCELoss):
         Returns:
             float: The computed contrastive loss.
         """
-        anchors = torch.cat([z_i, z_j], dim=0)  # local: [2N, D]
-        # Gather every rank's anchors as candidates (autograd-aware), so each
-        # local anchor is contrasted against the GLOBAL set of negatives.
-        candidates = torch.cat(all_gather(anchors), dim=0)  # global: [2N * W, D]
-
-        two_n = anchors.size(0)
-        offset = get_rank() * two_n  # where this rank's block sits in `candidates`
-        device = z_i.device
-
-        # Positive of local anchor a is its other view; in the global candidate
-        # block for this rank that is index ``offset + (a + N) % 2N``.
-        local_idx = torch.arange(two_n, device=device)
-        n = z_i.size(0)
-        targets = offset + (local_idx + n) % two_n
-
-        # Exclude only the anchor's own copy (global index ``offset + a``) — not
-        # its positive. ``masked_fill`` with this boolean mask sends those logits
-        # to ``-inf``.
-        mask = torch.zeros(two_n, candidates.size(0), dtype=torch.bool, device=device)
-        mask[local_idx, offset + local_idx] = True
-
+        anchors, candidates, targets, mask = _gather_paired_views(z_i, z_j)
         return self._compute(anchors, candidates, targets, mask=mask)
+
+
+# Names that moved into method folders stay importable from here.
+from stable_pretraining._compat import moved_names_getattr as _moved_names_getattr  # noqa: E402
+
+__getattr__ = _moved_names_getattr(__name__)
