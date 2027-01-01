@@ -129,7 +129,7 @@ class RDMReg(nn.Module):
                 # TODO(torch>=2.13): MPS has native _standard_gamma; keep try/except for other backends.
                 seed = int(
                     torch.randint(
-                        0, 2**63 - 1, (), device=x.device, generator=generator
+                        0, 2**31 - 1, (), device=x.device, generator=generator
                     ).item()
                 )
                 cpu_gen = torch.Generator().manual_seed(seed)

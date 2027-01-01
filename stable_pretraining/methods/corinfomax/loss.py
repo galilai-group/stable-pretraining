@@ -40,6 +40,7 @@ class CorInfoMaxLoss(torch.nn.Module):
             Raised to a covariance-scale roundoff floor when necessary.
         normalize: L2-normalize projections before both objective terms.
         statistics_dtype: Float64 (reference default) or float32 running state.
+            Use ``torch.float32`` on MPS, which does not support float64.
 
     Note:
         Current statistics remain differentiable; only retained history is
@@ -165,10 +166,10 @@ class CorInfoMaxLoss(torch.nn.Module):
                     torch.finfo(dtype).eps * self.projection_dim * scale
                 ).clamp_min(self.epsilon)
                 reg_cov = covariance + regularizer * identity
-                if (
-                    reg_cov.device.type != "cpu"
-                    and not _device_supports_logdet_backward(reg_cov.device)
-                ):
+                if reg_cov.device.type not in (
+                    "cpu",
+                    "cuda",
+                ) and not _device_supports_logdet_backward(reg_cov.device):
                     determinants.append(torch.logdet(reg_cov.cpu()).to(reg_cov.device))
                 else:
                     determinants.append(torch.logdet(reg_cov))

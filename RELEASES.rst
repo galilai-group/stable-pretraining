@@ -730,7 +730,7 @@ Unreleased
 - ``MultiBlockMasking`` returned the inverse of ``ids_restore``.
 - ``OnlineWriter`` crashed in ``trainer.validate()``, ``test()`` and ``predict()`` when the
   trainer had no ``max_epochs``.
-- Apple GPU (MPS) compatibility across PyTorch 2.4+ without
+- Apple GPU (MPS) compatibility across PyTorch 2.5+ without
   ``PYTORCH_ENABLE_MPS_FALLBACK=1``: capability-based fallbacks
   (``try``/``except`` on ``NotImplementedError`` or ``TypeError``) run natively
   on MPS whenever the installed PyTorch supports the op and fall back cleanly
@@ -739,8 +739,9 @@ Unreleased
   ``AlignUniformLoss`` (native GEMM fallback for ``pdist``), ``WMSE``
   (``eigh``), ``DirectPredictor`` (``float64``/``eigh``), ``LFR``
   (``select_diverse_projectors``), ``SACRegLoss`` (``qr``), ``MMCRLoss``
-  (``svdvals``), ``CorInfoMaxLoss`` (cached ``logdet`` backward probe), and
-  ``RDMReg`` (``_standard_gamma`` for ``p not in (1, 2)``).
+  (``svdvals``), ``CorInfoMaxLoss`` (cached ``logdet`` backward probe; pass
+  ``statistics_dtype=torch.float32`` on MPS since the default is ``float64``),
+  and ``RDMReg`` (``_standard_gamma`` for ``p not in (1, 2)``).
 - ``LeHami`` keeps its leapfrog step in fp32 under mixed precision on Apple GPUs
   (MPS) too. Autocast was only turned off on CUDA and CPU.
 - ``spt run`` and ``instantiate_from_config``: the config ``seed`` was set only after

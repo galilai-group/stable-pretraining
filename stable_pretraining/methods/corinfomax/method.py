@@ -43,7 +43,8 @@ class CorInfoMax(Method):
         initial_covariance: Initial covariance diagonal.
         epsilon: Diagonal regularizer inside each log-determinant.
         normalize: Normalize projections inside the loss.
-        statistics_dtype: Precision of persistent mean/covariance buffers.
+        statistics_dtype: Precision of persistent mean/covariance buffers
+            (defaults to ``torch.float64``; use ``torch.float32`` on MPS).
         low_resolution: Request a low-resolution stem for a named encoder.
         pretrained: Request pretrained weights for a named encoder.
 

@@ -7,7 +7,10 @@ from stable_pretraining.backbone.direct_predictor import DirectPredictor
 from stable_pretraining.backbone.utils import TeacherStudentWrapper
 from stable_pretraining.callbacks.queues import OrderedQueue, UnsortedQueue
 from stable_pretraining.methods.align_uniform.loss import AlignUniformLoss
-from stable_pretraining.methods.corinfomax.loss import CorInfoMaxLoss
+from stable_pretraining.methods.corinfomax.loss import (
+    CorInfoMaxLoss,
+    _device_supports_logdet_backward,
+)
 from stable_pretraining.methods.lambda_jepa.loss import SACRegLoss
 from stable_pretraining.methods.lfr.method import (
     random_image_projector,
@@ -232,3 +235,119 @@ def test_wmse_eigen_whiten_mps_matches_cpu():
 
     torch.testing.assert_close(out_mps.cpu(), out_cpu, rtol=1e-4, atol=1e-4)
     torch.testing.assert_close(z_mps.grad.cpu(), z_cpu.grad, rtol=1e-4, atol=1e-4)
+
+
+def _fail_first(monkeypatch, owner, name, error=NotImplementedError):
+    """Make ``owner.name`` fail on every other call: the native call, not the CPU one."""
+    original, calls = getattr(owner, name), []
+
+    def patched(*args, **kwargs):
+        calls.append(name)
+        if len(calls) % 2:
+            raise error(name)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(owner, name, patched)
+    return calls
+
+
+def _value_and_grad(fn, *inputs, autocast=False):
+    inputs = [x.clone().requires_grad_() for x in inputs]
+    torch.manual_seed(0)
+    with torch.autocast("cpu", dtype=torch.bfloat16, enabled=autocast):
+        out = fn(*inputs)
+    # Not a plain sum (of squares): whitening makes those constant.
+    return out, torch.autograd.grad(out.cos().sum(), inputs)
+
+
+@pytest.mark.parametrize(
+    ("make_fn", "name"),
+    [
+        (lambda: SACRegLoss(slice_dim=8, queue_length=0), "qr"),
+        (lambda: lambda z: MMCRLoss(0.5)(z.view(8, 4, 16)), "svdvals"),
+        (lambda: _eigen_whiten, "eigh"),
+    ],
+    ids=["sacreg", "mmcr", "wmse"],
+)
+def test_cpu_fallback_matches_native(monkeypatch, make_fn, name):
+    """Runs without a Mac: the fallback gives the native value and gradient."""
+    z = torch.randn(32, 16, generator=torch.Generator().manual_seed(1))
+    native = _value_and_grad(make_fn(), z)
+    calls = _fail_first(monkeypatch, torch.linalg, name)
+    fallback = _value_and_grad(make_fn(), z)
+    assert len(calls) >= 2
+    torch.testing.assert_close(fallback, native)
+
+
+@pytest.mark.parametrize("duplicates", [False, True])
+def test_align_uniform_without_pdist_matches_native(monkeypatch, duplicates):
+    z = torch.randn(2, 32, 16, generator=torch.Generator().manual_seed(1))
+    if duplicates:
+        z[:, 1] = z[:, 0]
+    native = _value_and_grad(AlignUniformLoss(), *z)
+
+    def no_pdist(*args, **kwargs):
+        raise NotImplementedError
+
+    monkeypatch.setattr(torch, "pdist", no_pdist)
+    # Autocast must not lower the precision of the matrix product.
+    fallback = _value_and_grad(AlignUniformLoss(), *z, autocast=True)
+    torch.testing.assert_close(fallback, native, rtol=1e-5, atol=1e-6)
+
+
+@pytest.mark.parametrize("error", [TypeError, NotImplementedError])
+def test_direct_predictor_fallback_matches_native(monkeypatch, error):
+    z = torch.randn(24, 16, generator=torch.Generator().manual_seed(1))
+    native, fallback = DirectPredictor(dim=16), DirectPredictor(dim=16)
+    native.update(z)
+    calls = _fail_first(monkeypatch, torch.linalg, "eigh", error)
+    fallback.update(z)
+    assert len(calls) == 2
+    torch.testing.assert_close(fallback.weight, native.weight, rtol=0, atol=0)
+
+
+def test_host_state_without_float64_matches_native(monkeypatch):
+    wrapper = TeacherStudentWrapper(torch.nn.Linear(4, 4), base_ema_coefficient=0.99)
+    queue = OrderedQueue(max_length=8)
+    queue.append(torch.randn(5, 4))
+    native = []
+    for module in (wrapper, queue):
+        module._state_seen = None
+        native.append(module._read_state())
+
+    def no_double(self):
+        raise TypeError("float64 is not supported")
+
+    monkeypatch.setattr(torch.Tensor, "double", no_double)
+    for module, expected in zip((wrapper, queue), native):
+        module._state_seen = None
+        state = module._read_state()
+        assert state == expected
+        assert [type(v) for v in state.values()] == [type(v) for v in expected.values()]
+
+
+@pytest.mark.parametrize("device", ["cpu"] + (["mps"] if HAS_MPS else []))
+def test_rdmreg_gamma_fallback_draws_new_samples(monkeypatch, device):
+    """Each draw differs, and has the variance that ``sigma`` normalizes to 1."""
+    reg = RDMReg(p=1.5, mu=20.0)  # far from 0, so that the relu changes nothing
+    x = torch.empty(200, 200, device=device)
+    _fail_first(monkeypatch, torch, "_standard_gamma")
+    draws = []
+    for step in range(2):
+        generator = torch.Generator(device=device).manual_seed(step)
+        draws += [reg._sample_targets(x, generator).cpu() - 20 for _ in range(2)]
+    for i, draw in enumerate(draws):
+        assert abs(draw.mean()) < 0.03 and abs(draw.std() - 1) < 0.03
+        for other in draws[:i]:
+            # Compare magnitudes: the signs come from another random draw.
+            assert not torch.allclose(draw.abs(), other.abs(), atol=1e-3)
+
+
+def test_logdet_probe(monkeypatch):
+    _device_supports_logdet_backward.cache_clear()
+    with torch.no_grad():
+        assert _device_supports_logdet_backward(torch.device("cpu"))
+    _device_supports_logdet_backward.cache_clear()
+    _fail_first(monkeypatch, torch, "logdet")
+    assert not _device_supports_logdet_backward(torch.device("cpu"))
+    _device_supports_logdet_backward.cache_clear()
