@@ -743,6 +743,14 @@ Unreleased
 - ``optim["frequency"]`` (gradient accumulation) was ignored for a single optimizer in a
   YAML config. Default scheduler lengths now take it into account, also for callbacks with
   ``accumulate_grad_batches``: with a frequency of 2, the learning rate stopped halfway.
+- ``ReduceLROnPlateau`` works in ``optim`` and in callbacks such as ``OnlineProbe``. It
+  crashed at the first step, as ``Module`` did not pass the metric. It follows ``monitor``
+  (default: ``"val_loss"``), once per epoch unless you set ``interval``. With several
+  processes the metric is averaged, so that all keep the same learning rate.
+- ``optim["scheduler_frequency"]`` was documented but ignored. The scheduler now steps every
+  that many intervals. Set it to ``check_val_every_n_epoch`` for ``ReduceLROnPlateau``.
+- ``OneCycleLR`` without options crashed in a run of exactly 100 steps, or with
+  ``max_steps`` and no ``max_epochs``. Runs of fewer than 100 steps now have a warmup.
 - ``OnlineImageDecoder`` docstring converted to Google style, resolving the
   Sphinx/docutils indentation error and warnings.
 - In batched ``LeWM`` planning, ``get_cost`` now scores each task's action

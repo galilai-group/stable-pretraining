@@ -1,4 +1,5 @@
 from contextlib import contextmanager
+import math
 import re
 import types
 from functools import partial
@@ -154,6 +155,7 @@ class Module(pl.LightningModule):
             "scheduler": str|dict|partial|Class, # flexible scheduler config (see below)
             "interval": "step"|"epoch",          # scheduler interval
             "frequency": int,                    # optimizer step frequency
+            "scheduler_frequency": int,          # (optional) intervals per scheduler step
             "monitor": str                       # (optional) for ReduceLROnPlateau
           }, ...
         }
@@ -173,18 +175,20 @@ class Module(pl.LightningModule):
       applied when params are omitted for common schedulers
       (``CosineAnnealingLR``, ``OneCycleLR``, ``StepLR``,
       ``ExponentialLR``, ``ReduceLROnPlateau``, ``LinearLR``,
-      ``ConstantLR``). For ``ReduceLROnPlateau``, a ``monitor`` key is
-      added (default: ``"val_loss"``). You may specify ``monitor`` either
-      alongside the optimizer config (top level) or inside the scheduler
-      dict itself.
+      ``ConstantLR``).
+    - ``ReduceLROnPlateau`` follows the logged metric ``monitor`` (default:
+      ``"val_loss"``). You may specify ``monitor`` either alongside the optimizer
+      config (top level) or inside the scheduler dict itself. It steps once per
+      epoch, unless you set ``interval``.
     - ``interval`` is when the scheduler steps: ``"step"`` (default) is after each
       step of its optimizer, ``"epoch"`` is at the end of each epoch. The smart
       defaults count their lengths in this unit. Lengths that you give must be in
       this unit too: ``T_max`` is a number of optimizer steps with ``"step"``, and a
       number of epochs with ``"epoch"``. Use ``"step"`` for a warmup: with
       ``"epoch"``, the whole first epoch has the starting learning rate.
-    - The resulting Lightning scheduler dict includes ``interval`` and
-      ``frequency`` (or ``scheduler_frequency``).
+    - ``scheduler_frequency`` (default: 1) steps the scheduler only every that many
+      intervals. It is not ``frequency``, which counts batches per optimizer step.
+      Use it with ``ReduceLROnPlateau`` if validation does not run in each epoch.
 
     **Training loop behavior**
 
@@ -227,6 +231,8 @@ class Module(pl.LightningModule):
         self._optimizer_gradient_clip_val = {}
         self._optimizer_gradient_clip_algorithm = {}
         self._optimizer_intervals = {}
+        self._scheduler_frequencies = {}
+        self._scheduler_monitors = {}
         # Optimizer names registered by ``TrainableCallback`` (e.g. ``OnlineProbe``).
         # Their ``.step()`` is dispatched on the underlying ``torch.optim.Optimizer``
         # rather than the Lightning wrapper so they don't advance
@@ -674,7 +680,7 @@ class Module(pl.LightningModule):
                 schedulers[idx] is not None
                 and self._optimizer_intervals.get(name, "step") == "step"
             ):
-                schedulers[idx].step()
+                self._step_scheduler(name, schedulers[idx], (batch_idx + 1) // freq)
 
             # Log learning rate for each optimizer
             lr = (
@@ -815,11 +821,6 @@ class Module(pl.LightningModule):
         """
         epoch, max_epochs = self.trainer.current_epoch, self.trainer.max_epochs
         for name, scheduler in self._epoch_schedulers():
-            if isinstance(scheduler, torch.optim.lr_scheduler.ReduceLROnPlateau):
-                raise NotImplementedError(
-                    f"Optimizer '{name}': ReduceLROnPlateau is not supported yet, "
-                    "because Module does not pass the monitored metric to it."
-                )
             steps = getattr(scheduler, "last_epoch", 0)
             if self.trainer.global_step > 0 and steps > epoch + 1:
                 logging.warning(
@@ -831,13 +832,52 @@ class Module(pl.LightningModule):
                 self._optimizer_intervals[name] = "step"
                 continue
             length = _schedule_length(scheduler)
-            if length and 0 < max_epochs and length > max(max_epochs, 2):
+            num_steps = math.ceil(max_epochs / self._scheduler_frequencies.get(name, 1))
+            if length and 0 < max_epochs and length > max(num_steps, 2):
                 logging.warning(
                     f"! The scheduler of optimizer '{name}' needs {length} steps, but "
-                    f"with interval='epoch' it steps only {max_epochs} times (once per "
-                    "epoch). If its length is a number of batches, use "
-                    "interval='step'."
+                    f"with interval='epoch' it steps only {num_steps} times. If its "
+                    "length is a number of batches, use interval='step'."
                 )
+
+    def _step_scheduler(self, name, scheduler, count: int):
+        """Step a scheduler, unless its ``scheduler_frequency`` skips this interval.
+
+        Args:
+            name: Name of its optimizer.
+            scheduler: The scheduler.
+            count: Number of finished intervals: epochs, or optimizer steps in this epoch.
+        """
+        if count % self._scheduler_frequencies.get(name, 1) != 0:
+            return
+        if isinstance(scheduler, torch.optim.lr_scheduler.ReduceLROnPlateau):
+            scheduler.step(self._monitored_value(name))
+        else:
+            scheduler.step()
+
+    def _monitored_value(self, name) -> float:
+        """Return the metric that the ``ReduceLROnPlateau`` of an optimizer follows.
+
+        Args:
+            name: Name of the optimizer.
+
+        Returns:
+            The last logged value, averaged over processes: each one steps its own
+            scheduler, and a different learning rate would pull the models apart.
+        """
+        monitor = self._scheduler_monitors.get(name, "val_loss")
+        metrics = self.trainer.callback_metrics
+        if monitor not in metrics:
+            raise ValueError(
+                f"ReduceLROnPlateau of optimizer '{name}' monitors '{monitor}', which was "
+                f"not logged yet. Available metrics: {sorted(metrics)}. Set `monitor` to "
+                "one of them. If validation does not run in each epoch, set "
+                "`scheduler_frequency` to `check_val_every_n_epoch`."
+            )
+        value = torch.as_tensor(metrics[monitor], dtype=torch.float32)
+        strategy = self.trainer.strategy
+        value = strategy.reduce(value.to(strategy.root_device), reduce_op="mean")
+        return float(value)
 
     def on_train_epoch_end(self) -> None:
         """Step each scheduler with ``interval="epoch"`` once.
@@ -847,8 +887,8 @@ class Module(pl.LightningModule):
         does not matter here. Subclasses that override this hook must call
         ``super().on_train_epoch_end()``.
         """
-        for _, scheduler in self._epoch_schedulers():
-            scheduler.step()
+        for name, scheduler in self._epoch_schedulers():
+            self._step_scheduler(name, scheduler, self.trainer.current_epoch + 1)
 
     def validation_step(self, batch, batch_idx):
         """Run the forward pass for a single validation batch.
@@ -928,19 +968,51 @@ class Module(pl.LightningModule):
             return "Unknown"
 
     @staticmethod
-    def _get_interval(config) -> str:
+    def _get_interval(config, scheduler=None) -> str:
         """Return when the scheduler of an optimizer config steps.
 
         Args:
             config: Optimizer configuration, with an optional ``interval``.
+            scheduler (optional): The scheduler. Defaults to None (not created yet).
 
         Returns:
-            ``"step"`` (the default) or ``"epoch"``.
+            ``"step"`` or ``"epoch"``. The default is ``"step"``, but ``"epoch"`` for
+            ``ReduceLROnPlateau``, as its metric usually changes once per epoch.
         """
-        interval = config.get("interval", "step")
+        plateau = isinstance(scheduler, torch.optim.lr_scheduler.ReduceLROnPlateau)
+        interval = config.get("interval", "epoch" if plateau else "step")
         if interval not in ("step", "epoch"):
             raise ValueError(f"`interval` must be 'step' or 'epoch', got {interval!r}")
         return interval
+
+    @staticmethod
+    def _get_scheduler_frequency(config) -> int:
+        """Return how many intervals pass between two steps of the scheduler.
+
+        Args:
+            config: Optimizer configuration, with an optional ``scheduler_frequency``.
+
+        Returns:
+            A positive integer, 1 by default.
+        """
+        frequency = config.get("scheduler_frequency", 1)
+        if not isinstance(frequency, int) or frequency < 1:
+            raise ValueError(
+                f"`scheduler_frequency` must be a positive integer, got {frequency!r}"
+            )
+        return frequency
+
+    def _register_scheduler(self, name, scheduler_dict):
+        """Remember when to step a scheduler, and with which metric.
+
+        Args:
+            name: Name of its optimizer.
+            scheduler_dict: Output of :meth:`_build_scheduler_config`. ``monitor`` is
+                removed, as Lightning warns that it ignores it.
+        """
+        self._optimizer_intervals[name] = scheduler_dict["interval"]
+        self._scheduler_frequencies[name] = scheduler_dict["frequency"]
+        self._scheduler_monitors[name] = scheduler_dict.pop("monitor", "val_loss")
 
     def _build_scheduler_config(self, scheduler, config, name=None):
         """Build scheduler config dict for Lightning.
@@ -955,8 +1027,8 @@ class Module(pl.LightningModule):
         """
         scheduler_dict = {
             "scheduler": scheduler,
-            "interval": self._get_interval(config),
-            "frequency": config.get("scheduler_frequency", config.get("frequency", 1)),
+            "interval": self._get_interval(config, scheduler),
+            "frequency": self._get_scheduler_frequency(config),
         }
 
         if name:
@@ -964,11 +1036,10 @@ class Module(pl.LightningModule):
 
         # Add monitor for ReduceLROnPlateau
         scheduler_cfg = config.get("scheduler", "CosineAnnealingLR")
-        scheduler_name = self._get_scheduler_name(scheduler_cfg, scheduler)
-        if scheduler_name == "ReduceLROnPlateau":
+        if isinstance(scheduler, torch.optim.lr_scheduler.ReduceLROnPlateau):
             # Prefer nested monitor inside scheduler dict, fallback to top-level
             nested_monitor = None
-            if isinstance(scheduler_cfg, dict):
+            if isinstance(scheduler_cfg, (dict, DictConfig)):
                 nested_monitor = scheduler_cfg.get("monitor")
             scheduler_dict["monitor"] = nested_monitor or config.get(
                 "monitor", "val_loss"
@@ -1163,15 +1234,14 @@ class Module(pl.LightningModule):
 
             # Create scheduler
             name = self._optimizer_index_to_name.setdefault(0, "default_0")
-            interval = self._get_interval(self.optim)
-            self._optimizer_intervals[name] = interval
             sched_config = self.optim.get("scheduler", "CosineAnnealingLR")
             sched = create_scheduler(
                 opt,
                 sched_config,
                 module=self,
-                interval=interval,
+                interval=self._get_interval(self.optim),
                 frequency=self._default_frequency(),
+                scheduler_frequency=self._get_scheduler_frequency(self.optim),
             )
             sched_name = self._get_scheduler_name(sched_config, sched)
 
@@ -1181,6 +1251,7 @@ class Module(pl.LightningModule):
 
             # Build scheduler config dict for Lightning
             scheduler_dict = self._build_scheduler_config(sched, self.optim)
+            self._register_scheduler(name, scheduler_dict)
 
             # Return in list/dict style compatible with lr_schedulers() access
             return [opt], [scheduler_dict]
@@ -1235,11 +1306,15 @@ class Module(pl.LightningModule):
             )
             optimizers.append(opt)
 
-            interval = self._get_interval(config)
             frequency = int(config.get("frequency", 1))
             sched_config = config.get("scheduler", "CosineAnnealingLR")
             scheduler = create_scheduler(
-                opt, sched_config, module=self, interval=interval, frequency=frequency
+                opt,
+                sched_config,
+                module=self,
+                interval=self._get_interval(config),
+                frequency=frequency,
+                scheduler_frequency=self._get_scheduler_frequency(config),
             )
             sched_name = self._get_scheduler_name(sched_config, scheduler)
 
@@ -1263,6 +1338,6 @@ class Module(pl.LightningModule):
             # configs).
             self._optimizer_index_to_name[len(optimizers) - 1] = name
             self._optimizer_frequencies[name] = frequency
-            self._optimizer_intervals[name] = interval
+            self._register_scheduler(name, scheduler_dict)
 
         return optimizers, schedulers

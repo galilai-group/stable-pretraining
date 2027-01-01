@@ -482,7 +482,12 @@ class TrainableCallback(Callback):
                 callback.gradient_clip_algorithm
             )
             optimizers.append(callback.setup_optimizer(self))
-            schedulers.append(callback.setup_scheduler(optimizers[-1], self))
+            scheduler = callback.setup_scheduler(optimizers[-1], self)
+            schedulers.append(scheduler)
+            config = {"scheduler": callback._scheduler_config}
+            self._register_scheduler(
+                callback.name, self._build_scheduler_config(scheduler, config)
+            )
             return optimizers, schedulers
 
         # Bind the new method to the instance
