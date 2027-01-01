@@ -17,7 +17,7 @@ pytestmark = pytest.mark.unit
 
 DIM = 8
 # Constructor arguments of the losses that need some.
-ARGS = {"CorInfoMaxLoss": (DIM,)}
+ARGS = {"CorInfoMaxLoss": (DIM,), "LossyMultimodalJEPALoss": (DIM // 2,)}
 # Losses whose value says nothing about how well the two views match: FlatNCE is always
 # 1 (only its gradient matters) and RDMReg compares each view with random targets.
 NO_PAIRING = {"FlatNCELoss", "RDMReg"}

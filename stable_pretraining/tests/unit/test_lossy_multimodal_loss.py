@@ -292,3 +292,32 @@ class TestLossyMultimodalJEPALoss:
         assert zb_global.grad is not None and zb_r0.grad is not None
         assert torch.allclose(za_global.grad[:8], za_r0.grad, atol=1e-5, rtol=1e-4)
         assert torch.allclose(zb_global.grad[:8], zb_r0.grad, atol=1e-5, rtol=1e-4)
+
+    def test_invalid_hyperparameters_and_shapes_raise_value_error(self):
+        """Invalid constructor arguments and degenerate forward shapes raise ValueError."""
+        with pytest.raises(ValueError, match="shared_dim"):
+            LossyMultimodalJEPALoss(shared_dim=0)
+        with pytest.raises(ValueError, match="ridge_lambda"):
+            LossyMultimodalJEPALoss(shared_dim=2, ridge_lambda=0.0)
+        with pytest.raises(ValueError, match="epsilon"):
+            LossyMultimodalJEPALoss(shared_dim=2, epsilon=-1e-4)
+        with pytest.raises(ValueError, match="loss coefficients"):
+            LossyMultimodalJEPALoss(shared_dim=2, align_coeff=-1.0)
+        with pytest.raises(ValueError, match="huber_clip"):
+            LossyMultimodalJEPALoss(shared_dim=2, huber_clip=0.0)
+
+        loss_fn = LossyMultimodalJEPALoss(shared_dim=3, gather_distributed=False)
+        with pytest.raises(ValueError, match="paired 2D views"):
+            loss_fn(torch.randn(6), torch.randn(6))
+        with pytest.raises(ValueError, match="exceed shared_dim"):
+            loss_fn(torch.randn(4, 3), torch.randn(4, 5))
+        with pytest.raises(ValueError, match="at least two samples"):
+            loss_fn(torch.randn(1, 5), torch.randn(1, 5))
+        # Also exercise calib_mask_a path explicitly for 100% branch coverage.
+        loss = loss_fn(
+            torch.randn(8, 5),
+            torch.randn(8, 5),
+            calib_mask_a=torch.ones(8),
+            calib_mask_b=torch.ones(8),
+        )
+        assert torch.isfinite(loss)
