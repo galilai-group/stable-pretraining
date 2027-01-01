@@ -11,6 +11,7 @@ from typing import Optional
 
 from ..utils import all_gather, get_rank
 from .joint_embedding import InfoNCELoss
+from .utils import check_paired
 
 
 class CLIPLoss(InfoNCELoss):
@@ -38,6 +39,7 @@ class CLIPLoss(InfoNCELoss):
         # from all ranks; the positive (its paired feature) sits at the diagonal
         # offset into this rank's block of the global candidate set. In a single
         # process this is just the diagonal (rank 0, gather is a no-op).
+        check_paired(feats_i, feats_j)
         batch = feats_i.size(0)
         offset = get_rank() * batch
         targets = offset + torch.arange(batch, device=feats_i.device)

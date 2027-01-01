@@ -108,7 +108,8 @@ class OnlineWriter(Callback):
             else False
         )
 
-        is_last_epoch = current_epoch == max_epochs - 1
+        # max_epochs is None when only validating, testing or predicting
+        is_last_epoch = max_epochs is not None and current_epoch == max_epochs - 1
         save_last_epoch = self.save_last_epoch and is_last_epoch
 
         return any([save_every_epoch, save_k_epoch, save_last_epoch])

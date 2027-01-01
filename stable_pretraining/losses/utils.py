@@ -18,6 +18,19 @@ def off_diagonal(x):
     return x.flatten()[:-1].view(n - 1, n + 1)[:, 1:].flatten()
 
 
+def check_paired(z_i: torch.Tensor, z_j: torch.Tensor) -> None:
+    """Raise if row ``n`` of ``z_i`` and row ``n`` of ``z_j`` cannot be a pair.
+
+    Without this check PyTorch broadcasts, for example, one row against all others and
+    the loss is a plausible number for the wrong pairs.
+    """
+    if z_i.shape != z_j.shape:
+        raise ValueError(
+            "both views must have the same shape, got "
+            f"{tuple(z_i.shape)} and {tuple(z_j.shape)}"
+        )
+
+
 class NegativeCosineSimilarity(torch.nn.Module):
     """Negative cosine similarity objective.
 
@@ -35,6 +48,7 @@ class NegativeCosineSimilarity(torch.nn.Module):
         Returns:
             float: The computed loss.
         """
+        check_paired(z_i, z_j)
         sim = torch.nn.CosineSimilarity(dim=1)
         return -sim(z_i, z_j).mean()
 
@@ -72,6 +86,8 @@ class VCRegLoss(torch.nn.Module):
             float: The computed loss.
         """
         z_i = torch.cat(all_gather(z_i), 0)
+        if z_i.size(0) < 2:
+            raise ValueError("the variance needs at least two samples")
 
         z_i = z_i - z_i.mean(dim=0)
 

@@ -12,7 +12,7 @@ import torch
 import torch.nn.functional as F
 from ..utils import all_gather, all_reduce, get_rank, get_world_size
 from ..utils.distributed import rank_zero_warn
-from .utils import VCRegLoss
+from .utils import VCRegLoss, check_paired
 
 
 class BYOLLoss(torch.nn.Module):
@@ -34,6 +34,7 @@ class BYOLLoss(torch.nn.Module):
         Returns:
             torch.Tensor: Scalar loss value.
         """
+        check_paired(online_pred, target_proj)
         online_pred = F.normalize(online_pred, dim=-1, p=2)
         target_proj = F.normalize(target_proj, dim=-1, p=2)
         loss = 2 - 2 * (online_pred * target_proj).sum(dim=-1)
@@ -114,6 +115,7 @@ class VICRegLoss(torch.nn.Module):
         Returns:
             float: The computed loss.
         """
+        check_paired(z_i, z_j)
         repr_loss = F.mse_loss(z_i, z_j)
 
         if self.fused:
@@ -169,6 +171,9 @@ class BarlowTwinsLoss(torch.nn.Module):
         Returns:
             float: The computed loss.
         """
+        check_paired(z_i, z_j)
+        if z_i.size(0) < 2:
+            raise ValueError("Barlow Twins needs at least two samples")
         c = self._normalize(z_i).T @ self._normalize(
             z_j
         )  # normalize along the batch dimension
@@ -228,6 +233,7 @@ class SwAVLoss(torch.nn.Module):
         prototypes (torch.nn.Module): The prototype vectors.
         queue_feats (torch.Tensor, optional): Raw features from the queue.
         """
+        check_paired(proj1, proj2)
         proj1 = F.normalize(proj1, dim=1, p=2)
         proj2 = F.normalize(proj2, dim=1, p=2)
         if queue_feats is not None:
@@ -381,6 +387,7 @@ def _gather_paired_views(z_i: torch.Tensor, z_j: torch.Tensor):
         anchor ``a``'s other view and ``self_mask`` is ``True`` only at each
         anchor's own copy.
     """
+    check_paired(z_i, z_j)
     anchors = torch.cat([z_i, z_j], dim=0)  # local: [2N, D]
     candidates = torch.cat(all_gather(anchors), dim=0)  # global: [2N * W, D]
 

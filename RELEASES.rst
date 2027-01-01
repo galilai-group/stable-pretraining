@@ -714,6 +714,15 @@ Unreleased
   Sphinx/docutils indentation error and warnings.
 - In batched ``LeWM`` planning, ``get_cost`` now scores each task's action
   candidates against that task's own goal (#559).
+- Losses that compare two views now raise a ``ValueError`` when the views have different
+  shapes. Several of them, such as ``BYOLLoss``, ``NTXEntLoss``, ``SwAVLoss`` and
+  ``RINCELoss``, returned a number computed from the wrong pairs.
+- ``VICRegLoss``, ``VIbCRegLoss``, ``BarlowTwinsLoss`` and ``SACRegLoss`` (``LambdaJEPA``)
+  raise a ``ValueError`` on a single sample, for example a last batch of one. They
+  returned NaN, which then spread to the model weights.
+- ``MultiBlockMasking`` returned the inverse of ``ids_restore``.
+- ``OnlineWriter`` crashed in ``trainer.validate()``, ``test()`` and ``predict()`` when the
+  trainer had no ``max_epochs``.
 - ``LeHami`` keeps its leapfrog step in fp32 under mixed precision on Apple GPUs
   (MPS) too. Autocast was only turned off on CUDA and CPU.
 - ``spt run`` and ``instantiate_from_config``: the config ``seed`` was set only after

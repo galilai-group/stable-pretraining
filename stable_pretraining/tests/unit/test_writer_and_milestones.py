@@ -71,6 +71,30 @@ def test_writer_schedule_sanity_and_missing_key(tmp_path):
     assert not writer.is_writing_epoch(module)
 
 
+@pytest.mark.parametrize("stage", ["validate", "test", "predict"])
+def test_writer_without_training(tmp_path, stage):
+    """Only evaluating leaves ``trainer.max_epochs`` at None."""
+
+    class Model(pl.LightningModule):
+        def validation_step(self, batch, batch_idx):
+            return {"embedding": batch[0]}
+
+        test_step = predict_step = validation_step
+
+    during = {"validate": "validation"}.get(stage, stage)
+    trainer = pl.Trainer(
+        accelerator="cpu",
+        logger=False,
+        enable_checkpointing=False,
+        enable_progress_bar=False,
+        callbacks=[OnlineWriter("embedding", tmp_path, during=during)],
+    )
+    assert trainer.max_epochs is None
+    loader = DataLoader(TensorDataset(torch.randn(6, 3)), batch_size=2)
+    getattr(trainer, stage)(Model(), loader)
+    assert len(list(tmp_path.glob("*.pt"))) == 3
+
+
 def test_writer_relative_path_resolves_to_configured_cache(monkeypatch, tmp_path):
     from stable_pretraining._config import get_config
 

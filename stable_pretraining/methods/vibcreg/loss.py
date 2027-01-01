@@ -3,7 +3,7 @@
 import torch
 import torch.nn.functional as F
 
-from stable_pretraining.losses.utils import off_diagonal
+from stable_pretraining.losses.utils import check_paired, off_diagonal
 from stable_pretraining.utils import all_gather
 
 __all__ = ["VIbCRegLoss"]
@@ -61,10 +61,13 @@ class VIbCRegLoss(torch.nn.Module):
         Returns:
             torch.Tensor: The computed loss.
         """
+        check_paired(z_i, z_j)
         repr_loss = F.mse_loss(z_i, z_j)
 
         z_i = torch.cat(all_gather(z_i), 0)
         z_j = torch.cat(all_gather(z_j), 0)
+        if z_i.size(0) < 2:
+            raise ValueError("VIbCReg needs at least two samples")
         std_loss = self._variance(z_i) + self._variance(z_j)
         cov_loss = self._decorrelation(z_i) + self._decorrelation(z_j)
 
