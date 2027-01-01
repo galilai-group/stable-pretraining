@@ -224,30 +224,56 @@ class LeHami(Method):
         context: torch.Tensor,
         actions: Optional[torch.Tensor] = None,
         steps: Optional[int] = None,
+        substeps: int = 1,
+        backward: bool = False,
     ) -> tuple[torch.Tensor, torch.Tensor]:
-        """Predict future phase-space states from the last four frames.
+        """Predict future, or past, phase-space states from four frames.
 
         Args:
-            context: Frames ``[B, T, C, H, W]`` with ``T >= 4``; the rollout
-                starts at the last frame.
-            actions: ``[B, K, action_dim]``, applied from the last context
-                frame on; ``None`` when ``action_dim`` is 0.
+            context: Frames ``[B, T, C, H, W]`` with ``T >= 4``. The rollout
+                starts at the last frame, or at the first one if ``backward``.
+            actions: ``[B, K, action_dim]`` in time order: the actions that
+                follow the last context frame, or, if ``backward``, those that
+                lead up to the first one. ``None`` when ``action_dim`` is 0.
             steps: Number of steps ``K`` when there are no actions.
+            substeps: Leapfrog steps per frame, each of size ``dt / substeps``.
+                More of them follow the learned Hamiltonian more closely, but
+                the model is trained with one step per frame, so they can
+                predict the frames less well when the motion per frame is large.
+            backward: Predict the frames before the context instead of those
+                after it.
 
         Returns:
-            ``(q, p)``, each ``[B, K, d]``: the state after each step.
+            ``(q, p)``, each ``[B, K, d]``: the state ``1, ..., K`` frames after
+            the last context frame, or before the first one if ``backward``.
         """
+        if substeps < 1:
+            raise ValueError(f"substeps must be at least 1, got {substeps}")
         if context.shape[1] < CAUSAL_WINDOW:
             raise ValueError(f"rollout needs {CAUSAL_WINDOW} context frames")
-        q = self.encode(context[:, -CAUSAL_WINDOW:])
-        q_t, p_t = q[:, -1], causal_momentum(q, self.dt)
+        dt = self.flow.dt / substeps
+        if backward:
+            # The causal stencil on reversed frames, with a negative spacing,
+            # gives the momentum at the first frame from that frame and later ones.
+            q = self.encode(context[:, :CAUSAL_WINDOW]).flip(1)
+            p_t = causal_momentum(q, -self.flow.dt)
+            dt = -dt
+        else:
+            q = self.encode(context[:, -CAUSAL_WINDOW:])
+            p_t = causal_momentum(q, self.flow.dt)
+        # At least fp32 between steps: in fp16/bf16, small steps round away.
+        dtype = torch.promote_types(q.dtype, torch.float32)
+        q_t, p_t = q[:, -1].to(dtype), p_t.to(dtype)
         u = self._embed_actions(actions, q.dtype)
+        if backward and u is not None:
+            u = u.flip(1)
         steps = u.shape[1] if u is not None else steps
         if steps is None:
             raise ValueError("pass actions or steps")
         qs, ps = [], []
         for k in range(steps):
-            q_t, p_t = self.flow(q_t, p_t, None if u is None else u[:, k])
-            qs.append(q_t)
-            ps.append(p_t)
+            for _ in range(substeps):
+                q_t, p_t = self.flow(q_t, p_t, None if u is None else u[:, k], dt)
+            qs.append(q_t.to(q.dtype))
+            ps.append(p_t.to(q.dtype))
         return torch.stack(qs, 1), torch.stack(ps, 1)

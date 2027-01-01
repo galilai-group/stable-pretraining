@@ -337,7 +337,9 @@ Unreleased
   ``causal_momentum`` stencils, the ``forward.lehami`` forward function and
   ``losses.LeHamiLoss``. ``LeHami(video, action)`` returns a ``LeHamiOutput``
   and single frames give embeddings; ``LeHami(batch, stage=...)`` runs
-  ``forward.lehami`` under ``spt.Manager``. Exported as ``spt.LeHami`` and
+  ``forward.lehami`` under ``spt.Manager``. ``LeHami.rollout`` predicts the
+  frames after the context, or before it with ``backward=True``, with
+  ``substeps`` leapfrog steps per frame. Exported as ``spt.LeHami`` and
   registered in ``METHODS.md``.
 - ``LeVLJEPA``: adds bidirectional vision-language prediction with
   stop-gradient targets and per-modality SIGReg. Supports custom image and

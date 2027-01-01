@@ -165,7 +165,11 @@ class SeparableHamiltonianFlow(nn.Module):
         return self.kinetic(p) + self.potential(q, u)
 
     def forward(
-        self, q: torch.Tensor, p: torch.Tensor, u: Optional[torch.Tensor] = None
+        self,
+        q: torch.Tensor,
+        p: torch.Tensor,
+        u: Optional[torch.Tensor] = None,
+        dt: Optional[float] = None,
     ) -> tuple[torch.Tensor, torch.Tensor]:
         """One leapfrog step.
 
@@ -173,6 +177,8 @@ class SeparableHamiltonianFlow(nn.Module):
             q: Positions ``[B, d]``.
             p: Momenta ``[B, d]``.
             u: Action embedding ``[B, action_dim]``, or ``None``.
+            dt: Step size, ``self.dt`` by default. A step of ``-dt`` with the
+                same ``u`` undoes a step of ``dt``.
 
         Returns:
             ``(q_next, p_next)``, each ``[B, d]``.
@@ -181,9 +187,9 @@ class SeparableHamiltonianFlow(nn.Module):
             # Lightning validates and tests under inference mode, where
             # autograd.grad cannot run; step on normal tensors instead.
             with torch.inference_mode(False), torch.no_grad():
-                return self(q.clone(), p.clone(), None if u is None else u.clone())
+                return self(q.clone(), p.clone(), None if u is None else u.clone(), dt)
         train = torch.is_grad_enabled()
-        dt = self.dt
+        dt = self.dt if dt is None else dt
         # At least fp32: the gradients of H must not run in reduced precision.
         dtype = torch.promote_types(q.dtype, torch.float32)
         with torch.autocast(device_type=q.device.type, enabled=False):

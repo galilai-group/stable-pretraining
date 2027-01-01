@@ -279,6 +279,136 @@ def test_rollout_matches_training_unroll():
     )
 
 
+def _spring_model(action_dim: int = 0) -> LeHami:
+    """LeHami on a unit spring ``H = |p|^2 / 2 + |q|^2 / 2 - q . u``.
+
+    Frames are the positions themselves, so true past and future states are known.
+    """
+    model = _model(projector_dims=(32, 2), action_dim=action_dim, dt=0.05)
+    model.encode = lambda frames: frames
+    model.flow.kinetic_net = model.flow.potential_net = _HalfSquare()
+    if action_dim:
+        model.flow.potential_net = _ForcedSpring(2)
+        model.action_encoder = nn.Identity()
+    return model.eval()
+
+
+def _spring(t: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+    q = torch.stack([t.cos(), t.sin()], -1)[None]
+    p = torch.stack([-t.sin(), t.cos()], -1)[None]
+    return q, p
+
+
+@pytest.mark.parametrize("action_dim", [0, 2])
+def test_negative_step_undoes_a_step(action_dim):
+    flow = _flow(action_dim)
+    q0, p0 = torch.randn(2, 5, D, dtype=torch.float64)
+    u = torch.randn(5, action_dim, dtype=torch.float64) if action_dim else None
+    with torch.no_grad():
+        q, p = flow(*flow(q0, p0, u), u, dt=-flow.dt)
+    assert torch.allclose(q, q0, atol=1e-10)
+    assert torch.allclose(p, p0, atol=1e-10)
+
+
+@pytest.mark.parametrize("backward", [False, True])
+def test_rollout_follows_a_spring_both_ways(backward):
+    """From frames 20-23 of a known motion, recover the 15 frames on either side."""
+    q, p = _spring(torch.arange(44, dtype=torch.float64) * 0.05)
+    with torch.no_grad():
+        q_pred, p_pred = _spring_model().rollout(
+            q[:, 20:24], steps=15, substeps=4, backward=backward
+        )
+    frames = torch.arange(19, 4, -1) if backward else torch.arange(24, 39)
+    assert torch.allclose(q_pred, q[:, frames], atol=5e-3)
+    assert torch.allclose(p_pred, p[:, frames], atol=5e-3)
+
+
+def test_substeps_reduce_the_integration_error():
+    """Leapfrog is second order: half the step, a quarter of the error."""
+    flow = SeparableHamiltonianFlow(2)
+    flow.kinetic_net = flow.potential_net = _HalfSquare()
+    q, p = _spring(torch.tensor([0.0, 1.0], dtype=torch.float64))
+
+    def error(substeps):
+        q_t, p_t = q[:, 0], p[:, 0]
+        with torch.no_grad():
+            for _ in range(substeps):
+                q_t, p_t = flow(q_t, p_t, dt=1.0 / substeps)
+        return (q_t - q[:, 1]).norm().item()
+
+    assert error(8) / error(16) == pytest.approx(4.0, rel=0.05)
+
+
+def test_backward_rollout_uses_actions_from_last_to_first():
+    model = _spring_model(action_dim=2)
+    frames = torch.randn(3, 4, 2, dtype=torch.float64)
+    actions = torch.randn(3, 5, 2, dtype=torch.float64)
+    with torch.no_grad():
+        q, p = model.rollout(frames, actions, substeps=2, backward=True)
+        # Replay the same actions forward from the earliest predicted state.
+        q_t, p_t = q[:, -1], p[:, -1]
+        for k in range(5):
+            for _ in range(2):
+                q_t, p_t = model.flow(q_t, p_t, actions[:, k], model.dt / 2)
+    assert torch.allclose(q_t, frames[:, 0], atol=1e-10)
+
+
+@pytest.mark.parametrize("backward", [False, True])
+def test_rollout_on_long_context_in_inference_mode(backward):
+    model = _spring_model()
+    frames = torch.randn(2, 7, 2, dtype=torch.float64)
+    used = frames[:, :4] if backward else frames[:, -4:]
+    kwargs = dict(steps=3, substeps=2, backward=backward)
+    with torch.no_grad():
+        q, p = model.rollout(used, **kwargs)
+    with torch.inference_mode():
+        q_inf, p_inf = model.rollout(frames, **kwargs)
+    assert torch.equal(q, q_inf) and torch.equal(p, p_inf)
+
+
+@pytest.mark.parametrize("backward", [False, True])
+def test_rollout_uses_the_step_size_of_the_flow(backward):
+    model = _spring_model()
+    model.flow.dt = 0.2
+    with torch.no_grad():
+        q, p = model.rollout(
+            torch.randn(2, 4, 2, dtype=torch.float64), steps=2, backward=backward
+        )
+        q_next, _ = model.flow(q[:, 0], p[:, 0], dt=-0.2 if backward else 0.2)
+    assert torch.allclose(q[:, 1], q_next)
+
+
+@pytest.mark.parametrize("backward", [False, True])
+def test_rollout_follows_a_spring_after_changing_flow_dt(backward):
+    """The starting momentum uses ``flow.dt`` too, so the motion stays right."""
+    model = _spring_model()
+    model.flow.dt = 0.2
+    q, p = _spring(torch.arange(14, dtype=torch.float64) * 0.2)
+    with torch.no_grad():
+        q_pred, p_pred = model.rollout(
+            q[:, 5:9], steps=5, substeps=4, backward=backward
+        )
+    frames = torch.arange(4, -1, -1) if backward else torch.arange(9, 14)
+    assert torch.allclose(q_pred, q[:, frames], atol=0.05)
+    assert torch.allclose(p_pred, p[:, frames], atol=0.05)
+
+
+@pytest.mark.parametrize("backward", [False, True])
+def test_substeps_are_not_lost_in_low_precision(backward):
+    model = _spring_model()
+    frames = _spring(torch.arange(4, dtype=torch.float64) * 0.05)[0].bfloat16()
+    with torch.no_grad():
+        q, _ = model.rollout(frames, steps=10, backward=backward)
+        q_sub, _ = model.rollout(frames, steps=10, substeps=64, backward=backward)
+    assert q_sub.dtype == torch.bfloat16
+    assert torch.allclose(q_sub, q, atol=1e-2)
+
+
+def test_rollout_rejects_zero_substeps():
+    with pytest.raises(ValueError, match="substeps"):
+        _spring_model().rollout(torch.zeros(1, 4, 2), steps=1, substeps=0)
+
+
 def test_lehami_rejects_short_clips_and_missing_actions():
     model = _model(action_dim=1)
     with pytest.raises(ValueError, match="at least 7 frames"):
