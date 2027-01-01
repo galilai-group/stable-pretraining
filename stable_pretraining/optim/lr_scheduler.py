@@ -18,19 +18,22 @@ from omegaconf import DictConfig, OmegaConf
 from typing import Any, Union
 
 
-def _num_scheduler_steps(trainer: Any, interval: str, frequency: int):
+def _num_scheduler_steps(
+    trainer: Any, interval: str, frequency: int, scheduler_frequency: int = 1
+):
     """Count how often ``Module`` steps a scheduler during the run.
 
     Args:
         trainer: The trainer that runs the module.
         interval: ``"step"`` (after each optimizer step) or ``"epoch"``.
         frequency: Number of batches per optimizer step.
+        scheduler_frequency: Number of intervals per scheduler step.
 
     Returns:
         The number of scheduler steps, or ``None`` if the trainer does not know it.
     """
     total = getattr(trainer, "estimated_stepping_batches", None)
-    if interval == "step" and frequency == 1:
+    if interval == "step" and frequency == scheduler_frequency == 1:
         return total
     if trainer.train_dataloader is None:  # only max_steps is set: not loaded yet
         trainer.fit_loop.setup_data()
@@ -40,8 +43,15 @@ def _num_scheduler_steps(trainer: Any, interval: str, frequency: int):
     # ``max_steps`` counts optimizer steps
     max_steps = trainer.max_steps if trainer.max_steps > 0 else math.inf
     if interval == "step":
-        steps = min(epochs * per_epoch, max_steps)
-        return total if steps == math.inf else steps
+        updates = min(epochs * per_epoch, max_steps)
+        if updates == math.inf:
+            return total
+        if per_epoch == math.inf:
+            return math.ceil(updates / scheduler_frequency)
+        # The count starts again in each epoch, as for ``frequency``
+        full, last = divmod(updates - 1, per_epoch)
+        steps = full * (per_epoch // scheduler_frequency)
+        return steps + math.ceil((last + 1) / scheduler_frequency)
     if max_steps < math.inf and per_epoch < math.inf:
         epochs = min(epochs, math.ceil(max_steps / per_epoch))
     if epochs == math.inf:
@@ -49,8 +59,9 @@ def _num_scheduler_steps(trainer: Any, interval: str, frequency: int):
             "! The number of epochs is unknown, so the scheduler has no default "
             'length. Set its length, or use "interval": "step".'
         )
+        return epochs
     # A warmup takes one epoch at least, and the decay another one.
-    return max(epochs, 2)
+    return max(math.ceil(epochs / scheduler_frequency), 2)
 
 
 def _warmup_steps(total, fraction: float) -> int:
@@ -59,13 +70,14 @@ def _warmup_steps(total, fraction: float) -> int:
 
 def _one_cycle_defaults(module, opt, length, interval):
     total = length()
-    if interval == "epoch":
-        # Torch divides by zero without a step on each side of the peak, which is at
-        # step ``pct_start * total_steps - 1``
+    max_epochs = getattr(module.trainer, "max_epochs", 1)
+    # ``max_epochs`` is -1 if only ``max_steps`` is set
+    pct_start = min(10 / max_epochs, 0.01) if max_epochs > 0 else 0.01
+    if interval == "epoch" or 0 < pct_start * total <= 1:
+        # The peak is at step ``pct_start * total_steps - 1``. Torch divides by zero if
+        # that is the first step or the last one, so leave a step on each side.
         total = max(total, 3)
         pct_start = (_warmup_steps(total, 0.01) + 1) / total
-    else:
-        pct_start = min(10 / getattr(module.trainer, "max_epochs", 1), 0.01)
     return {
         "max_lr": opt.param_groups[0]["lr"],
         "total_steps": total,
@@ -122,7 +134,12 @@ DEFAULT_SCHEDULER_FACTORIES = {
 
 
 def _build_default_params(
-    name: str, module, optimizer, interval: str = "step", frequency: int = 1
+    name: str,
+    module,
+    optimizer,
+    interval: str = "step",
+    frequency: int = 1,
+    scheduler_frequency: int = 1,
 ):
     factory = DEFAULT_SCHEDULER_FACTORIES.get(name)
     if factory is None:
@@ -130,7 +147,9 @@ def _build_default_params(
     params = factory(
         module,
         optimizer,
-        lambda: _num_scheduler_steps(module.trainer, interval, frequency),
+        lambda: _num_scheduler_steps(
+            module.trainer, interval, frequency, scheduler_frequency
+        ),
         interval,
     )
     if interval == "epoch" and {"peak_step", "warmup_steps", "pct_start"} & set(params):
@@ -163,6 +182,7 @@ def create_scheduler(
     module: Any = None,
     interval: str = "step",
     frequency: int = 1,
+    scheduler_frequency: int = 1,
 ) -> torch.optim.lr_scheduler.LRScheduler:
     """Create a learning rate scheduler with flexible configuration.
 
@@ -181,6 +201,7 @@ def create_scheduler(
             ``"epoch"``. The smart defaults count their lengths in this unit. Lengths
             that you give are used unchanged.
         frequency: Number of batches per optimizer step (for smart defaults)
+        scheduler_frequency: Number of intervals per scheduler step (for smart defaults)
 
     Returns:
         Configured scheduler instance
@@ -244,6 +265,8 @@ def create_scheduler(
                 "the value of `type` must be a string! got"
                 f"{scheduler_type}"
             )
+        if scheduler_type == "ReduceLROnPlateau":
+            cfg.pop("monitor", None)  # for ``Module``, which passes the metric
         params = cfg
     elif isinstance(scheduler_config, str):
         logging.info("\tUser provided a str (name)")
@@ -268,7 +291,9 @@ def create_scheduler(
     if not params:
         name = fn.__name__ if hasattr(fn, "__name__") else str(fn)
         try:
-            params = _build_default_params(name, module, optimizer, interval, frequency)
+            params = _build_default_params(
+                name, module, optimizer, interval, frequency, scheduler_frequency
+            )
         except Exception:
             params = {}
 

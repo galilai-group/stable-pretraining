@@ -9,6 +9,7 @@ import ast
 import json
 import math
 import re
+from functools import partial
 from pathlib import Path
 
 import lightning as pl
@@ -269,13 +270,6 @@ def test_unknown_interval_is_refused(named):
         _fit(_module(config=config))
 
 
-def test_plateau_is_refused_before_training():
-    module = _module(scheduler="ReduceLROnPlateau", interval="epoch")
-    with pytest.raises(NotImplementedError, match="ReduceLROnPlateau"):
-        _fit(module)
-    assert module.trainer.global_step == 0
-
-
 @pytest.mark.parametrize(
     "scheduler",
     [
@@ -502,3 +496,287 @@ def test_recipes_use_the_unit_of_their_interval():
 def test_recipe_check_finds_wrong_units(recipe, wrong):
     config = _items(ast.parse(recipe, mode="eval").body)
     assert bool(_unit_error(config)) == bool(wrong)
+
+
+# Schedulers that follow a metric -------------------------------------------------
+
+
+PLATEAU = {"type": "ReduceLROnPlateau", "patience": 1, "factor": 0.1}
+# Two epochs without progress divide the learning rate by 10
+LOSSES = [3.0, 2.0, 2.0, 2.0, 1.0]
+PLATEAU_LRS = [1.0, 1.0, 1.0, 1.0, 0.1]
+
+
+def _metric_module(values, name="val_loss", stage="validate", **optim):
+    """Log ``values[epoch]`` under ``name``."""
+
+    def forward(self, batch, stage_):
+        out = _forward(self, batch, stage_)
+        if stage_ == stage:
+            self.log(name, torch.tensor(values[self.current_epoch]), on_epoch=True)
+        return out
+
+    module = _module(**optim)
+    module.forward = lambda batch, stage: forward(module, batch, stage)
+    return module
+
+
+def _fit_metric(module, epochs=EPOCHS, **kwargs):
+    curve = _Curve()
+    trainer = _trainer(curve, epochs, num_sanity_val_steps=0, **kwargs)
+    loader = DataLoader([{"x": torch.ones(4)}] * 3, batch_size=1)
+    return curve, trainer, loader
+
+
+def _epoch_lrs(module, epochs=EPOCHS, ckpt_path=None, index=0, **kwargs):
+    """Return the learning rate of each epoch, which must not change within it."""
+    curve, trainer, loader = _fit_metric(module, epochs, **kwargs)
+    trainer.fit(module, loader, loader, ckpt_path=ckpt_path)
+    lrs = curve.of(index)
+    assert lrs[0::3] == lrs[1::3] == lrs[2::3]
+    return lrs[::3], trainer
+
+
+@pytest.mark.parametrize(
+    "optim",
+    [
+        {"scheduler": PLATEAU},
+        {"scheduler": PLATEAU, "interval": "epoch"},
+        {"scheduler": {**PLATEAU, "monitor": "acc"}},
+        {"scheduler": PLATEAU, "monitor": "acc"},
+        {"scheduler": PLATEAU, "monitor": "acc", "frequency": 2},
+        {
+            "scheduler": partial(
+                torch.optim.lr_scheduler.ReduceLROnPlateau, patience=1, factor=0.1
+            )
+        },
+        {
+            "scheduler": lambda opt: torch.optim.lr_scheduler.ReduceLROnPlateau(
+                opt, patience=1, factor=0.1
+            )
+        },
+    ],
+)
+@pytest.mark.parametrize("form", ["dict", "DictConfig", "named"])
+def test_plateau_follows_its_metric(optim, form, recwarn):
+    name = "acc" if "acc" in str(optim) else "val_loss"
+    config = {"optimizer": SGD, **optim}
+    if form == "DictConfig":
+        if callable(config["scheduler"]):
+            pytest.skip("not possible in YAML")
+        config = OmegaConf.create(config)
+    elif form == "named":
+        config = {"main": {"modules": "backbone", **config}}
+    lrs, _ = _epoch_lrs(_metric_module(LOSSES, name, config=config))
+    assert lrs == pytest.approx(PLATEAU_LRS)
+    # Lightning says so about keys that it does not use
+    assert not any("keys will be ignored" in str(w.message) for w in recwarn)
+
+
+def test_plateau_from_a_hydra_target():
+    config = OmegaConf.create(
+        {
+            "optimizer": SGD,
+            "scheduler": {
+                "_target_": "torch.optim.lr_scheduler.ReduceLROnPlateau",
+                "patience": 1,
+            },
+            "monitor": "acc",
+        }
+    )
+    lrs, _ = _epoch_lrs(_metric_module(LOSSES, "acc", config=config))
+    assert lrs == pytest.approx(PLATEAU_LRS)
+
+
+def test_plateau_defaults_wait_for_ten_epochs():
+    module = _metric_module([1.0] * 13, scheduler="ReduceLROnPlateau")
+    lrs, _ = _epoch_lrs(module, epochs=13)
+    assert lrs == pytest.approx([1.0] * 12 + [0.1])
+
+
+def test_plateau_can_maximize_a_training_metric():
+    """The mean over the epoch, which is complete when the scheduler steps."""
+    scheduler = {**PLATEAU, "mode": "max", "monitor": "train_acc"}
+    values = [1.0, 2.0, 3.0, 3.0, 3.0, 3.0]
+    module = _metric_module(values, "train_acc", "fit", scheduler=scheduler)
+    lrs, _ = _epoch_lrs(module, epochs=6)
+    assert lrs == pytest.approx([1.0] * 5 + [0.1])
+
+
+def test_plateau_per_step():
+    """A training metric is new after each batch."""
+    scheduler = {**PLATEAU, "monitor": "train"}
+    module = _metric_module([1.0], "train", "fit", scheduler=scheduler, interval="step")
+    curve, trainer, loader = _fit_metric(module, epochs=1)
+    trainer.fit(module, DataLoader([{"x": torch.ones(4)}] * 6, batch_size=1))
+    assert curve.of() == pytest.approx([1, 1, 1, 0.1, 0.1, 0.01])
+
+
+def test_plateau_without_its_metric_lists_the_others():
+    module = _metric_module(LOSSES, scheduler=PLATEAU, monitor="val_los")
+    with pytest.raises(ValueError, match=r"'val_los'.*Available metrics: .*'val_loss'"):
+        _epoch_lrs(module)
+
+
+def test_plateau_with_rare_validation():
+    """Without ``scheduler_frequency`` an old value would count as no progress."""
+    optim = {"scheduler": PLATEAU, "scheduler_frequency": 2}
+    values = [None, 3.0, None, 2.0, None, 2.0, None, 2.0, None, 2.0]
+    module = _metric_module(values, **optim)
+    lrs, _ = _epoch_lrs(module, epochs=10, check_val_every_n_epoch=2)
+    assert lrs == pytest.approx([1.0] * 8 + [0.1] * 2)
+
+
+def test_plateau_resumes_its_count(tmp_path):
+    values = [1.0] * 6
+    full, _ = _epoch_lrs(_metric_module(values, scheduler=PLATEAU), epochs=6)
+    assert full == pytest.approx([1, 1, 1, 0.1, 0.1, 0.01])
+    _, trainer = _epoch_lrs(_metric_module(values, scheduler=PLATEAU), epochs=2)
+    trainer.save_checkpoint(tmp_path / "last.ckpt")
+    module = _metric_module(values, scheduler=PLATEAU)
+    resumed, _ = _epoch_lrs(module, epochs=6, ckpt_path=tmp_path / "last.ckpt")
+    assert resumed == pytest.approx(full[2:])
+
+
+def test_plateau_of_a_callback():
+    """Independent of the module, which anneals per step here."""
+    module = _metric_module(LOSSES, scheduler="ConstantLR")
+    _Probe(module, scheduler={**PLATEAU, "monitor": "val_loss"})
+    lrs, _ = _epoch_lrs(module, index=1)
+    assert lrs == pytest.approx(PLATEAU_LRS)
+    assert module._optimizer_intervals == {"default_0": "step", "probe": "epoch"}
+
+
+class _RankModule(spt.Module):
+    """Log a metric that only improves in the first process, without syncing it."""
+
+    def forward(self, batch, stage):
+        loss = self.backbone(batch["x"]).pow(2).mean()
+        if stage == "validate":
+            rank, epoch = self.trainer.global_rank, self.current_epoch
+            value = torch.tensor(1.0 if rank else -float(epoch))
+            self.log("val_loss", value, sync_dist=False)
+        return {"loss": loss}
+
+
+class _SaveCurve(_Curve):
+    def __init__(self, path):
+        super().__init__()
+        self.path = path
+
+    def on_train_end(self, trainer, pl_module):
+        torch.save(self.of(), self.path / f"{trainer.global_rank}.pt")
+
+
+@pytest.mark.usefixtures("interaction_runtime")
+def test_plateau_is_the_same_in_all_processes(tmp_path):
+    """Different learning rates would silently pull the model copies apart."""
+    optim = {"optimizer": SGD, "scheduler": PLATEAU}
+    module = _RankModule(hparams={}, backbone=torch.nn.Linear(4, 1), optim=optim)
+    trainer = pl.Trainer(
+        max_epochs=EPOCHS,
+        accelerator="cpu",
+        devices=2,
+        strategy="ddp_spawn",
+        logger=False,
+        enable_checkpointing=False,
+        enable_progress_bar=False,
+        enable_model_summary=False,
+        num_sanity_val_steps=0,
+        callbacks=[_SaveCurve(tmp_path)],
+    )
+    loader = DataLoader([{"x": torch.ones(4)}] * 4, batch_size=1)
+    trainer.fit(module, loader, loader)
+    first, second = (torch.load(tmp_path / f"{rank}.pt") for rank in (0, 1))
+    assert len(first) == 2 * EPOCHS
+    # The mean improves, although the metric of the second process does not
+    assert first == second == [1.0] * len(first)
+
+
+# ``scheduler_frequency`` -----------------------------------------------------------
+
+
+@pytest.mark.parametrize("form", ["dict", "DictConfig", "named"])
+@pytest.mark.parametrize(
+    "interval,frequency,every,steps",
+    [
+        ("step", 1, 3, [i // 3 for i in range(60)]),
+        ("step", 2, 3, [i // 6 for i in range(60)]),
+        # 12 batches are 2 scheduler steps, and the count restarts in each epoch
+        ("step", 1, 5, [2 * (i // 12) + i % 12 // 5 for i in range(60)]),
+        ("epoch", 1, 2, [i // 24 for i in range(60)]),
+        ("epoch", 2, 2, [i // 24 for i in range(60)]),
+    ],
+)
+def test_scheduler_frequency_skips_intervals(interval, frequency, every, steps, form):
+    """And the default length still covers the run."""
+    config = {
+        "optimizer": SGD,
+        "interval": interval,
+        "frequency": frequency,
+        "scheduler_frequency": every,
+    }
+    if form == "DictConfig":
+        config = OmegaConf.create(config)
+    elif form == "named":
+        config = {"main": {"modules": "backbone", **config}}
+    curve = _fit(_module(config=config))[0].of()
+    total = steps[-1] + 1
+    assert curve == pytest.approx([_cosine(t, total) for t in steps], abs=1e-9)
+
+
+@pytest.mark.parametrize("epochs", [-1, 50])
+def test_scheduler_frequency_with_max_steps(epochs):
+    """20 steps are 12 in the first epoch, and 8 in the second one."""
+    module = _module(interval="step", scheduler_frequency=5)
+    curve = _fit(module, epochs=epochs, max_steps=20)[0].of()
+    steps = [i // 5 if i < 12 else 2 + (i - 12) // 5 for i in range(20)]
+    # Steps 10 and 11 already have the learning rate of the next scheduler step
+    assert curve == pytest.approx([_cosine(t, steps[-1] + 1) for t in steps], abs=1e-9)
+
+
+@pytest.mark.parametrize("value", [0, -1, 1.5, "2", None])
+def test_invalid_scheduler_frequency_is_refused(value):
+    with pytest.raises(ValueError, match="must be a positive integer"):
+        _fit(_module(scheduler_frequency=value))
+
+
+# ``OneCycleLR`` -------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "batches,epochs", [(99, 1), (100, 1), (20, 5), (3, 1), (50, 1)]
+)
+def test_one_cycle_warms_up_in_short_runs(batches, epochs):
+    """It had no warmup below 100 steps, and divided by zero with 100."""
+    module = _module(scheduler="OneCycleLR")
+    curve = _fit(module, epochs=epochs, batches=batches)[0].of()
+    total = batches * epochs
+    assert curve == pytest.approx([_one_cycle(t, total) for t in range(total)])
+
+
+@pytest.mark.parametrize("batches", [1, 2])
+def test_one_cycle_runs_with_one_or_two_steps(batches):
+    curve = _fit(_module(scheduler="OneCycleLR"), epochs=1, batches=batches)[0].of()
+    assert curve == pytest.approx([1 / 25, 1.0][:batches])
+
+
+def test_one_cycle_with_max_steps_only():
+    """``max_epochs`` is then -1, which gave a negative warmup."""
+    module = _module(scheduler="OneCycleLR")
+    curve = _fit(module, epochs=-1, max_steps=30)[0].of()
+    assert curve == pytest.approx([_one_cycle(t, 30) for t in range(30)])
+
+
+def test_long_one_cycle_is_unchanged():
+    curve = _fit(_module(scheduler="OneCycleLR"), batches=60)[0].of()
+    optimizer = torch.optim.SGD([torch.nn.Parameter(torch.ones(1))], lr=1.0)
+    reference = torch.optim.lr_scheduler.OneCycleLR(
+        optimizer, max_lr=1.0, total_steps=300, pct_start=0.01
+    )
+    expected = []
+    for _ in range(300):
+        expected.append(optimizer.param_groups[0]["lr"])
+        optimizer.step()
+        reference.step()
+    assert curve == expected
