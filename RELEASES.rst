@@ -2,6 +2,11 @@
 Unreleased
 ----------
 
+**Custom encoders**
+
+- ``LeJEPA`` and ``VISReg`` accept your own ``nn.Module`` as the encoder, including
+  3D and 1-channel ones. Pass ``embed_dim=`` if it has no ``.embed_dim`` attribute.
+
 **SPT Web**
 
 - Refresh charts and run comparisons, distinguish duplicate names with run IDs,

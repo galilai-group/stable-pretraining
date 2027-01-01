@@ -26,13 +26,13 @@ Example::
     features = output.embedding  # [N, D]
 """
 
-from typing import Optional
+from typing import Optional, Union
 
-import timm
 import torch.nn as nn
 
 from stable_pretraining.backbone import MLP
 from stable_pretraining.methods._base import Method, MethodOutput, multi_crop
+from stable_pretraining.methods._common import _build_encoder, _resolve_embed_dim
 
 from .forward import lejepa
 from .modules import SlicedEppsPulley
@@ -58,7 +58,8 @@ class LeJEPA(Method):
     The SIGReg term is a sliced goodness-of-fit test that pushes
     projected embeddings toward an isotropic Gaussian, averaged over views.
 
-    :param encoder_name: timm model name (e.g., ``"vit_base_patch16_224"``)
+    :param encoder_name: timm model name (e.g., ``"vit_base_patch16_224"``), or an
+        ``nn.Module`` mapping a batch to ``[N, embed_dim]`` features (e.g. a 3D ViT).
     :param projector: Optional projection head.  When ``None``, a 3-layer
         BN+ReLU MLP (``embed_dim → 2048 → 2048 → 512``) is created.
     :param n_slices: Random projection directions for the goodness-of-fit test (default: 1024)
@@ -72,6 +73,9 @@ class LeJEPA(Method):
         256 samples and typically helps from about 1,024 samples per GPU.
         Unsupported inputs and torch.compile fall back to PyTorch. Leave
         disabled for higher-order gradients.
+    :param embed_dim: Encoder output size. Defaults to the encoder's ``.embed_dim``;
+        required for a module without that attribute. ``pretrained`` and
+        ``drop_path_rate`` are ignored for a module.
 
     Example::
 
@@ -121,7 +125,7 @@ class LeJEPA(Method):
 
     def __init__(
         self,
-        encoder_name: str = "vit_base_patch16_224",
+        encoder_name: Union[str, nn.Module] = "vit_base_patch16_224",
         projector: Optional[nn.Module] = None,
         n_slices: int = 1024,
         t_max: float = 3.0,
@@ -130,18 +134,15 @@ class LeJEPA(Method):
         pretrained: bool = False,
         drop_path_rate: float = 0.1,
         fused_sigreg: bool = False,
+        *,
+        embed_dim: Optional[int] = None,
     ):
         super().__init__()
 
-        self.backbone = timm.create_model(
-            encoder_name,
-            pretrained=pretrained,
-            num_classes=0,
-            **({"dynamic_img_size": True} if "vit" in encoder_name else {}),
-            drop_path_rate=drop_path_rate,
+        self.backbone = _build_encoder(
+            encoder_name, pretrained=pretrained, drop_path_rate=drop_path_rate
         )
-
-        embed_dim = self.backbone.embed_dim
+        embed_dim = _resolve_embed_dim(self.backbone, embed_dim)
 
         if projector is None:
             projector = nn.Sequential(

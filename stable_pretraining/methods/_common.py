@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import weakref
 from itertools import groupby
-from typing import Callable, List, Optional, Sequence
+from typing import Callable, List, Optional, Sequence, Union
 
+import timm
 import torch
 import torch.nn as nn
 from loguru import logger as logging
@@ -13,10 +14,12 @@ from loguru import logger as logging
 from stable_pretraining.backbone import BatchNorm1dNoBias
 
 __all__ = [
+    "_build_encoder",
     "_build_projector",
     "_embed_views",
     "_get_views_by_prefix",
     "_get_views_list",
+    "_resolve_embed_dim",
 ]
 
 
@@ -165,6 +168,42 @@ def _embed_views(backbone: Callable, images: Sequence) -> List:
                 module._embed_views_apart = True
             embeddings.extend(backbone(x) for x in group)
     return embeddings
+
+
+def _build_encoder(encoder: Union[str, nn.Module], **timm_kwargs) -> nn.Module:
+    """Return ``encoder`` if it is a module, else build the timm model it names.
+
+    :param encoder: timm model name, or a module mapping a batch to ``[N, D]``.
+    :param timm_kwargs: Passed to ``timm.create_model``; ignored for a module.
+    """
+    if isinstance(encoder, nn.Module):
+        return encoder
+    if not isinstance(encoder, str):
+        raise TypeError(
+            "encoder must be a timm model name or an nn.Module, "
+            f"got {type(encoder).__name__}"
+        )
+    if "vit" in encoder:
+        timm_kwargs["dynamic_img_size"] = True
+    return timm.create_model(encoder, num_classes=0, **timm_kwargs)
+
+
+def _resolve_embed_dim(backbone: nn.Module, embed_dim: Optional[int] = None) -> int:
+    """Return ``embed_dim`` if given, else ``backbone.embed_dim``.
+
+    No dummy forward pass: its input shape would not fit 3D or 1-channel encoders.
+
+    :param backbone: The encoder whose output size is needed.
+    :param embed_dim: Explicit output size, which takes priority.
+    """
+    if embed_dim is None:
+        embed_dim = getattr(backbone, "embed_dim", None)
+    if embed_dim is None:
+        raise ValueError(
+            f"{type(backbone).__name__} has no `embed_dim` attribute; "
+            "pass `embed_dim=` with the encoder's output size."
+        )
+    return embed_dim
 
 
 def _build_projector(

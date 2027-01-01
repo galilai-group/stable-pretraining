@@ -32,13 +32,13 @@ Example::
     features = output.embedding  # [N, D]
 """
 
-from typing import Optional
+from typing import Optional, Union
 
-import timm
 import torch.nn as nn
 
 from stable_pretraining.backbone import MLP
 from stable_pretraining.methods._base import Method, MethodOutput, multi_crop
+from stable_pretraining.methods._common import _build_encoder, _resolve_embed_dim
 
 from .forward import visreg
 from .loss import VISRegLoss
@@ -65,7 +65,8 @@ class VISReg(Method):
     projected embeddings toward an isotropic standard Gaussian, applied
     per view over the batch dimension.
 
-    :param encoder_name: timm model name (e.g., ``"vit_base_patch16_224"``)
+    :param encoder_name: timm model name (e.g., ``"vit_base_patch16_224"``), or an
+        ``nn.Module`` mapping a batch to ``[N, embed_dim]`` features (e.g. a 3D ViT).
     :param projector: Optional projection head. When ``None``, a 3-layer
         BN+ReLU MLP (``embed_dim → 2048 → 2048 → 512``) is created.
     :param num_projections: Random projection directions for the shape term.
@@ -77,6 +78,9 @@ class VISReg(Method):
         VISReg terms: ``(1 - λ) * inv + λ * visreg`` (default: 0.9)
     :param pretrained: Load pretrained timm weights
     :param drop_path_rate: Stochastic depth rate for the backbone (default: 0.1)
+    :param embed_dim: Encoder output size. Defaults to the encoder's ``.embed_dim``;
+        required for a module without that attribute. ``pretrained`` and
+        ``drop_path_rate`` are ignored for a module.
 
     Example::
 
@@ -117,7 +121,7 @@ class VISReg(Method):
 
     def __init__(
         self,
-        encoder_name: str = "vit_base_patch16_224",
+        encoder_name: Union[str, nn.Module] = "vit_base_patch16_224",
         projector: Optional[nn.Module] = None,
         num_projections: Optional[int] = None,
         lambda_scale: float = 1.0,
@@ -126,18 +130,15 @@ class VISReg(Method):
         lamb: float = 0.9,
         pretrained: bool = False,
         drop_path_rate: float = 0.1,
+        *,
+        embed_dim: Optional[int] = None,
     ):
         super().__init__()
 
-        self.backbone = timm.create_model(
-            encoder_name,
-            pretrained=pretrained,
-            num_classes=0,
-            **({"dynamic_img_size": True} if "vit" in encoder_name else {}),
-            drop_path_rate=drop_path_rate,
+        self.backbone = _build_encoder(
+            encoder_name, pretrained=pretrained, drop_path_rate=drop_path_rate
         )
-
-        embed_dim = self.backbone.embed_dim
+        embed_dim = _resolve_embed_dim(self.backbone, embed_dim)
 
         if projector is None:
             projector = nn.Sequential(
