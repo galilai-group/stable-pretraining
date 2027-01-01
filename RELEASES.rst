@@ -560,6 +560,11 @@ Unreleased
 
 **Performance**
 
+- Optional MPS Metal kernels: ``LeJEPA(fused_sigreg=True)`` and
+  ``VISReg(fused_visreg=True)`` (``VISRegLoss(fused=True)``) optionally use
+  fused Metal shaders via ``torch.mps.compile_shader`` on Apple Silicon for
+  ``EppsPulley`` and VISReg's sorted-quantile term. The default remains
+  PyTorch.
 - ``sinkhorn_knopp`` and ``SwAVLoss.sinkhorn`` now track scaling in 1-D vectors
   via read-only GEMVs with in-place exponentiation/scaling and a DDP-safe
   global max-shift (handling empty ranks cleanly); ``BarlowTwinsLoss`` avoids
