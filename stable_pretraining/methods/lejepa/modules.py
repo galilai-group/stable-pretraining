@@ -67,14 +67,13 @@ class EppsPulley(nn.Module):
             distributed.get_world_size() != 1
             or x.device.type != "mps"
             or torch.compiler.is_compiling()
-            or torch.is_autocast_enabled("mps")
             or x.dtype != torch.float32
             or self.t.dtype != torch.float32
         ):
             return False
         from stable_pretraining.losses._mps_kernels import mps_kernels_available
 
-        return mps_kernels_available()
+        return mps_kernels_available() and not torch.is_autocast_enabled("mps")
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """:param x: Samples [N, S] (N samples, S slices).

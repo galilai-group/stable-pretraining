@@ -278,9 +278,9 @@ def can_use_visreg_mps_kernel(p: torch.Tensor) -> bool:
     if (
         p.device.type != "mps"
         or p.dtype != torch.float32
-        or torch.is_autocast_enabled("mps")
         or not (1 <= p.shape[1] <= _VISREG_MAX_BATCH)
         or not mps_kernels_available()
+        or torch.is_autocast_enabled("mps")
     ):
         return False
     n_pad = 1 << (p.shape[1] - 1).bit_length()

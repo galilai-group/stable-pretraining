@@ -98,51 +98,44 @@ def test_visreg_mps_kernel_matches_pytorch_exact(B):
 
 @pytest.mark.unit
 @pytest.mark.skipif(not MPS_AVAILABLE, reason="MPS compile_shader unavailable")
-@pytest.mark.parametrize("bad_val", [float("nan"), float("inf")])
-def test_visreg_mps_kernel_nonfinite_non_pow2_no_oob(bad_val):
-    torch.manual_seed(0)
-    V, B, K = 3, 100, 8
-    q = torch.linspace(1, B, B, device="mps", dtype=torch.float32) / (B + 1)
-    target = torch.erfinv(2 * q - 1).mul_(math.sqrt(2))
-
-    # Inject bad_val into a middle slice and the final slice to catch both
-    # next-row corruption and end-of-buffer writes.
-    p_data = torch.randn(V, B, K, device="mps")
-    p_data[1, 0, 3] = bad_val
-    p_data[V - 1, B - 1, K - 1] = bad_val
-
-    p_mtl = p_data.clone().requires_grad_(True)
-    p_ref = p_data.clone().requires_grad_(True)
-
-    loss_mtl = visreg_shape_loss_mps(p_mtl, target)
-    loss_mtl.backward()
-    loss_ref = (p_ref.sort(dim=1).values - target.view(1, B, 1)).pow(2).mean()
-    loss_ref.backward()
-
-    assert not torch.isfinite(loss_mtl)
-    # Neighboring finite slices must remain uncorrupted and match PyTorch.
-    torch.testing.assert_close(p_mtl.grad[0], p_ref.grad[0], rtol=1e-5, atol=1e-5)
-    torch.testing.assert_close(
-        p_mtl.grad[1, :, 4], p_ref.grad[1, :, 4], rtol=1e-5, atol=1e-5
-    )
+@pytest.mark.parametrize("bad_val", [float("nan"), float("inf"), float("-inf")])
+def test_visreg_mps_kernel_nonfinite_stays_in_bounds(bad_val):
+    """One bad value at each position: no write past the row, and every slot written."""
+    B, n_pad, sentinel = 100, 128, 7.0
+    target = VISRegLoss()._get_target(B, torch.device("mps"), torch.float32)
+    for pos in range(B):
+        p = torch.randn(1, B, device="mps")
+        p[0, pos] = bad_val
+        loss = torch.empty(1, device="mps")
+        # Longer than one row, so that a write out of bounds lands in the sentinels.
+        grad = torch.full((n_pad,), sentinel, device="mps")
+        _mps_kernels._visreg_shape_lib().visreg_shape_bitonic(
+            p, target, loss, grad, 1, B, n_pad, threads=(n_pad,), group_size=(n_pad,)
+        )
+        assert not torch.isfinite(loss).any(), pos
+        assert (grad[B:] == sentinel).all(), pos
+        assert (grad[:B] != sentinel).all(), pos
 
 
 @pytest.mark.unit
 @pytest.mark.skipif(not MPS_AVAILABLE, reason="MPS compile_shader unavailable")
-def test_mps_kernels_once_differentiable():
-    B = 32
-    q = torch.linspace(1, B, B, device="mps", dtype=torch.float32) / (B + 1)
-    target = torch.erfinv(2 * q - 1).mul_(math.sqrt(2))
-    p = torch.randn(2, B, 8, device="mps", requires_grad=True)
-    loss_v = visreg_shape_loss_mps(p, target)
-    (grad_p,) = torch.autograd.grad(loss_v, p, create_graph=True)
-    assert not grad_p.requires_grad
+def test_mps_kernels_refuse_second_order_gradients():
+    target = VISRegLoss()._get_target(32, torch.device("mps"), torch.float32)
+    ep = EppsPulley()
 
-    ep = EppsPulley(t_max=3.0, n_points=17, fused=True).to("mps")
-    x = torch.randn(B, 16, device="mps", requires_grad=True)
-    loss_e = ep(x).mean()
-    (grad_x,) = torch.autograd.grad(loss_e, x, create_graph=True)
-    assert not grad_x.requires_grad
+    def visreg(x):
+        return visreg_shape_loss_mps(x[None], target)
+
+    def sigreg(x):
+        t, phi, weights = (b.to("mps") for b in (ep.t, ep.phi, ep.weights))
+        return epps_pulley_mps(x, t, phi, weights).sum()
+
+    for kernel in (visreg, sigreg):
+        x = torch.randn(32, 8, device="mps", requires_grad=True)
+        # The square makes the incoming gradient depend on ``x``.
+        (grad,) = torch.autograd.grad(kernel(x) ** 2, x, create_graph=True)
+        with pytest.raises(RuntimeError, match="once_differentiable"):
+            grad.sum().backward()
 
 
 @pytest.mark.unit
@@ -166,8 +159,8 @@ def test_mps_autocast_falls_back_to_pytorch():
 @pytest.mark.unit
 @pytest.mark.skipif(not MPS_AVAILABLE, reason="MPS compile_shader unavailable")
 def test_visreg_loss_fused_mps_matches_eager():
-    eager = VISRegLoss(num_projections=64, fused=False).to("mps")
-    fused = VISRegLoss(num_projections=64, fused=True).to("mps")
+    eager = VISRegLoss(num_projections=64, lambda_shape=0.5, fused=False).to("mps")
+    fused = VISRegLoss(num_projections=64, lambda_shape=0.5, fused=True).to("mps")
 
     torch.manual_seed(42)
     z_ref = torch.randn(4, 128, 32, device="mps", requires_grad=True)
