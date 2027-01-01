@@ -7,7 +7,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>stable_pretraining.methods.mec.loss &#8212; stable-pretraining 0.1.dev1+g74e57529c documentation</title>
+    <title>stable_pretraining.methods.mec.loss &#8212; stable-pretraining 0.1.dev1+geaaad43fa documentation</title>
   
   
   
@@ -42,7 +42,7 @@
   <link rel="preload" as="script" href="../../../../../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../../../../../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../../../../../_static/documentation_options.js?v=46cfd0c6"></script>
+    <script src="../../../../../_static/documentation_options.js?v=806c54ec"></script>
     <script src="../../../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../../../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -176,7 +176,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g74e57529c documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+geaaad43fa documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -674,18 +674,33 @@
             <span class="n">target_proj</span> <span class="o">=</span> <span class="n">_safe_normalize</span><span class="p">(</span><span class="n">target_proj</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="n">dtype</span><span class="p">))</span>
 
             <span class="n">lambda_inv</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">lambda_inv</span><span class="p">(</span><span class="n">batch_size</span><span class="p">,</span> <span class="n">dim</span><span class="p">)</span> <span class="o">*</span> <span class="n">lambda_inv_scale</span>
-            <span class="n">c</span> <span class="o">=</span> <span class="n">online_pred</span> <span class="o">@</span> <span class="n">target_proj</span><span class="o">.</span><span class="n">T</span>
-            <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">symmetric</span><span class="p">:</span>
-                <span class="n">c</span> <span class="o">=</span> <span class="p">(</span><span class="n">c</span> <span class="o">+</span> <span class="n">c</span><span class="o">.</span><span class="n">T</span><span class="p">)</span> <span class="o">/</span> <span class="mi">2</span>
-            <span class="n">c</span> <span class="o">=</span> <span class="n">c</span> <span class="o">/</span> <span class="n">lambda_inv</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">symmetric</span> <span class="ow">and</span> <span class="n">dim</span> <span class="o">&lt;</span> <span class="n">batch_size</span><span class="p">:</span>
+                <span class="c1"># Cyclic invariance of trace: tr((P Z^T)^k) = tr((Z^T P)^k).</span>
+                <span class="n">c</span> <span class="o">=</span> <span class="p">(</span><span class="n">target_proj</span><span class="o">.</span><span class="n">T</span> <span class="o">@</span> <span class="n">online_pred</span><span class="p">)</span> <span class="o">/</span> <span class="n">lambda_inv</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="n">c</span> <span class="o">=</span> <span class="n">online_pred</span> <span class="o">@</span> <span class="n">target_proj</span><span class="o">.</span><span class="n">T</span>
+                <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">symmetric</span><span class="p">:</span>
+                    <span class="n">c</span> <span class="o">=</span> <span class="p">(</span><span class="n">c</span> <span class="o">+</span> <span class="n">c</span><span class="o">.</span><span class="n">T</span><span class="p">)</span> <span class="o">/</span> <span class="mi">2</span>
+                <span class="n">c</span> <span class="o">=</span> <span class="n">c</span> <span class="o">/</span> <span class="n">lambda_inv</span>
 
-            <span class="n">power</span> <span class="o">=</span> <span class="n">c</span>
-            <span class="n">series</span> <span class="o">=</span> <span class="n">c</span>
-            <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">order</span> <span class="o">+</span> <span class="mi">1</span><span class="p">):</span>
-                <span class="n">power</span> <span class="o">=</span> <span class="n">power</span> <span class="o">@</span> <span class="n">c</span>
-                <span class="n">series</span> <span class="o">=</span> <span class="n">series</span> <span class="o">+</span> <span class="p">((</span><span class="o">-</span><span class="mi">1</span><span class="p">)</span> <span class="o">**</span> <span class="p">(</span><span class="n">k</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span> <span class="o">/</span> <span class="n">k</span><span class="p">)</span> <span class="o">*</span> <span class="n">power</span>
+            <span class="c1"># Accumulate only the scalar trace, halving matrix products via</span>
+            <span class="c1"># tr(C^k) = &lt;C^(k - m), (C^m)^T&gt;_F for k &gt; m = ceil(order / 2).</span>
+            <span class="n">trace_sum</span> <span class="o">=</span> <span class="n">c</span><span class="o">.</span><span class="n">diagonal</span><span class="p">()</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span>
+            <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">order</span> <span class="o">&gt;=</span> <span class="mi">2</span><span class="p">:</span>
+                <span class="n">half</span> <span class="o">=</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">order</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span> <span class="o">//</span> <span class="mi">2</span>
+                <span class="n">powers</span> <span class="o">=</span> <span class="p">[</span><span class="kc">None</span><span class="p">,</span> <span class="n">c</span><span class="p">]</span>
+                <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="n">half</span> <span class="o">+</span> <span class="mi">1</span><span class="p">):</span>
+                    <span class="n">pk</span> <span class="o">=</span> <span class="n">powers</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">@</span> <span class="n">c</span>
+                    <span class="n">powers</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">pk</span><span class="p">)</span>
+                    <span class="n">trace_sum</span> <span class="o">=</span> <span class="n">trace_sum</span> <span class="o">+</span> <span class="p">((</span><span class="o">-</span><span class="mi">1</span><span class="p">)</span> <span class="o">**</span> <span class="p">(</span><span class="n">k</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span> <span class="o">/</span> <span class="n">k</span><span class="p">)</span> <span class="o">*</span> <span class="n">pk</span><span class="o">.</span><span class="n">diagonal</span><span class="p">()</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span>
+                <span class="n">pm_t</span> <span class="o">=</span> <span class="n">powers</span><span class="p">[</span><span class="n">half</span><span class="p">]</span><span class="o">.</span><span class="n">T</span>
+                <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">half</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">order</span> <span class="o">+</span> <span class="mi">1</span><span class="p">):</span>
+                    <span class="n">trace_sum</span> <span class="o">=</span> <span class="p">(</span>
+                        <span class="n">trace_sum</span>
+                        <span class="o">+</span> <span class="p">((</span><span class="o">-</span><span class="mi">1</span><span class="p">)</span> <span class="o">**</span> <span class="p">(</span><span class="n">k</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span> <span class="o">/</span> <span class="n">k</span><span class="p">)</span> <span class="o">*</span> <span class="p">(</span><span class="n">powers</span><span class="p">[</span><span class="n">k</span> <span class="o">-</span> <span class="n">half</span><span class="p">]</span> <span class="o">*</span> <span class="n">pm_t</span><span class="p">)</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span>
+                    <span class="p">)</span>
 
-            <span class="k">return</span> <span class="o">-</span><span class="n">lambda_inv</span> <span class="o">*</span> <span class="n">torch</span><span class="o">.</span><span class="n">trace</span><span class="p">(</span><span class="n">series</span><span class="p">)</span> <span class="o">/</span> <span class="n">batch_size</span></div>
+            <span class="k">return</span> <span class="o">-</span><span class="n">lambda_inv</span> <span class="o">*</span> <span class="n">trace_sum</span> <span class="o">/</span> <span class="n">batch_size</span></div>
 </div>
 
 </pre></div>

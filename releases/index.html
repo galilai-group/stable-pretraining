@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Releases &#8212; stable-pretraining 0.1.dev1+g74e57529c documentation</title>
+    <title>Releases &#8212; stable-pretraining 0.1.dev1+geaaad43fa documentation</title>
   
   
   
@@ -43,7 +43,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../_static/documentation_options.js?v=46cfd0c6"></script>
+    <script src="../_static/documentation_options.js?v=806c54ec"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -181,7 +181,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+g74e57529c documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+geaaad43fa documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -1175,6 +1175,15 @@ shape <code class="docutils literal notranslate"><span class="pre">[B,</span> <s
 </ul>
 <p><strong>Performance</strong></p>
 <ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">SSLEYLoss</span></code> (with <code class="docutils literal notranslate"><span class="pre">force_float32=True</span></code>) computes <code class="docutils literal notranslate"><span class="pre">tr(X^T</span> <span class="pre">Y)</span></code> directly
+without materializing the <code class="docutils literal notranslate"><span class="pre">[D,</span> <span class="pre">D]</span></code> cross-covariance matrix and evaluates
+<code class="docutils literal notranslate"><span class="pre">tr(V^2)</span></code> as the squared Frobenius norm of the smaller of the <code class="docutils literal notranslate"><span class="pre">[2N,</span> <span class="pre">2N]</span></code>
+and <code class="docutils literal notranslate"><span class="pre">[D,</span> <span class="pre">D]</span></code> Gram matrices; <code class="docutils literal notranslate"><span class="pre">MECLoss</span></code> accumulates only the scalar trace,
+halving matrix powers via <code class="docutils literal notranslate"><span class="pre">tr(C^k)</span> <span class="pre">=</span> <span class="pre">&lt;C^(k-m),</span> <span class="pre">(C^m)^T&gt;</span></code> and using the
+<code class="docutils literal notranslate"><span class="pre">[D,</span> <span class="pre">D]</span></code> product when <code class="docutils literal notranslate"><span class="pre">D</span> <span class="pre">&lt;</span> <span class="pre">B</span></code> (for <code class="docutils literal notranslate"><span class="pre">symmetric=False</span></code>); CAPI’s
+<code class="docutils literal notranslate"><span class="pre">positionwise_sinkhorn</span></code> runs the shift, exponentiation, and Sinkhorn
+normalization in place on a single contiguous <code class="docutils literal notranslate"><span class="pre">[B,</span> <span class="pre">P,</span> <span class="pre">K]</span></code> float32 buffer
+without transpose copies or per-iteration allocations.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">sinkhorn_knopp</span></code> and <code class="docutils literal notranslate"><span class="pre">SwAVLoss.sinkhorn</span></code> now track scaling in 1-D vectors
 via read-only GEMVs with in-place exponentiation/scaling and a DDP-safe
 global max-shift (handling empty ranks cleanly); <code class="docutils literal notranslate"><span class="pre">BarlowTwinsLoss</span></code> avoids
