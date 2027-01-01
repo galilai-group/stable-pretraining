@@ -223,6 +223,24 @@ def test_positionwise_sinkhorn_non_contiguous_and_half_inputs(device, dtype):
     torch.testing.assert_close(out, ref, rtol=1e-5, atol=1e-6)
 
 
+@pytest.mark.unit
+@pytest.mark.parametrize("device", DEVICES)
+def test_positionwise_sinkhorn_many_iterations_and_shifted_row(device):
+    torch.manual_seed(18)
+    shifted = torch.randn(8, 1, 32, device=device)
+    shifted[3] -= 300
+    out_shifted = positionwise_sinkhorn(shifted, iterations=5)
+    ref_shifted = _ref_positionwise_sinkhorn(shifted, iterations=5)
+    assert torch.isfinite(out_shifted).all()
+    torch.testing.assert_close(out_shifted, ref_shifted, rtol=1e-6, atol=1e-7)
+
+    many = torch.randn(32, 4, 4096, device=device)
+    out_many = positionwise_sinkhorn(many, iterations=20)
+    ref_many = _ref_positionwise_sinkhorn(many, iterations=20)
+    assert torch.isfinite(out_many).all()
+    torch.testing.assert_close(out_many, ref_many, rtol=1e-6, atol=1e-7)
+
+
 def _check_positionwise_sinkhorn_ddp(
     rank: int, rendezvous: str, use_autocast: bool
 ) -> None:

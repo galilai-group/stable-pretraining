@@ -30,7 +30,6 @@ def positionwise_sinkhorn(
     if logits.ndim != 3 or min(logits.shape) < 1 or iterations < 1:
         raise ValueError("Expected nonempty (batch, positions, clusters) logits")
     distributed = torch.distributed.is_initialized()
-    batch_size, positions, clusters = logits.shape
     q = logits.detach().to(
         dtype=torch.float32, copy=True, memory_format=torch.contiguous_format
     )
@@ -38,20 +37,12 @@ def positionwise_sinkhorn(
     if distributed:
         torch.distributed.all_reduce(shift, op=torch.distributed.ReduceOp.MAX)
     q.sub_(shift).add_(50.0).exp_()
-    q_view = q.transpose(0, 1)
-    u = torch.ones((positions, 1, batch_size), device=q.device, dtype=torch.float32)
-    v = torch.ones((positions, clusters, 1), device=q.device, dtype=torch.float32)
-    # Autocast would run bmm in half precision despite float32 buffers.
-    with torch.autocast(device_type=q.device.type, enabled=False):
-        for _ in range(iterations):
-            mass = torch.bmm(u, q_view) * v.transpose(1, 2)
-            if distributed:
-                torch.distributed.all_reduce(mass)
-            v.div_(mass.transpose(1, 2) + eps)
-            row_sum = torch.bmm(q_view, v) * u.transpose(1, 2)
-            u.div_(row_sum.transpose(1, 2) + eps)
-    q.mul_(u.squeeze(1).T.unsqueeze(-1))
-    q.mul_(v.squeeze(-1).unsqueeze(0))
+    for _ in range(iterations):
+        mass = q.sum(dim=0, keepdim=True)
+        if distributed:
+            torch.distributed.all_reduce(mass)
+        q.div_(mass.add_(eps))
+        q.div_(q.sum(dim=-1, keepdim=True).add_(eps))
     return q
 
 

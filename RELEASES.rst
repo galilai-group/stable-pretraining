@@ -559,8 +559,9 @@ Unreleased
   and ``[D, D]`` Gram matrices; ``MECLoss`` accumulates only the scalar trace,
   halving matrix powers via ``tr(C^k) = <C^(k-m), (C^m)^T>`` and using the
   ``[D, D]`` product when ``D < B`` (for ``symmetric=False``); CAPI's
-  ``positionwise_sinkhorn`` tracks scaling in 1-D vectors via batched GEMVs
-  with in-place exponentiation/scaling and autocast disabled (similar to #543).
+  ``positionwise_sinkhorn`` runs the shift, exponentiation, and Sinkhorn
+  normalization in place on a single contiguous ``[B, P, K]`` float32 buffer
+  without transpose copies or per-iteration allocations.
 - ``sinkhorn_knopp`` and ``SwAVLoss.sinkhorn`` now track scaling in 1-D vectors
   via read-only GEMVs with in-place exponentiation/scaling and a DDP-safe
   global max-shift (handling empty ranks cleanly); ``BarlowTwinsLoss`` avoids
