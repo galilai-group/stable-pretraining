@@ -30,18 +30,20 @@ def positionwise_sinkhorn(
     if logits.ndim != 3 or min(logits.shape) < 1 or iterations < 1:
         raise ValueError("Expected nonempty (batch, positions, clusters) logits")
     distributed = torch.distributed.is_initialized()
-    values = logits.detach().float().transpose(0, 1)
-    shift = values.amax(dim=1, keepdim=True)
+    q = logits.detach().to(
+        dtype=torch.float32, copy=True, memory_format=torch.contiguous_format
+    )
+    shift = q.amax(dim=0, keepdim=True)
     if distributed:
         torch.distributed.all_reduce(shift, op=torch.distributed.ReduceOp.MAX)
-    q = (values - shift + 50).exp()
+    q.sub_(shift).add_(50.0).exp_()
     for _ in range(iterations):
-        mass = q.sum(dim=1, keepdim=True)
+        mass = q.sum(dim=0, keepdim=True)
         if distributed:
             torch.distributed.all_reduce(mass)
-        q = q / (mass + eps)
-        q = q / (q.sum(dim=-1, keepdim=True) + eps)
-    return q.transpose(0, 1).contiguous()
+        q.div_(mass.add_(eps))
+        q.div_(q.sum(dim=-1, keepdim=True).add_(eps))
+    return q
 
 
 class CAPILoss(nn.Module):

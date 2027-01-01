@@ -116,15 +116,30 @@ class MECLoss(torch.nn.Module):
             target_proj = _safe_normalize(target_proj.to(dtype))
 
             lambda_inv = self.lambda_inv(batch_size, dim) * lambda_inv_scale
-            c = online_pred @ target_proj.T
-            if self.symmetric:
-                c = (c + c.T) / 2
-            c = c / lambda_inv
+            if not self.symmetric and dim < batch_size:
+                # Cyclic invariance of trace: tr((P Z^T)^k) = tr((Z^T P)^k).
+                c = (target_proj.T @ online_pred) / lambda_inv
+            else:
+                c = online_pred @ target_proj.T
+                if self.symmetric:
+                    c = (c + c.T) / 2
+                c = c / lambda_inv
 
-            power = c
-            series = c
-            for k in range(2, self.order + 1):
-                power = power @ c
-                series = series + ((-1) ** (k + 1) / k) * power
+            # Accumulate only the scalar trace, halving matrix products via
+            # tr(C^k) = <C^(k - m), (C^m)^T>_F for k > m = ceil(order / 2).
+            trace_sum = c.diagonal().sum()
+            if self.order >= 2:
+                half = (self.order + 1) // 2
+                powers = [None, c]
+                for k in range(2, half + 1):
+                    pk = powers[-1] @ c
+                    powers.append(pk)
+                    trace_sum = trace_sum + ((-1) ** (k + 1) / k) * pk.diagonal().sum()
+                pm_t = powers[half].T
+                for k in range(half + 1, self.order + 1):
+                    trace_sum = (
+                        trace_sum
+                        + ((-1) ** (k + 1) / k) * (powers[k - half] * pm_t).sum()
+                    )
 
-            return -lambda_inv * torch.trace(series) / batch_size
+            return -lambda_inv * trace_sum / batch_size
