@@ -171,7 +171,9 @@ class LossyMultimodalJEPALoss(torch.nn.Module):
     onto a bounded quadratic and trigonometric basis of detached shared
     coordinates, optionally fitted on a calibration mask so boundary-coupled
     signals survive. All moments scale as ``O(1)`` in width ``D``, fuse into a
-    single distributed ``all_gather``, and perform zero host synchronizations.
+    single distributed ``all_gather``, and perform zero host synchronizations
+    on CUDA and CPU (falling back to CPU ``float64`` linear solves only on
+    Apple MPS).
 
     Args:
         shared_dim: Number of leading shared coordinates in both modalities.
@@ -220,15 +222,16 @@ class LossyMultimodalJEPALoss(torch.nn.Module):
         self.epsilon = float(epsilon)
         self.gather_distributed = bool(gather_distributed)
         self.register_buffer("_innov_scale", torch.ones((), dtype=torch.float32))
+        m = min(self.shared_dim, 8)
+        ii, jj = torch.triu_indices(m, m, offset=1)
+        self.register_buffer("_pair_i", ii, persistent=False)
+        self.register_buffer("_pair_j", jj, persistent=False)
 
-    @staticmethod
-    def _bounded_basis(z_shared: torch.Tensor) -> torch.Tensor:
+    def _bounded_basis(self, z_shared: torch.Tensor) -> torch.Tensor:
         zb = 3.0 * torch.tanh(z_shared / 3.0)
         hp = 0.5 * math.pi
         ones = torch.ones((zb.size(0), 1), device=zb.device, dtype=zb.dtype)
-        m = min(zb.size(1), 8)
-        ii, jj = torch.triu_indices(m, m, offset=1, device=zb.device)
-        pairs = zb[:, ii] * zb[:, jj]
+        pairs = zb[:, self._pair_i] * zb[:, self._pair_j]
         return torch.cat((ones, zb, zb.square() - 1.0, pairs, torch.cos(hp * zb), torch.sin(hp * zb)), dim=-1)
 
     def _residualize_and_orth(
@@ -265,7 +268,11 @@ class LossyMultimodalJEPALoss(torch.nn.Module):
     def fuse_step(
         self, sh_a: torch.Tensor, sh_b: torch.Tensor, gate_a: torch.Tensor, gate_b: torch.Tensor
     ) -> torch.Tensor:
-        """Precision-fuse shared coordinates with optional radial Huber outlier clipping."""
+        """Precision-fuse shared coordinates with optional radial Huber outlier clipping.
+
+        Note: :meth:`forward` passes globally gathered tensors here under DDP so
+        ``_innov_scale`` updates identically across ranks.
+        """
         ga = gate_a.reshape(-1, 1).float().clamp(0.0, 1.0)
         gb = gate_b.reshape(-1, 1).float().clamp(0.0, 1.0)
         if self.huber_clip is not None:

@@ -54,6 +54,16 @@ class TestLossyMultimodalJEPALoss:
         assert z_a2.grad is not None and torch.isfinite(z_a2.grad).all()
         assert float(z_a2.grad[:6].abs().max().item()) == 0.0
 
+        # Total dual-sensor blackout (all gates == 0 with NaN inputs) must yield finite loss and exact 0 gradients.
+        z_a_dead = torch.full((8, 10), float("nan"), requires_grad=True)
+        z_b_dead = torch.full((8, 9), float("nan"), requires_grad=True)
+        g_zero = torch.zeros(8)
+        loss_dead = loss_fn(z_a_dead, z_b_dead, gate_a=g_zero, gate_b=g_zero)
+        loss_dead.backward()
+        assert torch.isfinite(loss_dead)
+        assert z_a_dead.grad is not None and float(z_a_dead.grad.abs().max().item()) == 0.0
+        assert z_b_dead.grad is not None and float(z_b_dead.grad.abs().max().item()) == 0.0
+
     def test_preserves_private_factor_and_strips_curved_leakage(self):
         """Recovers private contact force where symmetric VICReg collapses and strips curved gravity leakage."""
         from stable_pretraining.losses import VICRegLoss

@@ -88,7 +88,7 @@ def run_seed(seed: int, epochs: int = 160) -> dict[str, dict[str, float]]:
                 rec = F.mse_loss(dec_a(torch.cat((sh.detach(), pa), -1)), xa_clean) + F.mse_loss(
                     dec_b(torch.cat((sh.detach(), pb), -1)), xb_tr
                 )
-                loss = 10.0 * F.mse_loss(za[:, :d_sh], zb[:, :d_sh]) + vcr(sh) + vcr(pa) + vcr(pb) + 8.0 * lin_orth + 4.0 * rec
+                loss = 10.0 * F.mse_loss(za[:, :d_sh], zb[:, :d_sh]) + vcr(sh) + vcr(pa) + vcr(pb) + 4.0 * lin_orth + 4.0 * rec
             else:
                 za_raw = torch.where(ga_tr.unsqueeze(-1) > 0, enc_a(xa_clean), torch.full((n_tr, 8), float("nan")))
                 zb_raw = enc_b(xb_tr)
