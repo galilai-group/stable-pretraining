@@ -2,6 +2,12 @@
 Unreleased
 ----------
 
+**Losses**
+
+- Add :class:`~stable_pretraining.losses.LossyMultimodalJEPALoss` for multimodal
+  joint-embedding pretraining with unshared sensor-private factors, asymmetric
+  sensor dropouts, and nonlinear shared-to-private leakage subtraction.
+
 **SPT Web**
 
 - Refresh charts and run comparisons, distinguish duplicate names with run IDs,

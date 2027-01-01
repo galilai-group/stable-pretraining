@@ -13,7 +13,7 @@ from stable_pretraining.methods import _registry
 pytestmark = pytest.mark.unit
 
 DIM = 8
-ARGS = {"CorInfoMaxLoss": (DIM,)}
+ARGS = {"CorInfoMaxLoss": (DIM,), "LossyMultimodalJEPALoss": (DIM // 2,)}
 # RDMReg compares each view with its own random targets, not the views with each other.
 # The two inputs of the others are not two views of shape ``[N, D]``.
 NOT_PAIRED = {

@@ -30,7 +30,7 @@ from .joint_embedding import (
 from .spectral import SpectralContrastiveLoss
 
 # Multimodal losses
-from .multimodal import CLIPLoss, SigLIPLoss
+from .multimodal import CLIPLoss, LossyMultimodalJEPALoss, SigLIPLoss
 
 # Reconstruction losses
 from .reconstruction import mae, MAELoss
@@ -60,6 +60,7 @@ __all__ = [
     "SpectralContrastiveLoss",
     # Multimodal
     "CLIPLoss",
+    "LossyMultimodalJEPALoss",
     "SigLIPLoss",
     # Reconstruction
     "mae",
