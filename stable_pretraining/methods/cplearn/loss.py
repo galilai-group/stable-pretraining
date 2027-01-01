@@ -5,6 +5,7 @@ import math
 import torch
 import torch.nn.functional as F
 
+from stable_pretraining.losses.utils import check_paired
 from stable_pretraining.utils import all_gather, all_reduce
 
 __all__ = ["CPLearnLoss"]
@@ -113,6 +114,7 @@ class CPLearnLoss(torch.nn.Module):
             prior``), ``"invariance"`` and ``"prior"``. With ``symmetric=True``
             both terms are averaged over the two directions.
         """
+        check_paired(logits_1, logits_2)
         # Large dictionaries and mixed precision: work in float32.
         log_p1 = F.log_softmax(logits_1.float(), dim=-1)
         log_p2 = F.log_softmax(logits_2.float(), dim=-1)

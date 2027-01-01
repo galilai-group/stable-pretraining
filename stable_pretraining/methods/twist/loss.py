@@ -3,6 +3,7 @@
 import torch
 import torch.nn.functional as F
 
+from stable_pretraining.losses.utils import check_paired
 from stable_pretraining.utils import all_reduce, get_world_size
 
 __all__ = ["TWISTLoss"]
@@ -126,6 +127,7 @@ class TWISTLoss(torch.nn.Module):
             dict[str, torch.Tensor]: Scalars ``"consistency"``, ``"sharpness"``
             and ``"diversity"`` (unweighted) plus the weighted ``"loss"``.
         """
+        check_paired(z_i, z_j)
         # At least float32: half inputs are promoted, float64 inputs stay exact.
         dtype = torch.promote_types(
             torch.promote_types(z_i.dtype, z_j.dtype), torch.float32

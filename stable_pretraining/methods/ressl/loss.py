@@ -7,6 +7,8 @@ matching student and teacher similarity distributions over a memory queue.
 import torch
 import torch.nn.functional as F
 
+from stable_pretraining.losses.utils import check_paired
+
 
 class ReSSLLoss(torch.nn.Module):
     """Relational Self-Supervised Learning (ReSSL) loss.
@@ -68,6 +70,7 @@ class ReSSLLoss(torch.nn.Module):
 
             Gradients flow through the student distribution only.
         """
+        check_paired(student_embeddings, teacher_embeddings)
         # Compute in at least float32 (keeps float64 inputs in float64), outside
         # autocast: logits are divided by temperatures as small as 0.04.
         with torch.autocast(device_type=student_embeddings.device.type, enabled=False):

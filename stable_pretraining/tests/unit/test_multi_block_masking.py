@@ -122,6 +122,15 @@ class TestOutputCorrectness:
         )
         assert torch.allclose(gathered, output.visible)
 
+    def test_ids_restore_undoes_the_shuffle(self, masking):
+        """Visible then masked patches, indexed by ids_restore, are in image order."""
+        x = torch.arange(2.0 * 60).view(2, 60, 1)
+        output = masking.train()(x, 6, 10)
+        masked = torch.stack([row[m == 1] for row, m in zip(x, output.mask)])
+        shuffled = torch.cat([output.visible, masked], dim=1)
+        restored = shuffled.gather(1, output.ids_restore.unsqueeze(-1))
+        assert torch.equal(restored, x)
+
 
 class TestEvalMode:
     """Test eval mode behavior."""

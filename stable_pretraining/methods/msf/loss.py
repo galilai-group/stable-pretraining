@@ -3,6 +3,8 @@
 import torch
 import torch.nn.functional as F
 
+from stable_pretraining.losses.utils import check_paired
+
 __all__ = ["MSFLoss"]
 
 
@@ -34,6 +36,7 @@ class MSFLoss(torch.nn.Module):
         Returns:
             torch.Tensor: Scalar loss value.
         """
+        check_paired(online_pred, target_proj)
         online_pred = F.normalize(online_pred.float(), dim=-1, p=2)
         target_proj = F.normalize(target_proj.float(), dim=-1, p=2)
         bank = F.normalize(bank.float(), dim=-1, p=2)

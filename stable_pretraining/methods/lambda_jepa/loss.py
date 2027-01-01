@@ -74,6 +74,8 @@ class SACRegLoss(torch.nn.Module):
             q, _ = torch.linalg.qr(gauss)
             p = samples @ q
             n, d = p.shape
+            if n < 2:
+                raise ValueError("SACReg needs at least two samples")
             mu = p.mean(0)
             centered = (p - mu) / (n - 1) ** 0.5
             ridge = self.eps**0.5 * torch.eye(d, device=p.device)
