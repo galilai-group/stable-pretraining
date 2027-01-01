@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Releases &#8212; stable-pretraining 0.1.dev1+geaaad43fa documentation</title>
+    <title>Releases &#8212; stable-pretraining 0.1.dev1+g958ab678e documentation</title>
   
   
   
@@ -43,7 +43,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../_static/documentation_options.js?v=806c54ec"></script>
+    <script src="../_static/documentation_options.js?v=0bee079a"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -181,7 +181,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+geaaad43fa documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+g958ab678e documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -1327,6 +1327,24 @@ revert on failure.</p></li>
 </ul>
 <p><strong>Bug fixes</strong></p>
 <ul class="simple">
+<li><p><strong>Behavior change:</strong> <code class="docutils literal notranslate"><span class="pre">Module</span></code> now follows <code class="docutils literal notranslate"><span class="pre">optim[&quot;interval&quot;]</span></code> (#513). It was ignored:
+every scheduler stepped after each optimizer step. With <code class="docutils literal notranslate"><span class="pre">&quot;epoch&quot;</span></code>, a scheduler now
+steps once at the end of each epoch.</p>
+<ul>
+<li><p>If your config has <code class="docutils literal notranslate"><span class="pre">&quot;interval&quot;:</span> <span class="pre">&quot;epoch&quot;</span></code> and a scheduler length in batches
+(<code class="docutils literal notranslate"><span class="pre">T_max</span></code>, <code class="docutils literal notranslate"><span class="pre">total_steps</span></code>, <code class="docutils literal notranslate"><span class="pre">max_steps</span></code>, <code class="docutils literal notranslate"><span class="pre">warmup_steps</span></code>, <code class="docutils literal notranslate"><span class="pre">milestones</span></code>), change it
+to <code class="docutils literal notranslate"><span class="pre">&quot;step&quot;</span></code> to train as before. A warning at the start of training says so.</p></li>
+<li><p>Without a length, schedulers still cover the whole run: the defaults are in epochs with
+<code class="docutils literal notranslate"><span class="pre">&quot;epoch&quot;</span></code>. Prefer <code class="docutils literal notranslate"><span class="pre">&quot;step&quot;</span></code> for a warmup, because with <code class="docutils literal notranslate"><span class="pre">&quot;epoch&quot;</span></code> the whole first
+epoch trains at the starting learning rate. All recipes with a warmup now use
+<code class="docutils literal notranslate"><span class="pre">&quot;step&quot;</span></code>, and train as before.</p></li>
+<li><p>A run resumed from an older checkpoint keeps stepping after each optimizer step.</p></li>
+<li><p>Other values of <code class="docutils literal notranslate"><span class="pre">interval</span></code> raise a <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>.</p></li>
+</ul>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">optim[&quot;frequency&quot;]</span></code> (gradient accumulation) was ignored for a single optimizer in a
+YAML config. Default scheduler lengths now take it into account, also for callbacks with
+<code class="docutils literal notranslate"><span class="pre">accumulate_grad_batches</span></code>: with a frequency of 2, the learning rate stopped halfway.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">OnlineImageDecoder</span></code> docstring converted to Google style, resolving the
 Sphinx/docutils indentation error and warnings.</p></li>
 <li><p>In batched <code class="docutils literal notranslate"><span class="pre">LeWM</span></code> planning, <code class="docutils literal notranslate"><span class="pre">get_cost</span></code> now scores each task’s action
@@ -1340,6 +1358,18 @@ returned NaN, which then spread to the model weights.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">MultiBlockMasking</span></code> returned the inverse of <code class="docutils literal notranslate"><span class="pre">ids_restore</span></code>.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">OnlineWriter</span></code> crashed in <code class="docutils literal notranslate"><span class="pre">trainer.validate()</span></code>, <code class="docutils literal notranslate"><span class="pre">test()</span></code> and <code class="docutils literal notranslate"><span class="pre">predict()</span></code> when the
 trainer had no <code class="docutils literal notranslate"><span class="pre">max_epochs</span></code>.</p></li>
+<li><p>Apple GPU (MPS) compatibility across PyTorch 2.5+ without
+<code class="docutils literal notranslate"><span class="pre">PYTORCH_ENABLE_MPS_FALLBACK=1</span></code>: capability-based fallbacks
+(<code class="docutils literal notranslate"><span class="pre">try</span></code>/<code class="docutils literal notranslate"><span class="pre">except</span></code> on <code class="docutils literal notranslate"><span class="pre">NotImplementedError</span></code> or <code class="docutils literal notranslate"><span class="pre">TypeError</span></code>) run natively
+on MPS whenever the installed PyTorch supports the op and fall back cleanly
+on older PyTorch or missing <code class="docutils literal notranslate"><span class="pre">float64</span></code> support. Covers <code class="docutils literal notranslate"><span class="pre">HostStateMixin</span></code>
+(unblocking <code class="docutils literal notranslate"><span class="pre">TeacherStudentWrapper</span></code>, queues, and 11+ methods),
+<code class="docutils literal notranslate"><span class="pre">AlignUniformLoss</span></code> (native GEMM fallback for <code class="docutils literal notranslate"><span class="pre">pdist</span></code>), <code class="docutils literal notranslate"><span class="pre">WMSE</span></code>
+(<code class="docutils literal notranslate"><span class="pre">eigh</span></code>), <code class="docutils literal notranslate"><span class="pre">DirectPredictor</span></code> (<code class="docutils literal notranslate"><span class="pre">float64</span></code>/<code class="docutils literal notranslate"><span class="pre">eigh</span></code>), <code class="docutils literal notranslate"><span class="pre">LFR</span></code>
+(<code class="docutils literal notranslate"><span class="pre">select_diverse_projectors</span></code>), <code class="docutils literal notranslate"><span class="pre">SACRegLoss</span></code> (<code class="docutils literal notranslate"><span class="pre">qr</span></code>), <code class="docutils literal notranslate"><span class="pre">MMCRLoss</span></code>
+(<code class="docutils literal notranslate"><span class="pre">svdvals</span></code>), <code class="docutils literal notranslate"><span class="pre">CorInfoMaxLoss</span></code> (cached <code class="docutils literal notranslate"><span class="pre">logdet</span></code> backward probe; pass
+<code class="docutils literal notranslate"><span class="pre">statistics_dtype=torch.float32</span></code> on MPS since the default is <code class="docutils literal notranslate"><span class="pre">float64</span></code>),
+and <code class="docutils literal notranslate"><span class="pre">RDMReg</span></code> (<code class="docutils literal notranslate"><span class="pre">_standard_gamma</span></code> for <code class="docutils literal notranslate"><span class="pre">p</span> <span class="pre">not</span> <span class="pre">in</span> <span class="pre">(1,</span> <span class="pre">2)</span></code>).</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">LeHami</span></code> keeps its leapfrog step in fp32 under mixed precision on Apple GPUs
 (MPS) too. Autocast was only turned off on CUDA and CPU.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">spt</span> <span class="pre">run</span></code> and <code class="docutils literal notranslate"><span class="pre">instantiate_from_config</span></code>: the config <code class="docutils literal notranslate"><span class="pre">seed</span></code> was set only after

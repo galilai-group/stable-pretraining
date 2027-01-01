@@ -7,7 +7,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>stable_pretraining.methods.align_uniform.loss &#8212; stable-pretraining 0.1.dev1+geaaad43fa documentation</title>
+    <title>stable_pretraining.methods.align_uniform.loss &#8212; stable-pretraining 0.1.dev1+g958ab678e documentation</title>
   
   
   
@@ -42,7 +42,7 @@
   <link rel="preload" as="script" href="../../../../../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../../../../../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../../../../../_static/documentation_options.js?v=806c54ec"></script>
+    <script src="../../../../../_static/documentation_options.js?v=0bee079a"></script>
     <script src="../../../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../../../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -176,7 +176,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+geaaad43fa documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+g958ab678e documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -646,7 +646,24 @@
 
         <span class="n">uniformities</span> <span class="o">=</span> <span class="p">[]</span>
         <span class="k">for</span> <span class="n">embeddings</span> <span class="ow">in</span> <span class="p">(</span><span class="n">global_i</span><span class="p">,</span> <span class="n">global_j</span><span class="p">):</span>
-            <span class="n">pairwise_distances</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">pdist</span><span class="p">(</span><span class="n">embeddings</span><span class="p">,</span> <span class="n">p</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span><span class="o">.</span><span class="n">square</span><span class="p">()</span>
+            <span class="k">try</span><span class="p">:</span>
+                <span class="n">pairwise_distances</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">pdist</span><span class="p">(</span><span class="n">embeddings</span><span class="p">,</span> <span class="n">p</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span><span class="o">.</span><span class="n">square</span><span class="p">()</span>
+            <span class="k">except</span> <span class="ne">NotImplementedError</span><span class="p">:</span>
+                <span class="c1"># TODO(torch): drop fallback once aten::_pdist_forward is supported on MPS.</span>
+                <span class="k">with</span> <span class="n">torch</span><span class="o">.</span><span class="n">autocast</span><span class="p">(</span><span class="n">device_type</span><span class="o">=</span><span class="n">embeddings</span><span class="o">.</span><span class="n">device</span><span class="o">.</span><span class="n">type</span><span class="p">,</span> <span class="n">enabled</span><span class="o">=</span><span class="kc">False</span><span class="p">):</span>
+                    <span class="n">sq_norms</span> <span class="o">=</span> <span class="n">embeddings</span><span class="o">.</span><span class="n">square</span><span class="p">()</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">dim</span><span class="o">=-</span><span class="mi">1</span><span class="p">)</span>
+                    <span class="n">sq_dist</span> <span class="o">=</span> <span class="p">(</span>
+                        <span class="n">sq_norms</span><span class="p">[:,</span> <span class="kc">None</span><span class="p">]</span>
+                        <span class="o">+</span> <span class="n">sq_norms</span><span class="p">[</span><span class="kc">None</span><span class="p">,</span> <span class="p">:]</span>
+                        <span class="o">-</span> <span class="mi">2</span> <span class="o">*</span> <span class="p">(</span><span class="n">embeddings</span> <span class="o">@</span> <span class="n">embeddings</span><span class="o">.</span><span class="n">T</span><span class="p">)</span>
+                    <span class="p">)</span><span class="o">.</span><span class="n">clamp_min</span><span class="p">(</span><span class="mf">0.0</span><span class="p">)</span>
+                    <span class="n">row</span><span class="p">,</span> <span class="n">col</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">triu_indices</span><span class="p">(</span>
+                        <span class="n">embeddings</span><span class="o">.</span><span class="n">size</span><span class="p">(</span><span class="mi">0</span><span class="p">),</span>
+                        <span class="n">embeddings</span><span class="o">.</span><span class="n">size</span><span class="p">(</span><span class="mi">0</span><span class="p">),</span>
+                        <span class="n">offset</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
+                        <span class="n">device</span><span class="o">=</span><span class="n">embeddings</span><span class="o">.</span><span class="n">device</span><span class="p">,</span>
+                    <span class="p">)</span>
+                    <span class="n">pairwise_distances</span> <span class="o">=</span> <span class="n">sq_dist</span><span class="p">[</span><span class="n">row</span><span class="p">,</span> <span class="n">col</span><span class="p">]</span>
             <span class="n">log_mean_potential</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">logsumexp</span><span class="p">(</span>
                 <span class="o">-</span><span class="bp">self</span><span class="o">.</span><span class="n">t</span> <span class="o">*</span> <span class="n">pairwise_distances</span><span class="p">,</span> <span class="n">dim</span><span class="o">=</span><span class="mi">0</span>
             <span class="p">)</span> <span class="o">-</span> <span class="n">math</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="n">pairwise_distances</span><span class="o">.</span><span class="n">numel</span><span class="p">())</span>

@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>stable-pretraining &#8212; stable-pretraining 0.1.dev1+geaaad43fa documentation</title>
+    <title>stable-pretraining &#8212; stable-pretraining 0.1.dev1+g958ab678e documentation</title>
   
   
   
@@ -43,7 +43,7 @@
   <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="_static/documentation_options.js?v=806c54ec"></script>
+    <script src="_static/documentation_options.js?v=0bee079a"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/sg-tags.js?v=d80f6fa4"></script>
@@ -182,7 +182,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+geaaad43fa documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+g958ab678e documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -1047,7 +1047,7 @@ DataLoader workers never serialise the nn.Module.</p>
     <span class="n">optim</span><span class="o">=</span><span class="p">{</span>
         <span class="s2">"optimizer"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"type"</span><span class="p">:</span> <span class="s2">"Adam"</span><span class="p">,</span> <span class="s2">"lr"</span><span class="p">:</span> <span class="mf">0.001</span><span class="p">},</span>
         <span class="s2">"scheduler"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"type"</span><span class="p">:</span> <span class="s2">"CosineAnnealingLR"</span><span class="p">},</span>
-        <span class="s2">"interval"</span><span class="p">:</span> <span class="s2">"epoch"</span>
+        <span class="s2">"interval"</span><span class="p">:</span> <span class="s2">"step"</span>
     <span class="p">}</span>
 <span class="p">)</span>
 </pre></div>
@@ -1729,7 +1729,7 @@ spt<span class="w"> </span>registry<span class="w"> </span>migrate<span class="w
     <span class="n">optim</span><span class="o">=</span><span class="p">{</span>
         <span class="s2">"optimizer"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"type"</span><span class="p">:</span> <span class="s2">"LARS"</span><span class="p">,</span> <span class="s2">"lr"</span><span class="p">:</span> <span class="mi">5</span><span class="p">,</span> <span class="s2">"weight_decay"</span><span class="p">:</span> <span class="mf">1e-6</span><span class="p">},</span>
         <span class="s2">"scheduler"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"type"</span><span class="p">:</span> <span class="s2">"LinearWarmupCosineAnnealing"</span><span class="p">},</span>
-        <span class="s2">"interval"</span><span class="p">:</span> <span class="s2">"epoch"</span><span class="p">,</span>
+        <span class="s2">"interval"</span><span class="p">:</span> <span class="s2">"step"</span><span class="p">,</span>
     <span class="p">},</span>
 <span class="p">)</span>
 </pre></div>
@@ -1836,7 +1836,7 @@ spt<span class="w"> </span>registry<span class="w"> </span>migrate<span class="w
     <span class="n">optim</span><span class="o">=</span><span class="p">{</span>
         <span class="s2">"optimizer"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"type"</span><span class="p">:</span> <span class="s2">"LARS"</span><span class="p">,</span> <span class="s2">"lr"</span><span class="p">:</span> <span class="mi">5</span><span class="p">,</span> <span class="s2">"weight_decay"</span><span class="p">:</span> <span class="mf">1e-6</span><span class="p">},</span>
         <span class="s2">"scheduler"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"type"</span><span class="p">:</span> <span class="s2">"LinearWarmupCosineAnnealing"</span><span class="p">},</span>
-        <span class="s2">"interval"</span><span class="p">:</span> <span class="s2">"epoch"</span><span class="p">,</span>
+        <span class="s2">"interval"</span><span class="p">:</span> <span class="s2">"step"</span><span class="p">,</span>
     <span class="p">},</span>
 <span class="p">)</span>
 

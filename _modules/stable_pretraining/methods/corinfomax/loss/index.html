@@ -7,7 +7,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>stable_pretraining.methods.corinfomax.loss &#8212; stable-pretraining 0.1.dev1+geaaad43fa documentation</title>
+    <title>stable_pretraining.methods.corinfomax.loss &#8212; stable-pretraining 0.1.dev1+g958ab678e documentation</title>
   
   
   
@@ -42,7 +42,7 @@
   <link rel="preload" as="script" href="../../../../../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../../../../../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../../../../../_static/documentation_options.js?v=806c54ec"></script>
+    <script src="../../../../../_static/documentation_options.js?v=0bee079a"></script>
     <script src="../../../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../../../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -176,7 +176,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+geaaad43fa documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+g958ab678e documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -551,6 +551,7 @@
   <h1>Source code for stable_pretraining.methods.corinfomax.loss</h1><div class="highlight"><pre>
 <span></span><span class="sd">"""CorInfoMax agreement and running-covariance log-determinant loss."""</span>
 
+<span class="kn">import</span><span class="w"> </span><span class="nn">functools</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">math</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">torch</span>
@@ -559,6 +560,19 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">stable_pretraining.utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">all_gather</span><span class="p">,</span> <span class="n">get_world_size</span>
 
 <span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"CorInfoMaxLoss"</span><span class="p">]</span>
+
+
+<span class="nd">@functools</span><span class="o">.</span><span class="n">cache</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_device_supports_logdet_backward</span><span class="p">(</span><span class="n">device</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">device</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Probe once whether ``device`` supports ``torch.logdet`` backward."""</span>
+    <span class="c1"># TODO(torch&gt;=2.13): MPS has native logdet backward; keep probe for other backends.</span>
+    <span class="k">with</span> <span class="n">torch</span><span class="o">.</span><span class="n">inference_mode</span><span class="p">(</span><span class="kc">False</span><span class="p">),</span> <span class="n">torch</span><span class="o">.</span><span class="n">enable_grad</span><span class="p">():</span>
+        <span class="n">eye</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="n">device</span><span class="p">,</span> <span class="n">requires_grad</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">torch</span><span class="o">.</span><span class="n">logdet</span><span class="p">(</span><span class="n">eye</span><span class="p">)</span><span class="o">.</span><span class="n">backward</span><span class="p">()</span>
+            <span class="k">return</span> <span class="kc">True</span>
+        <span class="k">except</span> <span class="ne">NotImplementedError</span><span class="p">:</span>
+            <span class="k">return</span> <span class="kc">False</span>
 
 
 <div class="viewcode-block" id="CorInfoMaxLoss">
@@ -579,6 +593,7 @@
 <span class="sd">            Raised to a covariance-scale roundoff floor when necessary.</span>
 <span class="sd">        normalize: L2-normalize projections before both objective terms.</span>
 <span class="sd">        statistics_dtype: Float64 (reference default) or float32 running state.</span>
+<span class="sd">            Use ``torch.float32`` on MPS, which does not support float64.</span>
 
 <span class="sd">    Note:</span>
 <span class="sd">        Current statistics remain differentiable; only retained history is</span>
@@ -705,7 +720,14 @@
                 <span class="n">regularizer</span> <span class="o">=</span> <span class="p">(</span>
                     <span class="n">torch</span><span class="o">.</span><span class="n">finfo</span><span class="p">(</span><span class="n">dtype</span><span class="p">)</span><span class="o">.</span><span class="n">eps</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">projection_dim</span> <span class="o">*</span> <span class="n">scale</span>
                 <span class="p">)</span><span class="o">.</span><span class="n">clamp_min</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">epsilon</span><span class="p">)</span>
-                <span class="n">determinants</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">logdet</span><span class="p">(</span><span class="n">covariance</span> <span class="o">+</span> <span class="n">regularizer</span> <span class="o">*</span> <span class="n">identity</span><span class="p">))</span>
+                <span class="n">reg_cov</span> <span class="o">=</span> <span class="n">covariance</span> <span class="o">+</span> <span class="n">regularizer</span> <span class="o">*</span> <span class="n">identity</span>
+                <span class="k">if</span> <span class="n">reg_cov</span><span class="o">.</span><span class="n">device</span><span class="o">.</span><span class="n">type</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span>
+                    <span class="s2">"cpu"</span><span class="p">,</span>
+                    <span class="s2">"cuda"</span><span class="p">,</span>
+                <span class="p">)</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">_device_supports_logdet_backward</span><span class="p">(</span><span class="n">reg_cov</span><span class="o">.</span><span class="n">device</span><span class="p">):</span>
+                    <span class="n">determinants</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">logdet</span><span class="p">(</span><span class="n">reg_cov</span><span class="o">.</span><span class="n">cpu</span><span class="p">())</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="n">reg_cov</span><span class="o">.</span><span class="n">device</span><span class="p">))</span>
+                <span class="k">else</span><span class="p">:</span>
+                    <span class="n">determinants</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">logdet</span><span class="p">(</span><span class="n">reg_cov</span><span class="p">))</span>
                 <span class="n">updates</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">mean</span><span class="p">,</span> <span class="n">covariance</span><span class="p">))</span>
             <span class="n">covariance_loss</span> <span class="o">=</span> <span class="o">-</span><span class="nb">sum</span><span class="p">(</span><span class="n">determinants</span><span class="p">)</span> <span class="o">/</span> <span class="bp">self</span><span class="o">.</span><span class="n">projection_dim</span>
             <span class="n">loss</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">sim_coeff</span> <span class="o">*</span> <span class="n">similarity</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">cov_coeff</span> <span class="o">*</span> <span class="n">covariance_loss</span>

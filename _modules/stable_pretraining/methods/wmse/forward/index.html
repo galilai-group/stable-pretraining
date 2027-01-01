@@ -7,7 +7,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>stable_pretraining.methods.wmse.forward &#8212; stable-pretraining 0.1.dev1+geaaad43fa documentation</title>
+    <title>stable_pretraining.methods.wmse.forward &#8212; stable-pretraining 0.1.dev1+g958ab678e documentation</title>
   
   
   
@@ -42,7 +42,7 @@
   <link rel="preload" as="script" href="../../../../../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../../../../../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../../../../../_static/documentation_options.js?v=806c54ec"></script>
+    <script src="../../../../../_static/documentation_options.js?v=0bee079a"></script>
     <script src="../../../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../../../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -176,7 +176,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+geaaad43fa documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+g958ab678e documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -574,13 +574,13 @@
         <span class="n">z32</span> <span class="o">=</span> <span class="n">z32</span> <span class="o">-</span> <span class="n">z32</span><span class="o">.</span><span class="n">mean</span><span class="p">(</span><span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">keepdim</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
         <span class="n">cov</span> <span class="o">=</span> <span class="p">(</span><span class="n">z32</span><span class="o">.</span><span class="n">T</span> <span class="o">@</span> <span class="n">z32</span><span class="p">)</span> <span class="o">/</span> <span class="nb">max</span><span class="p">(</span><span class="n">z32</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">-</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>
         <span class="n">cov</span> <span class="o">=</span> <span class="p">(</span><span class="n">cov</span> <span class="o">+</span> <span class="n">cov</span><span class="o">.</span><span class="n">T</span><span class="p">)</span> <span class="o">*</span> <span class="mf">0.5</span>
-        <span class="k">if</span> <span class="n">cov</span><span class="o">.</span><span class="n">device</span><span class="o">.</span><span class="n">type</span> <span class="o">==</span> <span class="s2">"mps"</span><span class="p">:</span>
-            <span class="c1"># MPS lacks aten::_linalg_eigh; offload the small [D, D] eigensolve.</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">eigvals</span><span class="p">,</span> <span class="n">eigvecs</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">eigh</span><span class="p">(</span><span class="n">cov</span><span class="p">)</span>
+        <span class="k">except</span> <span class="ne">NotImplementedError</span><span class="p">:</span>
+            <span class="c1"># TODO(torch&gt;=2.14): MPS has native eigh; keep try/except for other backends (e.g. torch_tpu).</span>
             <span class="n">eigvals</span><span class="p">,</span> <span class="n">eigvecs</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">eigh</span><span class="p">(</span><span class="n">cov</span><span class="o">.</span><span class="n">cpu</span><span class="p">())</span>
             <span class="n">eigvals</span> <span class="o">=</span> <span class="n">eigvals</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="n">cov</span><span class="o">.</span><span class="n">device</span><span class="p">)</span>
             <span class="n">eigvecs</span> <span class="o">=</span> <span class="n">eigvecs</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="n">cov</span><span class="o">.</span><span class="n">device</span><span class="p">)</span>
-        <span class="k">else</span><span class="p">:</span>
-            <span class="n">eigvals</span><span class="p">,</span> <span class="n">eigvecs</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">linalg</span><span class="o">.</span><span class="n">eigh</span><span class="p">(</span><span class="n">cov</span><span class="p">)</span>
         <span class="n">eigvals</span> <span class="o">=</span> <span class="n">eigvals</span><span class="o">.</span><span class="n">clamp</span><span class="p">(</span><span class="nb">min</span><span class="o">=</span><span class="n">eps</span><span class="p">)</span>
         <span class="n">inv_sqrt</span> <span class="o">=</span> <span class="n">eigvecs</span> <span class="o">@</span> <span class="n">torch</span><span class="o">.</span><span class="n">diag</span><span class="p">(</span><span class="n">eigvals</span><span class="o">.</span><span class="n">rsqrt</span><span class="p">())</span> <span class="o">@</span> <span class="n">eigvecs</span><span class="o">.</span><span class="n">T</span>
         <span class="n">out</span> <span class="o">=</span> <span class="n">z32</span> <span class="o">@</span> <span class="n">inv_sqrt</span>

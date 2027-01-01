@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>CorInfoMax &#8212; stable-pretraining 0.1.dev1+geaaad43fa documentation</title>
+    <title>CorInfoMax &#8212; stable-pretraining 0.1.dev1+g958ab678e documentation</title>
   
   
   
@@ -43,7 +43,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../../../_static/documentation_options.js?v=806c54ec"></script>
+    <script src="../../../_static/documentation_options.js?v=0bee079a"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -181,7 +181,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+geaaad43fa documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+g958ab678e documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -662,7 +662,8 @@ required for custom encoders without this metadata.</p></li>
 <li><p><strong>initial_covariance</strong> – Initial covariance diagonal.</p></li>
 <li><p><strong>epsilon</strong> – Diagonal regularizer inside each log-determinant.</p></li>
 <li><p><strong>normalize</strong> – Normalize projections inside the loss.</p></li>
-<li><p><strong>statistics_dtype</strong> – Precision of persistent mean/covariance buffers.</p></li>
+<li><p><strong>statistics_dtype</strong> – Precision of persistent mean/covariance buffers
+(defaults to <code class="docutils literal notranslate"><span class="pre">torch.float64</span></code>; use <code class="docutils literal notranslate"><span class="pre">torch.float32</span></code> on MPS).</p></li>
 <li><p><strong>low_resolution</strong> – Request a low-resolution stem for a named encoder.</p></li>
 <li><p><strong>pretrained</strong> – Request pretrained weights for a named encoder.</p></li>
 </ul>
@@ -728,7 +729,8 @@ Evaluation bypasses both projector and loss, leaving loss history intact.</p>
 <li><p><strong>epsilon</strong> – Minimum positive diagonal regularizer inside the determinant.
 Raised to a covariance-scale roundoff floor when necessary.</p></li>
 <li><p><strong>normalize</strong> – L2-normalize projections before both objective terms.</p></li>
-<li><p><strong>statistics_dtype</strong> – Float64 (reference default) or float32 running state.</p></li>
+<li><p><strong>statistics_dtype</strong> – Float64 (reference default) or float32 running state.
+Use <code class="docutils literal notranslate"><span class="pre">torch.float32</span></code> on MPS, which does not support float64.</p></li>
 </ul>
 </dd>
 </dl>

@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Module &#8212; stable-pretraining 0.1.dev1+geaaad43fa documentation</title>
+    <title>Module &#8212; stable-pretraining 0.1.dev1+g958ab678e documentation</title>
   
   
   
@@ -43,7 +43,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../../../_static/documentation_options.js?v=806c54ec"></script>
+    <script src="../../../_static/documentation_options.js?v=0bee079a"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -181,7 +181,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+geaaad43fa documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+g958ab678e documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -606,6 +606,7 @@
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#stable_pretraining.module.Module.forward"><code class="docutils literal notranslate"><span class="pre">Module.forward()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#stable_pretraining.module.Module.named_parameters"><code class="docutils literal notranslate"><span class="pre">Module.named_parameters()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#stable_pretraining.module.Module.on_after_batch_transfer"><code class="docutils literal notranslate"><span class="pre">Module.on_after_batch_transfer()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#stable_pretraining.module.Module.on_train_epoch_end"><code class="docutils literal notranslate"><span class="pre">Module.on_train_epoch_end()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#stable_pretraining.module.Module.on_train_start"><code class="docutils literal notranslate"><span class="pre">Module.on_train_start()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#stable_pretraining.module.Module.parameters"><code class="docutils literal notranslate"><span class="pre">Module.parameters()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#stable_pretraining.module.Module.predict_step"><code class="docutils literal notranslate"><span class="pre">Module.predict_step()</span></code></a></li>
@@ -692,6 +693,12 @@ applied when params are omitted for common schedulers
 added (default: <code class="docutils literal notranslate"><span class="pre">&quot;val_loss&quot;</span></code>). You may specify <code class="docutils literal notranslate"><span class="pre">monitor</span></code> either
 alongside the optimizer config (top level) or inside the scheduler
 dict itself.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">interval</span></code> is when the scheduler steps: <code class="docutils literal notranslate"><span class="pre">&quot;step&quot;</span></code> (default) is after each
+step of its optimizer, <code class="docutils literal notranslate"><span class="pre">&quot;epoch&quot;</span></code> is at the end of each epoch. The smart
+defaults count their lengths in this unit. Lengths that you give must be in
+this unit too: <code class="docutils literal notranslate"><span class="pre">T_max</span></code> is a number of optimizer steps with <code class="docutils literal notranslate"><span class="pre">&quot;step&quot;</span></code>, and a
+number of epochs with <code class="docutils literal notranslate"><span class="pre">&quot;epoch&quot;</span></code>. Use <code class="docutils literal notranslate"><span class="pre">&quot;step&quot;</span></code> for a warmup: with
+<code class="docutils literal notranslate"><span class="pre">&quot;epoch&quot;</span></code>, the whole first epoch has the starting learning rate.</p></li>
 <li><p>The resulting Lightning scheduler dict includes <code class="docutils literal notranslate"><span class="pre">interval</span></code> and
 <code class="docutils literal notranslate"><span class="pre">frequency</span></code> (or <code class="docutils literal notranslate"><span class="pre">scheduler_frequency</span></code>).</p></li>
 </ul>
@@ -870,6 +877,16 @@ manual wiring.</p>
 <dd class="field-even"><p>The (possibly augmented) batch dict.</p>
 </dd>
 </dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="stable_pretraining.module.Module.on_train_epoch_end">
+<span class="sig-name descname"><span class="pre">on_train_epoch_end</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span></span><a class="reference internal" href="../../../_modules/stable_pretraining/module/#Module.on_train_epoch_end"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#stable_pretraining.module.Module.on_train_epoch_end" title="Link to this definition">#</a></dt>
+<dd><p>Step each scheduler with <code class="docutils literal notranslate"><span class="pre">interval=&quot;epoch&quot;</span></code> once.</p>
+<p>Lightning does not step schedulers under manual optimization. Those with
+<code class="docutils literal notranslate"><span class="pre">interval=&quot;step&quot;</span></code> step in <a class="reference internal" href="#stable_pretraining.module.Module.training_step" title="stable_pretraining.module.Module.training_step"><code class="xref py py-meth docutils literal notranslate"><span class="pre">training_step()</span></code></a>. The optimizer’s <code class="docutils literal notranslate"><span class="pre">frequency</span></code>
+does not matter here. Subclasses that override this hook must call
+<code class="docutils literal notranslate"><span class="pre">super().on_train_epoch_end()</span></code>.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -1079,6 +1096,7 @@ callback via <code class="docutils literal notranslate"><span class="pre">on_val
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#stable_pretraining.module.Module.forward"><code class="docutils literal notranslate"><span class="pre">Module.forward()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#stable_pretraining.module.Module.named_parameters"><code class="docutils literal notranslate"><span class="pre">Module.named_parameters()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#stable_pretraining.module.Module.on_after_batch_transfer"><code class="docutils literal notranslate"><span class="pre">Module.on_after_batch_transfer()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#stable_pretraining.module.Module.on_train_epoch_end"><code class="docutils literal notranslate"><span class="pre">Module.on_train_epoch_end()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#stable_pretraining.module.Module.on_train_start"><code class="docutils literal notranslate"><span class="pre">Module.on_train_start()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#stable_pretraining.module.Module.parameters"><code class="docutils literal notranslate"><span class="pre">Module.parameters()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#stable_pretraining.module.Module.predict_step"><code class="docutils literal notranslate"><span class="pre">Module.predict_step()</span></code></a></li>

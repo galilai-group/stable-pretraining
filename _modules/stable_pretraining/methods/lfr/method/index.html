@@ -7,7 +7,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>stable_pretraining.methods.lfr.method &#8212; stable-pretraining 0.1.dev1+geaaad43fa documentation</title>
+    <title>stable_pretraining.methods.lfr.method &#8212; stable-pretraining 0.1.dev1+g958ab678e documentation</title>
   
   
   
@@ -42,7 +42,7 @@
   <link rel="preload" as="script" href="../../../../../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
 <link rel="preload" as="script" href="../../../../../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
-    <script src="../../../../../_static/documentation_options.js?v=806c54ec"></script>
+    <script src="../../../../../_static/documentation_options.js?v=0bee079a"></script>
     <script src="../../../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../../../_static/sg-tags.js?v=d80f6fa4"></script>
@@ -176,7 +176,7 @@
   
   
   
-    <p class="title logo__title">stable-pretraining 0.1.dev1+geaaad43fa documentation</p>
+    <p class="title logo__title">stable-pretraining 0.1.dev1+g958ab678e documentation</p>
   
 </a></div>
         <div class="sidebar-primary-item">
@@ -720,7 +720,9 @@
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_greedy_dpp</span><span class="p">(</span><span class="n">signatures</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span> <span class="n">count</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">int</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Greedy MAP selection of a DPP whose kernel is the signatures' Gram matrix."""</span>
-    <span class="n">kernel</span> <span class="o">=</span> <span class="p">(</span><span class="n">signatures</span> <span class="o">@</span> <span class="n">signatures</span><span class="o">.</span><span class="n">T</span><span class="p">)</span><span class="o">.</span><span class="n">double</span><span class="p">()</span>
+    <span class="c1"># Run the small [P, P] Gram selection on CPU float64: MPS lacks float64,</span>
+    <span class="c1"># and the loop reads scalars via .item() at every step.</span>
+    <span class="n">kernel</span> <span class="o">=</span> <span class="p">(</span><span class="n">signatures</span> <span class="o">@</span> <span class="n">signatures</span><span class="o">.</span><span class="n">T</span><span class="p">)</span><span class="o">.</span><span class="n">cpu</span><span class="p">()</span><span class="o">.</span><span class="n">double</span><span class="p">()</span>
     <span class="c1"># Signatures have unit norm, so every candidate ties at the first step;</span>
     <span class="c1"># start from the first candidate instead of breaking the tie by rounding.</span>
     <span class="n">selected</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="p">[</span><span class="mi">0</span><span class="p">]</span>
