@@ -92,7 +92,7 @@ def main():
         "scheduler": {
             "type": "LinearWarmupCosineAnnealing",
         },
-        "interval": "epoch",
+        "interval": "step",
     }
 
     trainer = pl.Trainer(

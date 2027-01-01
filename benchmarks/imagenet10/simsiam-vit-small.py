@@ -37,7 +37,7 @@ def main():
                 "weight_decay": 1e-4,
             },
             "scheduler": {"type": "LinearWarmupCosineAnnealing"},
-            "interval": "epoch",
+            "interval": "step",
         },
     )
 

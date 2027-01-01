@@ -521,7 +521,12 @@ class TrainableCallback(Callback):
             logging.info("  no scheduler given, using default ConstantLR")
             return torch.optim.lr_scheduler.ConstantLR(optimizer, factor=1.0)
         logging.info("  using explicitly provided scheduler")
-        return create_scheduler(optimizer, self._scheduler_config, module=pl_module)
+        return create_scheduler(
+            optimizer,
+            self._scheduler_config,
+            module=pl_module,
+            frequency=self.accumulate_grad_batches,
+        )
 
     @property
     def module(self):

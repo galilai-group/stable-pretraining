@@ -362,7 +362,7 @@ module = spt.Module(
     optim={
         "optimizer": {"type": "Adam", "lr": 0.001},
         "scheduler": {"type": "CosineAnnealingLR"},
-        "interval": "epoch"
+        "interval": "step"
     }
 )
 ```
@@ -844,7 +844,7 @@ module = spt.Module(
     optim={
         "optimizer": {"type": "LARS", "lr": 5, "weight_decay": 1e-6},
         "scheduler": {"type": "LinearWarmupCosineAnnealing"},
-        "interval": "epoch",
+        "interval": "step",
     },
 )
 ```
@@ -953,7 +953,7 @@ module = spt.Module(
     optim={
         "optimizer": {"type": "LARS", "lr": 5, "weight_decay": 1e-6},
         "scheduler": {"type": "LinearWarmupCosineAnnealing"},
-        "interval": "epoch",
+        "interval": "step",
     },
 )
 

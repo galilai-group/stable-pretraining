@@ -37,7 +37,7 @@ def main():
                 "exclude_bias_n_norm": True,
             },
             "scheduler": {"type": "LinearWarmupCosineAnnealing"},
-            "interval": "epoch",
+            "interval": "step",
         },
     )
     callbacks = standard_callbacks(module, embed_dim=module.embed_dim)

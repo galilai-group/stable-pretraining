@@ -200,7 +200,7 @@ module = spt.Module(
         "scheduler": {
             "type": "LinearWarmupCosineAnnealing",
         },
-        "interval": "epoch",
+        "interval": "step",
     },
 )
 

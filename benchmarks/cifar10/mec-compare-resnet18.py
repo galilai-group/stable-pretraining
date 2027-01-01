@@ -167,7 +167,7 @@ def build_method(args):
     module.optim = {
         "optimizer": optimizer,
         "scheduler": {"type": "LinearWarmupCosineAnnealing"},
-        "interval": "epoch",
+        "interval": "step",
     }
     return module
 

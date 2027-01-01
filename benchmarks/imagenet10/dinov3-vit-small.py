@@ -45,7 +45,7 @@ def main():
                 "betas": (0.9, 0.95),
             },
             "scheduler": {"type": "LinearWarmupCosineAnnealing"},
-            "interval": "epoch",
+            "interval": "step",
         },
         use_local=True,
     )

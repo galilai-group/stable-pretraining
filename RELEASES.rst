@@ -726,6 +726,23 @@ Unreleased
 
 **Bug fixes**
 
+- **Behavior change:** ``Module`` now follows ``optim["interval"]`` (#513). It was ignored:
+  every scheduler stepped after each optimizer step. With ``"epoch"``, a scheduler now
+  steps once at the end of each epoch.
+
+  - If your config has ``"interval": "epoch"`` and a scheduler length in batches
+    (``T_max``, ``total_steps``, ``max_steps``, ``warmup_steps``, ``milestones``), change it
+    to ``"step"`` to train as before. A warning at the start of training says so.
+  - Without a length, schedulers still cover the whole run: the defaults are in epochs with
+    ``"epoch"``. Prefer ``"step"`` for a warmup, because with ``"epoch"`` the whole first
+    epoch trains at the starting learning rate. All recipes with a warmup now use
+    ``"step"``, and train as before.
+  - A run resumed from an older checkpoint keeps stepping after each optimizer step.
+  - Other values of ``interval`` raise a ``ValueError``.
+
+- ``optim["frequency"]`` (gradient accumulation) was ignored for a single optimizer in a
+  YAML config. Default scheduler lengths now take it into account, also for callbacks with
+  ``accumulate_grad_batches``: with a frequency of 2, the learning rate stopped halfway.
 - ``OnlineImageDecoder`` docstring converted to Google style, resolving the
   Sphinx/docutils indentation error and warnings.
 - In batched ``LeWM`` planning, ``get_cost`` now scores each task's action

@@ -1,5 +1,6 @@
 """SimCo forward-function contract (composable Module) and method-class API."""
 
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
@@ -150,7 +151,7 @@ def test_backbone_and_projector_both_receive_default_optimizer_updates() -> None
     torch.manual_seed(9)
     model = _composed(nn.Linear(4, 6), nn.Linear(6, 5))
     model.log_dict = Mock()
-    model._trainer = Mock(estimated_stepping_batches=2)
+    model._trainer = SimpleNamespace(estimated_stepping_batches=2)
     optimizers, _ = model.configure_optimizers()
     optimizer = optimizers[0]
     optimized = {

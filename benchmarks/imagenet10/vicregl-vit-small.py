@@ -35,7 +35,7 @@ def main():
                 "betas": (0.9, 0.95),
             },
             "scheduler": {"type": "LinearWarmupCosineAnnealing"},
-            "interval": "epoch",
+            "interval": "step",
         },
     )
     callbacks = standard_callbacks(module, embed_dim=module.embed_dim)

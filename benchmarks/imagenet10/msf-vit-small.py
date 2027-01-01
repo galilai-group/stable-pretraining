@@ -43,7 +43,7 @@ def main():
             "exclude_bias_n_norm": True,
         },
         "scheduler": {"type": "LinearWarmupCosineAnnealing"},
-        "interval": "epoch",
+        "interval": "step",
     }
 
     # MSF needs the EMA teacher updated each step

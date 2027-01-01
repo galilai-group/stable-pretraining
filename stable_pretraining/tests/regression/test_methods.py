@@ -1,6 +1,6 @@
 """Regression tests for all SSL methods.
 
-Runs each method for 1 epoch on tiny fake data (CPU-only, no downloads),
+Runs each method on tiny fake data (CPU-only, no downloads),
 then verifies:
   1. Training completed without error.
   2. The run is indexed in the SQLite registry with status='completed'.
@@ -360,7 +360,7 @@ REFERENCE_LOSSES = {
 
 @pytest.mark.parametrize("method_name", list(METHOD_BUILDERS.keys()))
 def test_method_trains_and_registers(method_name, tmp_path):
-    """Each SSL method completes 1 epoch and is indexed in the registry."""
+    """Each SSL method completes 2 epochs and is indexed in the registry."""
     import lightning as pl
 
     pl.seed_everything(42, workers=True)
@@ -368,6 +368,7 @@ def test_method_trains_and_registers(method_name, tmp_path):
     components = builder()
 
     trainer_cfg = make_trainer_cfg()
+    trainer_cfg.max_epochs = 2  # an epoch boundary runs more code
     manager = Manager(
         trainer=trainer_cfg,
         module=components["module"],

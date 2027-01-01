@@ -98,7 +98,7 @@ module.optim = {
     "scheduler": {
         "type": "LinearWarmupCosineAnnealing",
     },
-    "interval": "epoch",
+    "interval": "step",
 }
 
 linear_probe = spt.callbacks.OnlineProbe(

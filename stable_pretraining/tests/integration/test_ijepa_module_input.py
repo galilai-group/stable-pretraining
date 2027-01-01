@@ -107,7 +107,7 @@ class TestIJEPAModuleInput:
                 "betas": (0.9, 0.95),
             },
             "scheduler": {"type": "LinearWarmupCosineAnnealing"},
-            "interval": "epoch",
+            "interval": "step",
         }
 
         # Create trainer (CPU-compatible, with EMA callback)

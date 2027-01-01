@@ -107,7 +107,7 @@ module.optim = {
         "scheduler": {
             "type": "LinearWarmupCosineAnnealing",
         },
-        "interval": "epoch",
+        "interval": "step",
     },
 }
 
