@@ -4,7 +4,7 @@ from typing import Any
 
 import torch
 
-from stable_pretraining.methods._common import _get_views_list
+from stable_pretraining.methods._common import _embed_views, _get_views_list
 
 __all__ = ["resa"]
 
@@ -74,7 +74,7 @@ def resa(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tensor]:
             if "label" in views[0]:
                 out["label"] = torch.cat([view["label"] for view in views], dim=0)
             with torch.no_grad():
-                features = [self.backbone.forward_teacher(img) for img in images]
+                features = _embed_views(self.backbone.forward_teacher, images)
             out["embedding"] = torch.cat(features, dim=0).detach()
             return out
 
@@ -86,12 +86,10 @@ def resa(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tensor]:
             )
 
         # One backbone call per view keeps BatchNorm statistics per view.
-        student_features = [self.backbone.forward_student(img) for img in images]
+        student_features = _embed_views(self.backbone.forward_student, images)
         student_proj = [self.projector.forward_student(f) for f in student_features]
         with torch.no_grad():
-            teacher_features = [
-                self.backbone.forward_teacher(img) for img in images[:2]
-            ]
+            teacher_features = _embed_views(self.backbone.forward_teacher, images[:2])
             teacher_proj = [self.projector.forward_teacher(f) for f in teacher_features]
 
         assignment = self.resa_loss.assignment(student_features[0], teacher_features[0])

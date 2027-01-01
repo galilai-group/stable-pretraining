@@ -317,6 +317,28 @@ def apply_rotary_emb(
     return out
 
 
+def _axis_angles(inv_freq, length, device, dtype):
+    """Angles ``position * inv_freq`` along one axis, ``[length, len(inv_freq)]``.
+
+    In float32 at least: half precision cannot tell long positions apart.
+    """
+    dtype = torch.promote_types(dtype, torch.float32)
+    positions = torch.arange(length, device=device, dtype=dtype)
+    return positions[:, None] * inv_freq.to(device=device, dtype=dtype)
+
+
+def _rotary_table(angles, dtype):
+    """Cos and sin for all positions, with the axes one after the other.
+
+    Computed on every call: a stored table would keep its first precision and device,
+    and would not follow ``load_state_dict``.
+    """
+    angles = torch.cat(angles, dim=-1).flatten(0, -2)
+    # Each frequency twice in a row: apply_rotary_emb rotates pairs of channels.
+    angles = torch.stack((angles, angles), dim=-1).flatten(-2)
+    return angles.cos().to(dtype), angles.sin().to(dtype)
+
+
 class RotaryPositionEmbedding1D(nn.Module):
     """1D Rotary Position Embedding (RoPE) for sequence transformers.
 
@@ -324,7 +346,7 @@ class RotaryPositionEmbedding1D(nn.Module):
     channels (x[..., 2k], x[..., 2k+1]) by angle ``pos * inv_freq[k]``,
     making attention scores depend only on relative position.
     :param head_dim: Dimension per attention head (must be even)
-    :param max_seq_len: Maximum sequence length hint for cache sizing
+    :param max_seq_len: Expected maximum sequence length (longer ones work too)
     :param base: Base for frequency computation (default: 10000.0)
     Example::
         rope = RotaryPositionEmbedding1D(head_dim=64)
@@ -345,23 +367,6 @@ class RotaryPositionEmbedding1D(nn.Module):
         self.base = base
         inv_freq = 1.0 / (base ** (torch.arange(0, head_dim, 2).float() / head_dim))
         self.register_buffer("inv_freq", inv_freq)
-        self._cached_seq_len = 0
-
-    def _build_cache(
-        self,
-        seq_len: int,
-        device: torch.device,
-        dtype: torch.dtype,
-    ) -> None:
-        """Build and cache sin/cos frequencies for the given sequence length."""
-        pos = torch.arange(seq_len, device=device, dtype=dtype)
-        freqs = torch.outer(pos, self.inv_freq.to(device=device, dtype=dtype))
-        # Interleave so that apply_rotary_emb's stride-2 indexing hits one
-        # frequency per rotary pair: freqs[:, 2k] = freqs[:, 2k+1] = pos*inv_freq[k].
-        freqs = freqs.repeat_interleave(2, dim=-1)
-        self.register_buffer("cos_cached", freqs.cos(), persistent=False)
-        self.register_buffer("sin_cached", freqs.sin(), persistent=False)
-        self._cached_seq_len = seq_len
 
     def get_freqs(
         self,
@@ -376,9 +381,9 @@ class RotaryPositionEmbedding1D(nn.Module):
         :param dtype: Target dtype
         :return: (cos, sin) tensors of shape [seq_len, head_dim].
         """
-        if seq_len != self._cached_seq_len:
-            self._build_cache(seq_len, device, dtype)
-        return self.cos_cached[:seq_len], self.sin_cached[:seq_len]
+        return _rotary_table(
+            [_axis_angles(self.inv_freq, seq_len, device, dtype)], dtype
+        )
 
     def forward(
         self,
@@ -406,7 +411,7 @@ class RotaryPositionEmbedding2D(nn.Module):
     improving generalization across varying image sizes. Uses separate
     frequencies for height and width dimensions.
     :param head_dim: Dimension per attention head
-    :param max_grid_size: Maximum grid size for precomputed frequencies
+    :param max_grid_size: Expected maximum grid size (larger ones work too)
     :param base: Base for frequency computation (default: 10000.0)
     Example::
         rope = RotaryPositionEmbedding2D(head_dim=64, max_grid_size=32)
@@ -437,38 +442,6 @@ class RotaryPositionEmbedding2D(nn.Module):
             base ** (torch.arange(0, dim_per_axis).float() / dim_per_axis)
         )
         self.register_buffer("inv_freq", inv_freq)
-        # Cache for current grid size
-        self._cached_grid_h = 0
-        self._cached_grid_w = 0
-
-    def _build_cache(
-        self,
-        grid_h: int,
-        grid_w: int,
-        device: torch.device,
-        dtype: torch.dtype,
-    ) -> None:
-        """Build and cache sin/cos frequencies for given grid size."""
-        # Height frequencies
-        pos_h = torch.arange(grid_h, device=device, dtype=dtype)
-        freqs_h = torch.outer(pos_h, self.inv_freq.to(device=device, dtype=dtype))
-        # Width frequencies
-        pos_w = torch.arange(grid_w, device=device, dtype=dtype)
-        freqs_w = torch.outer(pos_w, self.inv_freq.to(device=device, dtype=dtype))
-        # Expand to full grid [H, W, dim_per_axis]
-        freqs_h = freqs_h.unsqueeze(1).expand(-1, grid_w, -1)  # [H, W, dim//4]
-        freqs_w = freqs_w.unsqueeze(0).expand(grid_h, -1, -1)  # [H, W, dim//4]
-        # Flatten to [H*W, dim_per_axis]
-        freqs_h = freqs_h.reshape(-1, freqs_h.shape[-1])  # [H*W, dim//4]
-        freqs_w = freqs_w.reshape(-1, freqs_w.shape[-1])  # [H*W, dim//4]
-        # Height pairs first, then width pairs. Interleave (as in 1D) so that
-        # apply_rotary_emb's stride-2 indexing hits every frequency once:
-        # freqs[:, 2k] = freqs[:, 2k+1].
-        freqs = torch.cat([freqs_h, freqs_w], dim=-1).repeat_interleave(2, dim=-1)
-        self.register_buffer("cos_cached", freqs.cos(), persistent=False)
-        self.register_buffer("sin_cached", freqs.sin(), persistent=False)
-        self._cached_grid_h = grid_h
-        self._cached_grid_w = grid_w
 
     def get_freqs(
         self,
@@ -485,10 +458,15 @@ class RotaryPositionEmbedding2D(nn.Module):
         :param dtype: Target dtype
         :return: (cos, sin) tensors of shape [H*W, head_dim].
         """
-        if grid_h != self._cached_grid_h or grid_w != self._cached_grid_w:
-            self._build_cache(grid_h, grid_w, device, dtype)
-        seq_len = grid_h * grid_w
-        return self.cos_cached[:seq_len], self.sin_cached[:seq_len]
+        height = _axis_angles(self.inv_freq, grid_h, device, dtype)
+        width = _axis_angles(self.inv_freq, grid_w, device, dtype)
+        return _rotary_table(
+            [
+                height[:, None].expand(-1, grid_w, -1),
+                width[None].expand(grid_h, -1, -1),
+            ],
+            dtype,
+        )
 
     def forward(
         self,
@@ -522,7 +500,7 @@ class RotaryPositionEmbedding3D(nn.Module):
     Uses separate frequencies for temporal, height, and width dimensions
     and encodes relative positions along each axis independently.
     :param head_dim: Dimension per attention head (must be divisible by 6)
-    :param max_grid_size: Maximum grid size hint for cache pre-sizing
+    :param max_grid_size: Expected maximum grid size (larger ones work too)
     :param base: Base for frequency computation (default: 10000.0)
     Example::
         rope = RotaryPositionEmbedding3D(head_dim=96)
@@ -550,41 +528,6 @@ class RotaryPositionEmbedding3D(nn.Module):
             base ** (torch.arange(0, dim_per_axis).float() / dim_per_axis)
         )
         self.register_buffer("inv_freq", inv_freq)
-        self._cached_grid_t = 0
-        self._cached_grid_h = 0
-        self._cached_grid_w = 0
-
-    def _build_cache(
-        self,
-        grid_t: int,
-        grid_h: int,
-        grid_w: int,
-        device: torch.device,
-        dtype: torch.dtype,
-    ) -> None:
-        inv_freq = self.inv_freq.to(device=device, dtype=dtype)
-        pos_t = torch.arange(grid_t, device=device, dtype=dtype)
-        pos_h = torch.arange(grid_h, device=device, dtype=dtype)
-        pos_w = torch.arange(grid_w, device=device, dtype=dtype)
-        freqs_t = torch.outer(pos_t, inv_freq)  # [T, dim//6]
-        freqs_h = torch.outer(pos_h, inv_freq)  # [H, dim//6]
-        freqs_w = torch.outer(pos_w, inv_freq)  # [W, dim//6]
-        # Expand to full grid [T, H, W, dim//6]
-        freqs_t = freqs_t[:, None, None, :].expand(-1, grid_h, grid_w, -1)
-        freqs_h = freqs_h[None, :, None, :].expand(grid_t, -1, grid_w, -1)
-        freqs_w = freqs_w[None, None, :, :].expand(grid_t, grid_h, -1, -1)
-        d = freqs_t.shape[-1]
-        freqs_t = freqs_t.reshape(-1, d)
-        freqs_h = freqs_h.reshape(-1, d)
-        freqs_w = freqs_w.reshape(-1, d)
-        # Time pairs, then height, then width; interleaved as in 1D and 2D.
-        freqs = torch.cat([freqs_t, freqs_h, freqs_w], dim=-1)
-        freqs = freqs.repeat_interleave(2, dim=-1)
-        self.register_buffer("cos_cached", freqs.cos(), persistent=False)
-        self.register_buffer("sin_cached", freqs.sin(), persistent=False)
-        self._cached_grid_t = grid_t
-        self._cached_grid_h = grid_h
-        self._cached_grid_w = grid_w
 
     def get_freqs(
         self,
@@ -595,14 +538,17 @@ class RotaryPositionEmbedding3D(nn.Module):
         dtype: torch.dtype = torch.float32,
     ) -> Tuple[torch.Tensor, torch.Tensor]:
         """Get cos/sin frequencies for the given (T, H, W) grid."""
-        if (
-            grid_t != self._cached_grid_t
-            or grid_h != self._cached_grid_h
-            or grid_w != self._cached_grid_w
-        ):
-            self._build_cache(grid_t, grid_h, grid_w, device, dtype)
-        seq_len = grid_t * grid_h * grid_w
-        return self.cos_cached[:seq_len], self.sin_cached[:seq_len]
+        time = _axis_angles(self.inv_freq, grid_t, device, dtype)
+        height = _axis_angles(self.inv_freq, grid_h, device, dtype)
+        width = _axis_angles(self.inv_freq, grid_w, device, dtype)
+        return _rotary_table(
+            [
+                time[:, None, None].expand(-1, grid_h, grid_w, -1),
+                height[None, :, None].expand(grid_t, -1, grid_w, -1),
+                width[None, None].expand(grid_t, grid_h, -1, -1),
+            ],
+            dtype,
+        )
 
     def forward(
         self,
@@ -641,7 +587,7 @@ def build_rotary_pos_embed(
 
     :param mode: '1d', '2d', '3d', or None (returns None for disabled)
     :param head_dim: Dimension per attention head
-    :param max_grid_size: Hint for 2D/3D cache pre-sizing (used as
+    :param max_grid_size: Expected maximum grid size for 2D/3D (used as
         ``max_seq_len`` for the 1D case)
     :param base: Frequency base (default 10000.0)
     :return: A RoPE module, or None if ``mode`` is None

@@ -2,7 +2,7 @@
 
 :class:`HardwareMonitor` samples CPU / RAM / disk / network / GPU usage in
 a daemon thread and emits the latest readings through Lightning's normal
-:meth:`pl_module.log_dict` path on every train batch. Sampling is
+:meth:`pl_module.log_dict` path on every logged train batch. Sampling is
 decoupled from training: the thread polls on a fixed wall-clock interval,
 so per-step overhead is just a dict-merge (microseconds), even if the
 sampler is reading expensive NVML counters.
@@ -21,6 +21,7 @@ import threading
 import time
 from typing import Any, Dict, Optional
 
+import torch
 from lightning.pytorch import Callback, LightningModule, Trainer
 from loguru import logger as logging
 
@@ -36,8 +37,8 @@ class HardwareMonitor(Callback):
 
     The sampler runs in a daemon thread at ``interval_seconds`` cadence and
     stores the latest reading in a lock-protected dict. On every train
-    batch (and optionally validation batch), the most recent values are
-    flushed to ``pl_module.log_dict``. This decouples sampling cost from
+    batch that Lightning logs (``log_every_n_steps``; optionally also on
+    validation batches), the most recent values are flushed to ``pl_module.log_dict``. This decouples sampling cost from
     training step cost — the forward/backward path only pays a single
     dict-copy + ``log_dict`` call.
 
@@ -159,6 +160,10 @@ class HardwareMonitor(Callback):
     ) -> None:
         if self.rank_zero_only and trainer.global_rank != 0:
             return
+        # Lightning only sends metrics to the loggers every ``log_every_n_steps``.
+        connector = getattr(trainer, "_logger_connector", None)
+        if connector is not None and not connector.should_update_logs:
+            return
         self._flush(pl_module)
 
     def on_validation_batch_end(
@@ -184,7 +189,9 @@ class HardwareMonitor(Callback):
         with self._lock:
             if not self._latest:
                 return
-            metrics = dict(self._latest)
+            latest = dict(self._latest)
+        # CPU tensors: Lightning would copy each plain number to the GPU and wait.
+        metrics = {k: torch.tensor(v, dtype=torch.float64) for k, v in latest.items()}
         pl_module.log_dict(
             metrics,
             on_step=True,

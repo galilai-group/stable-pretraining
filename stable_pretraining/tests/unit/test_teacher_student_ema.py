@@ -227,3 +227,39 @@ def test_new_options_preserve_checkpoint_keys():
     wrapper = _step_wrapper()
     assert wrapper.state_dict().keys() == legacy.state_dict().keys()
     wrapper.load_state_dict(legacy.state_dict(), strict=True)
+
+
+@pytest.mark.unit
+def test_batched_ema_matches_the_update_rule():
+    torch.manual_seed(0)
+    student = nn.Sequential(nn.Linear(4, 3), nn.BatchNorm1d(3), nn.Linear(3, 2).half())
+    wrapper = TeacherStudentWrapper(
+        student, base_ema_coefficient=0.9, final_ema_coefficient=1.0
+    )
+    for p in student.parameters():
+        p.data.add_(torch.randn_like(p))
+    student[1].running_mean.fill_(2.0)
+    student[1].num_batches_tracked.fill_(7)
+    wrapper.update_ema_coefficient(3, 10)
+    c = wrapper.ema_coefficient
+    before = {k: v.clone() for k, v in wrapper.teacher.state_dict().items()}
+    wrapper.update_teacher()
+    for key, value in wrapper.teacher.state_dict().items():
+        s = student.state_dict()[key]
+        if value.is_floating_point():
+            s = c.to(s.dtype) * before[key] + (1 - c).to(s.dtype) * s
+        torch.testing.assert_close(value, s)
+
+
+@pytest.mark.unit
+def test_loaded_ema_coefficient_is_used():
+    wrapper = TeacherStudentWrapper(nn.Linear(2, 2), base_ema_coefficient=0.5)
+    wrapper.update_teacher()  # reads the coefficient once
+    state = wrapper.state_dict()
+    state["ema_coefficient"] = torch.tensor(1.0)
+    wrapper.load_state_dict(state)
+    teacher = wrapper.teacher.weight.clone()
+    with torch.no_grad():
+        wrapper.student.weight.add_(1)
+    wrapper.update_teacher()  # 1.0: the teacher is fixed
+    torch.testing.assert_close(wrapper.teacher.weight, teacher)

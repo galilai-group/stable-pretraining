@@ -136,9 +136,12 @@ class JEPA(nn.Module):
 
     def criterion(self, info_dict: dict):
         """Compute the cost between predicted embeddings and goal embeddings."""
-        pred_emb = info_dict["predicted_emb"]  # (B,S, T-1, dim)
-        goal_emb = info_dict["goal_emb"]  # (B, S, T, dim)
+        pred_emb = info_dict["predicted_emb"]  # (B, S, T, D)
+        goal_emb = info_dict["goal_emb"]
 
+        # Shared goals need a candidate axis to keep the batch dimensions aligned.
+        if goal_emb.ndim == 3:
+            goal_emb = goal_emb.unsqueeze(1)
         goal_emb = goal_emb[..., -1:, :].expand_as(pred_emb)
 
         # return last-step cost per action candidate

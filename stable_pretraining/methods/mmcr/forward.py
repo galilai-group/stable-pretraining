@@ -4,7 +4,7 @@ from typing import Any
 
 import torch
 
-from stable_pretraining.methods._common import _get_views_list
+from stable_pretraining.methods._common import _embed_views, _get_views_list
 
 __all__ = ["mmcr"]
 
@@ -56,7 +56,7 @@ def mmcr(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tensor]:
         raise ValueError("Labels must be provided in all views or in none")
     if all(labelled) and any(view["label"].shape[0] != batch_size for view in views):
         raise ValueError("Each view needs one label per sample")
-    embeddings = [self.backbone(view["image"]) for view in views]
+    embeddings = _embed_views(self.backbone, [view["image"] for view in views])
     if any(emb.ndim != 2 or emb.shape[0] != batch_size for emb in embeddings):
         raise ValueError("MMCR backbone must return [B, D] embeddings")
     out = {"embedding": torch.cat(embeddings, dim=0)}

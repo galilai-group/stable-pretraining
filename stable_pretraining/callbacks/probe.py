@@ -127,8 +127,8 @@ class OnlineProbe(TrainableCallback):
         logging.info(f"  input: {input}")
         logging.info(f"  target: {target}")
         logging.info(f"  accumulate_grad_batches: {accumulate_grad_batches}")
-        # Setup metrics
-        self.metrics = metrics
+        # Setup metrics. ``{}`` still registers the entry that the forward looks up.
+        self.metrics = {} if metrics is None else metrics
         logging.info("  wrapping forward")
         self.wrap_forward(pl_module=module)
 
@@ -224,7 +224,7 @@ class OnlineProbe(TrainableCallback):
                 if "loss" not in outputs:
                     outputs["loss"] = 0
                 outputs["loss"] = outputs["loss"] + loss
-                scalar_logs[f"train/{callback.name}_loss"] = loss.item()
+                scalar_logs[f"train/{callback.name}_loss"] = loss.detach()
 
                 my_metrics = self.callbacks_metrics[callback.name]["_train"]
                 for metric_name, metric in my_metrics.items():

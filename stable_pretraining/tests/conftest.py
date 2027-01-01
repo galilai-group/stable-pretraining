@@ -13,6 +13,11 @@ from stable_pretraining.utils.tpu import is_tpu_available
 # Snapshot of the global spt config before any test module is imported.
 _PRISTINE_SPT_CONFIG = copy.deepcopy(vars(get_config()))
 
+# If the first backward of a process comes after a ``torch.compile``, forked children
+# can no longer train, even on CPU. Tests that fork must not depend on the test order.
+if not torch.cuda.is_available():
+    torch.ones(1, requires_grad=True).sum().backward()
+
 
 def pytest_configure(config):
     """Configure pytest with custom markers."""

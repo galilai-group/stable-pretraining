@@ -34,6 +34,8 @@ from __future__ import annotations
 import http.client
 import json
 import math
+import shutil
+import subprocess
 import threading
 import urllib.error
 import urllib.request
@@ -1090,6 +1092,34 @@ class TestLogContentTruncation:
         run_id = _inject_run(sc, run_dir)
         sc.logs_index(run_id)
         assert sc.log_content(run_id, "nonexistent-stream-id") is None
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="Requires Node.js")
+def test_run_labels() -> None:
+    """Only ambiguous names need IDs, and only ambiguous short IDs need paths."""
+    helper = Path(__file__).parents[2] / "web" / "assets" / "run-labels.js"
+    script = """
+    const runs = [
+      { run_id: 'abc', display_name: 'unique' },
+      { run_id: 'a/d82c07cd1234', display_name: 'lejepa' },
+      { run_id: 'b/d82c07cd5678', display_name: 'lejepa' },
+      { run_id: 'c/f1001001abcd', display_name: 'lejepa' },
+    ];
+    console.log(JSON.stringify([...runLabels(runs).values()]));
+    """
+    result = subprocess.run(
+        ["node"],
+        input=helper.read_text() + script,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert json.loads(result.stdout) == [
+        "unique",
+        "lejepa (a/d82c07cd1234)",
+        "lejepa (b/d82c07cd5678)",
+        "lejepa (f1001001)",
+    ]
 
 
 # ── TestGetEndpoints ──────────────────────────────────────────────────────────

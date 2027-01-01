@@ -291,13 +291,12 @@ class OnlineQueue(Callback):
 
             if self.verbose:
                 queue = self._shared_queues[self.key]
-                n_items = (
-                    queue.max_length if queue.filled else int(queue.pointer.item())
-                )
+                state = queue._read_state()
+                n_items = queue.max_length if state["filled"] else state["pointer"]
                 fill = n_items / queue.max_length if queue.max_length > 0 else 0.0
                 _spt_log(
                     f"queue/{self.key}_fill_pct",
-                    fill,
+                    torch.tensor(fill),  # Lightning copies numbers to the GPU
                     on_step=True,
                     on_epoch=False,
                 )

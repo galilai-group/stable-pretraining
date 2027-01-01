@@ -31,6 +31,9 @@ that ultimately resolves to ``TorchCheckpointIO``:
 * Any user subclass of :class:`TorchCheckpointIO` that doesn't itself
   override ``save_checkpoint``.
 
+Only local paths are written this way. Other ``fsspec`` URLs (``s3://``,
+``memory://``, ...) are still saved by Lightning's own method.
+
 Subclasses that *do* override ``save_checkpoint`` (e.g. a custom S3
 plugin) keep their behaviour — those paths have their own atomicity
 story we shouldn't second-guess.
@@ -46,6 +49,7 @@ from pathlib import Path
 from typing import Any, Union
 
 import torch
+from fsspec.core import split_protocol, strip_protocol
 from loguru import logger as logging
 
 
@@ -129,8 +133,8 @@ def atomic_torch_save(checkpoint: Any, path: Union[str, os.PathLike]) -> None:
 def _atomic_save_checkpoint(self, checkpoint, path, storage_options=None):
     """Patched body for :class:`TorchCheckpointIO.save_checkpoint`.
 
-    ``self`` is the :class:`TorchCheckpointIO` instance; we ignore it
-    because :func:`atomic_torch_save` doesn't need any plugin state.
+    ``self`` is the :class:`TorchCheckpointIO` instance, only needed by
+    Lightning's method, which still saves every non-local path.
     """
     if storage_options is not None:
         # Match Lightning's API contract — TorchCheckpointIO never accepted
@@ -141,7 +145,12 @@ def _atomic_save_checkpoint(self, checkpoint, path, storage_options=None):
             f"`{type(self).__name__}`. Please implement your custom "
             "`CheckpointIO` to define how you'd like to use `storage_options`."
         )
-    atomic_torch_save(checkpoint, path)
+    # Not url_to_fs: it reads "::" in a local path as a chain of filesystems.
+    if split_protocol(str(path))[0] in (None, "file", "local"):
+        # strip_protocol drops file://; fspath keeps the TypeError for non-paths.
+        atomic_torch_save(checkpoint, strip_protocol(os.fspath(path)))
+    else:
+        _atomic_save_checkpoint.lightning_save(self, checkpoint, path)
 
 
 _PATCHED_FLAG = "_spt_atomic_patched"
@@ -163,6 +172,7 @@ def install_atomic_checkpoint_save() -> None:
     if getattr(TorchCheckpointIO.save_checkpoint, _PATCHED_FLAG, False):
         return
     setattr(_atomic_save_checkpoint, _PATCHED_FLAG, True)
+    _atomic_save_checkpoint.lightning_save = TorchCheckpointIO.save_checkpoint
     TorchCheckpointIO.save_checkpoint = _atomic_save_checkpoint
     logging.info(
         "[atomic_save] installed crash-safe checkpoint plugin "

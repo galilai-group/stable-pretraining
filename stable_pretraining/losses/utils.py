@@ -121,36 +121,50 @@ def sinkhorn_knopp(
         Q = sinkhorn_knopp(teacher_patch_output, temp=0.04,
                           num_samples=n_masked_patches_tensor)
     """
-    teacher_output = teacher_output.float()
+    is_dist = dist.is_available() and dist.is_initialized()
 
-    # Q is K-by-B for consistency with paper notations
-    Q = torch.exp(teacher_output / teacher_temp).t()
-    K = Q.shape[0]  # number of prototypes
-
-    # Handle num_samples as tensor or int
     if isinstance(num_samples, torch.Tensor):
         num_samples = num_samples.clone()
-        if dist.is_available() and dist.is_initialized():
+        if is_dist:
             dist.all_reduce(num_samples)
 
-    # Make the matrix sum to 1
-    sum_Q = torch.sum(Q)
-    if dist.is_available() and dist.is_initialized():
-        dist.all_reduce(sum_Q)
-    Q /= sum_Q
+    Q = teacher_output.float()
+    if Q.numel() > 0:
+        max_val = Q.max()
+    else:
+        max_val = torch.tensor(float("-inf"), device=Q.device, dtype=Q.dtype)
+    if is_dist:
+        dist.all_reduce(max_val, op=dist.ReduceOp.MAX)
 
-    # Sinkhorn iterations
-    for _ in range(n_iterations):
-        # Normalize each row: total weight per prototype must be 1/K
-        sum_of_rows = torch.sum(Q, dim=1, keepdim=True)
-        if dist.is_available() and dist.is_initialized():
-            dist.all_reduce(sum_of_rows)
-        Q /= sum_of_rows
-        Q /= K
+    # Shift, scale, and exponentiate in a single working buffer to avoid
+    # mutating caller input while keeping peak memory at one [B, K] buffer.
+    if Q is teacher_output:
+        Q = Q.sub(max_val)
+    else:
+        Q.sub_(max_val)
+    Q.div_(teacher_temp).exp_()
+    B, K = Q.shape
 
-        # Normalize each column: total weight per sample must be 1/num_samples
-        Q /= torch.sum(Q, dim=0, keepdim=True)
-        Q /= num_samples
+    if n_iterations == 0:
+        sum_Q = torch.sum(Q)
+        if is_dist:
+            dist.all_reduce(sum_Q)
+        Q.mul_(num_samples).div_(sum_Q)
+        return Q
 
-    Q *= num_samples  # the columns must sum to 1 so that Q is an assignment
-    return Q.t()
+    # Track row/column scaling in 1-D vectors so each iteration uses read-only
+    # GEMVs instead of mutating the full [B, K] matrix in place.
+    u = torch.ones(B, device=Q.device, dtype=Q.dtype)
+    with torch.autocast(device_type=Q.device.type, enabled=False):
+        for _ in range(n_iterations):
+            col_sum = u @ Q if B > 0 else torch.zeros(K, device=Q.device, dtype=Q.dtype)
+            if is_dist:
+                dist.all_reduce(col_sum)
+            v = col_sum.mul_(K).reciprocal_()
+            if B > 0:
+                u = (Q @ v).mul_(num_samples).reciprocal_()
+
+    if B > 0:
+        Q.mul_(u.mul_(num_samples).unsqueeze(1))
+        Q.mul_(v.unsqueeze(0))
+    return Q

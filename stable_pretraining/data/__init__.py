@@ -8,7 +8,12 @@ from . import dataset_stats, gpu_transforms, sampler, synthetic_data, transforms
 from .collate import Collator
 from .datasets import Dataset, FromTorchDataset, HFDataset, Subset
 from .point_cloud import PointCloudTransform
-from .gpu_transforms import GPUCompose, MultiView, StackedMultiView, ToDevice
+from .gpu_transforms import (
+    GPUCompose,
+    MultiView,
+    StackedMultiView,
+    ToDevice,
+)
 from .download import bulk_download, download
 from .module import DataModule
 from .sampler import RandomBatchSampler, RepeatedRandomSampler, SupervisedBatchSampler

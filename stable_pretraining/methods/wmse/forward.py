@@ -5,7 +5,7 @@ from typing import Any
 import torch
 import torch.nn.functional as F
 
-from stable_pretraining.methods._common import _get_views_list
+from stable_pretraining.methods._common import _embed_views, _get_views_list
 
 __all__ = ["wmse"]
 
@@ -23,7 +23,13 @@ def _eigen_whiten(z: torch.Tensor, eps: float = 1e-3) -> torch.Tensor:
         z32 = z32 - z32.mean(dim=0, keepdim=True)
         cov = (z32.T @ z32) / max(z32.shape[0] - 1, 1)
         cov = (cov + cov.T) * 0.5
-        eigvals, eigvecs = torch.linalg.eigh(cov)
+        if cov.device.type == "mps":
+            # MPS lacks aten::_linalg_eigh; offload the small [D, D] eigensolve.
+            eigvals, eigvecs = torch.linalg.eigh(cov.cpu())
+            eigvals = eigvals.to(cov.device)
+            eigvecs = eigvecs.to(cov.device)
+        else:
+            eigvals, eigvecs = torch.linalg.eigh(cov)
         eigvals = eigvals.clamp(min=eps)
         inv_sqrt = eigvecs @ torch.diag(eigvals.rsqrt()) @ eigvecs.T
         out = z32 @ inv_sqrt
@@ -90,7 +96,7 @@ def wmse(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tensor]:
                 "For other configurations, please implement a custom forward function."
             )
 
-        embeddings = [self.backbone(view["image"]) for view in views]
+        embeddings = _embed_views(self.backbone, [view["image"] for view in views])
         out["embedding"] = torch.cat(embeddings, dim=0)
 
         # Concatenate labels for callbacks (probes need this)

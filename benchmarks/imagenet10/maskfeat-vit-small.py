@@ -15,7 +15,7 @@ def main():
     batch_size = 128
     max_epochs = int(__import__("os").environ.get("MAX_EPOCHS", 20))
 
-    data = make_imagenette_data(batch_size=batch_size, num_workers=8)
+    data = make_imagenette_data(batch_size=batch_size)
     module = MaskFeat(
         encoder_name="vit_small_patch16_224",
         patch_size=16,

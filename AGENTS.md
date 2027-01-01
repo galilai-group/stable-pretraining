@@ -350,13 +350,19 @@ Allowed mutable fields: `display_name`, `notes`, `tags`, `archived`.
 
 | Tab / panel | What it shows | Key interactions |
 |-------------|--------------|-----------------|
-| **Figures** | One uPlot chart per metric, all visible runs overlaid | Drag to zoom (synced across all charts); ↓ min / ↑ max direction toggle; `+` to combine metrics into one panel; `⬇` to download as PNG |
-| **Table** | Runs × (hparams + summary) comparison grid | Sortable columns; column search; "hide same" collapses identical columns; amber diff highlighting |
-| **.out / .err** | Last ~4 MiB of log files | Auto-refreshes every 10 s while run is live; pause button stops auto-refresh |
+| **Charts** | One uPlot chart per metric, all visible runs overlaid | Drag to zoom (synced across all charts); ↓ min / ↑ max direction toggle; `+` to combine metrics into one panel; `↓` to download as PNG |
+| **Compare** | Runs × (hparams + summary) comparison grid | Sortable columns; column search; "Hide identical" hides columns shared by all selected runs; amber diff highlighting |
+| **Output / Errors** | Last ~4 MiB of log files | Auto-refreshes every 10 s while run is live; pause button stops auto-refresh |
 | **Detail modal** | Full hparams / summary / tags / notes for one run | Notes and tags are editable in-place; double-click run name in sidebar to rename |
-| **Sidebar** | Run list | Search by name/tag/hparam; filter by field value; group-by any hparam key; sort by any metric |
+| **Sidebar** | Collapsible, resizable run list | Search by name/tag/hparam; filter by field value; group-by any hparam key; sort by any metric |
 
-State (selected runs, filters, active tab, smoothing, theme) persists to
+Unique display names appear as-is. When visible runs share a name, append
+the first eight characters of the final run ID component in parentheses,
+e.g. `lejepa-cifar10 (d82c07cd)`. Use the full run ID for colliding short IDs.
+Use `runLabels` for the sidebar, charts, Compare, media, logs and CSV export.
+
+State (selected runs, filters, active tab, smoothing, theme, sidebar width and
+collapsed state) persists to
 `localStorage` across reloads. Visible run IDs and active tab are also written
 into the URL fragment (`#runs=id1,id2&tab=figures`) so a shared URL restores the
 exact selection.
@@ -365,8 +371,8 @@ exact selection.
 
 - User wants to inspect or compare runs **locally** (no WandB account needed).
 - User wants to **monitor a live training run** — the viewer updates as metrics arrive.
-- User is running a **hyperparameter sweep** and wants to compare configs (table tab + hide-same).
-- User wants to see **log output** from a run: `spt web {parent_dir}`, then open the .out tab.
+- User is running a **hyperparameter sweep** and wants to compare configs (Compare → Hide identical).
+- User wants to see **log output** from a run: `spt web {parent_dir}`, then open Output or Errors.
 - User asks "how do I see my training curves?" — `spt web` is the answer unless they already have WandB configured.
 
 ## Callback ordering

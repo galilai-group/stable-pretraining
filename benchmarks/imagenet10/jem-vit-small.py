@@ -46,7 +46,6 @@ def main():
         train=torch.utils.data.DataLoader(
             dataset=imagenette("train", transforms.Compose(transforms.RGB(), views)),
             batch_size=batch_size,
-            num_workers=8,
             drop_last=True,
             persistent_workers=True,
             shuffle=True,
@@ -54,7 +53,6 @@ def main():
         val=torch.utils.data.DataLoader(
             dataset=imagenette("val", val_transform()),
             batch_size=batch_size,
-            num_workers=8,
             persistent_workers=True,
         ),
     )

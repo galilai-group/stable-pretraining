@@ -125,7 +125,7 @@ def _reference_nnclr_loss(model, view1, view2, support):
     z2 = model.projector(model.backbone(view2))
     p1, p2 = model.predictor(z1), model.predictor(z2)
     if len(support) < 2:
-        target1, target2 = z2.detach(), z1.detach()
+        target1, target2 = z1.detach(), z2.detach()
     else:
         target1, target2 = nearest(z1.detach(), support), nearest(z2.detach(), support)
     return (ntxent(p1, target2) + ntxent(p2, target1)) / 2
@@ -143,6 +143,7 @@ def test_nnclr_class_uses_its_own_queue_without_trainer():
     for step in range(3):  # covers the warm-up fallback and the queue wrap-around
         view1 = torch.randn(4, 3, 8, 8, generator=g)
         view2 = torch.randn(4, 3, 8, 8, generator=g)
+        past = model.queue.get().clone()  # neighbours come from earlier batches only
         out = model(view1, view2)
         assert "nnclr_support_set" not in out
         with torch.no_grad():
@@ -152,7 +153,7 @@ def test_nnclr_class_uses_its_own_queue_without_trainer():
         queue = model.queue.get()
         assert len(queue) == len(support)
         assert torch.cdist(queue, support).min(dim=1).values.max() < 1e-5
-        expected = _reference_nnclr_loss(reference, view1, view2, queue.clone())
+        expected = _reference_nnclr_loss(reference, view1, view2, past)
         torch.testing.assert_close(out.loss.double(), expected, rtol=1e-5, atol=1e-6)
         out.loss.backward()
         # Keep the reference in sync with the model's BatchNorm statistics.

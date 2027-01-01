@@ -269,7 +269,22 @@ train_ds = spt.data.HFDataset(
 )
 ```
 
-##### After — same augs, batched on the GPU
+##### After — nothing to change
+
+On CUDA, stable-pretraining already does the slow part of this pipeline on the GPU. The
+data workers decode, crop and draw every random choice; jitter, grayscale, blur,
+solarize, flips and normalization are then applied to the whole batch. The images are the
+same up to rounding: this is checked on a few of your samples when training starts.
+
+Data workers, pinned memory, `bf16-mixed` and `torch.compile` are also chosen for you when
+you don't set them. The `Speed` section of the log lists every choice and its reason, and
+whatever fails is dropped with a warning. Debug without them with
+`spt.set(auto_speedup=False)`.
+
+Add `spt.callbacks.MFUMonitor()` to see how busy the GPU is, and run
+`python benchmarks/mfu_bound.py your_script.py` to see how far you are from bare PyTorch.
+
+##### Your own GPU pipeline
 
 The CPU transform shrinks to "decode + resize". The augmentation chain
 runs on the GPU, and `StackedMultiView` produces N views from one
@@ -277,18 +292,21 @@ source tensor in a single chain call (symmetric SSL — Barlow Twins,
 SimCLR, VICReg, NNCLR, LeJEPA).
 
 ```python
+import torch
 from stable_pretraining.data import transforms, gpu_transforms as gt
 import stable_pretraining as spt
 
-# CPU side: just decode + resize. rgb=True folds in the old RGB() call.
+# CPU side: just decode + resize. rgb=True folds in the old RGB() call, and
+# uint8 pixels make batches 4x smaller to collate and copy than float32.
 cpu_transform = transforms.Compose(
-    transforms.Resize((256, 256)),
-    transforms.ToImage(rgb=True, scale=True),
+    transforms.ToImage(rgb=True, dtype=torch.uint8, scale=False),
+    transforms.Resize((320, 320)),
 )
 
 # GPU side: same six augs, batched on device.
 train_aug = gt.StackedMultiView(
     gt.GPUCompose([
+        gt.GPUToFloat(),
         gt.GPURandomResizedCrop(size=224, scale=(0.08, 1.0)),
         gt.GPURandomHorizontalFlip(p=0.5),
         gt.GPUColorJitter(0.4, 0.4, 0.2, 0.1, p=0.8),
@@ -296,7 +314,7 @@ train_aug = gt.StackedMultiView(
         gt.GPUGaussianBlur(kernel_size=23, p=0.5),
         gt.GPUNormalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),
     ]),
-    n_views=2,        # use 8 for LeJEPA multi-view; or use gt.MultiView([c1, c2, ...]) for asymmetric methods like BYOL / DINO
+    n_views=2,        # use 8 for LeJEPA multi-view; use gt.MultiView([c1, c2, ...]) for asymmetric views (BYOL)
 )
 
 train_ds = spt.data.HFDataset(
@@ -416,6 +434,8 @@ Monitor and evaluate your models in real-time during training. Callbacks are key
 |----------|-------------|
 | `LoggingCallback` | Displays validation metrics in a color-coded formatted table after each epoch. |
 | `ModuleSummary` | Logs detailed parameter statistics (trainable, frozen, per-layer) at the start of training. |
+| `MFUMonitor` | Logs model FLOPs utilization (MFU), the utilization that the GPU itself measures, samples/s and step time, without slowing training down, and says whether data, Python or the network holds it back. Add it with `spt.callbacks.MFUMonitor()`. |
+| `HardwareMonitor` | Logs CPU, RAM, disk, network and GPU usage in the background (on by default). |
 | `TrainerInfo` | Links trainer to DataModule and logs trainer configuration. |
 | `SLURMInfo` | Extracts and logs SLURM environment information (job ID, partition, resources). |
 | `EnvironmentDumpCallback` | Dumps Python version, CUDA info, installed packages, git state, and env vars to `environment.json` for exact reproducibility. |
@@ -541,7 +561,8 @@ print(spt.get_config())
 | `progress_bar` | `str` | `"auto"` | Progress bar style. `"auto"` picks `"rich"` for TTYs and `"simple"` for non-interactive environments. `"none"` disables it. |
 | `cleanup` | `dict` | keeps checkpoints & logs | Controls which artifact categories `CleanUpCallback` removes after training. Keys: `"checkpoints"`, `"logs"`, `"hydra"`, `"slurm"`, `"env_dump"`, `"callback_artifacts"`. Values are bools (`True` = keep, `False` = delete). |
 | `log_rank` | `int` or `"all"` | `0` | Which distributed rank(s) may produce log output. |
-| `default_callbacks` | `dict` | all enabled | Toggle individual default callbacks: `"progress_bar"`, `"registry"`, `"logging"`, `"env_dump"`, `"trainer_info"`, `"sklearn_checkpoint"`, `"wandb_checkpoint"`, `"module_summary"`, `"slurm_info"`, `"unused_params"`, `"hf_checkpoint"`. |
+| `auto_speedup` | `bool` | `True` | Choose the speed settings you left out: data workers, pinned memory, augmentations on the GPU, `bf16-mixed` and `torch.compile`. Each choice is logged and falls back to plain behavior on failure. Set to `False` to debug. |
+| `default_callbacks` | `dict` | all enabled | Toggle individual default callbacks: `"progress_bar"`, `"registry"`, `"logging"`, `"env_dump"`, `"trainer_info"`, `"sklearn_checkpoint"`, `"wandb_checkpoint"`, `"module_summary"`, `"slurm_info"`, `"unused_params"`, `"hf_checkpoint"`, `"hardware_monitor"`. |
 | `default_loggers` | `dict` | all enabled | Toggle default loggers: `"registry"` (SQLite run registry + per-step CSV logger, added as a pair). |
 | `cache_dir` | `str` or `None` | `None` (or `SPT_CACHE_DIR` env var) | Root directory for all training outputs. See [Output Directory](#output-directory-cache-dir) below. |
 | `requeue_checkpoint` | `bool` | `True` | Auto-add a `last.ckpt` checkpoint every epoch for SLURM requeue. Set to `False` to save time/disk when preemption is not a concern. Only applies when `cache_dir` is set. |

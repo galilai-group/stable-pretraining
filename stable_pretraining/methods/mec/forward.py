@@ -4,7 +4,7 @@ from typing import Any
 
 import torch
 
-from stable_pretraining.methods._common import _get_views_list
+from stable_pretraining.methods._common import _embed_views, _get_views_list
 from stable_pretraining.utils import get_world_size
 
 __all__ = ["mec"]
@@ -116,12 +116,12 @@ def mec(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tensor]:
                 "Pass it when constructing the Module: Module(..., mec_loss=spt.losses.MECLoss(), ...)"
             )
 
-        online_features = [self.backbone.forward_student(img) for img in images]
+        online_features = _embed_views(self.backbone.forward_student, images)
         online_proj = [self.projector.forward_student(feat) for feat in online_features]
         online_pred = [self.predictor(proj) for proj in online_proj]
 
         with torch.no_grad():
-            target_features = [self.backbone.forward_teacher(img) for img in images]
+            target_features = _embed_views(self.backbone.forward_teacher, images)
             target_proj = [
                 self.projector.forward_teacher(feat) for feat in target_features
             ]

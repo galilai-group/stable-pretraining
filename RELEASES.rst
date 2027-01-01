@@ -2,6 +2,12 @@
 Unreleased
 ----------
 
+**SPT Web**
+
+- Refresh charts and run comparisons, distinguish duplicate names with run IDs,
+  and remember the collapsible sidebar layout. Fix scrolling so every run in
+  a long sidebar is reachable.
+
 **Packaging**
 
 - uv project support: ``requires-python = ">=3.11"`` (the version CI tests), a
@@ -10,6 +16,87 @@ Unreleased
   ``requirements-ci.txt`` moved to ``[tool.uv] constraint-dependencies``, so
   unit tests now run against the locked versions too. ``pip install -e ".[dev]"``
   is unchanged.
+
+**Training speed**
+
+- Speedups are now automatic, for the settings that you leave out. Turn them all off
+  with ``spt.set(auto_speedup=False)`` or ``SPT_AUTO_SPEEDUP=0``:
+
+  - ``DataModule`` chooses the number of data workers and pins memory, also for
+    ready-made ``DataLoader`` objects. ``num_workers=0`` is respected. With workers, a
+    seeded run draws other augmentations and shuffles than without. Data stays in the
+    training process, with a warning, if the dataset holds open files or other
+    objects that workers cannot share, or if a test sample fails to load in a worker.
+    With several GPUs, workers get back the CPUs that NCCL can take from the training
+    process (8 of 24 were left in one test).
+  - ``Manager`` compiles the repeated blocks of the model, or whole convnets, on CUDA
+    (``Manager(compile=False)`` for one run). It is skipped for sharded strategies
+    and for runs known to be shorter than 500 steps. If ``torch.compile`` fails, the
+    blocks run uncompiled and one warning says why; GPU transforms do the same.
+  - The slow end of an augmentation pipeline (jitter, grayscale, blur, solarize, flips,
+    normalization) runs on the GPU. Data workers still draw every random choice, so
+    the recipe does not change. This is compared with the CPU version on a few of
+    your samples first (at most 0.02 apart on average, for pixels in [0, 1]).
+    Pipelines with custom transforms at the end, your own ``collate_fn`` or transfer
+    hooks stay in the workers.
+  - ``Manager`` trains in ``bf16-mixed`` on CUDA when the ``Trainer`` was given no
+    ``precision``, and goes back to float32, with a warning, if the model does not
+    support it. It also turns on what ``make_it_fast()`` does.
+  - ``Manager`` lets float32 matrix products use TF32 on CUDA, as convolutions already do
+    in PyTorch, unless you changed ``torch.set_float32_matmul_precision``.
+  - A ``Speed`` section in the log lists what was chosen, and the reason.
+
+- New callback ``MFUMonitor``: logs model FLOPs utilization, samples/s, step time and
+  how often the GPU runs out of work, and warns whether data, Python or the network is
+  the cause. FLOPs are counted once; after that it never waits for the GPU.
+
+  - ``perf/mfu_pct`` follows the definition of the PaLM paper: online probes and
+    recomputed work (activation checkpointing, FlashAttention's backward pass) are left
+    out. ``perf/mfu_with_probes_pct`` and ``perf/hfu_pct`` include them.
+  - ``perf/tfu_pct`` is the utilization that the GPU itself measures, for every kernel
+    and precision (NVIDIA Hopper and later). The log warns if it contradicts the MFU.
+  - FP8 matrix products count against the FP8 peak. FlexAttention, for which PyTorch's
+    counter raises an error, counts without the blocks that its mask skips, and the
+    ``flash-attn`` package is counted too. Kernels that cannot be counted are named.
+  - The peak is that of the exact GPU: SXM, PCIe and NVL variants, MIG slices, and an
+    estimate for NVIDIA GPUs that are not in the table.
+  - ``perf/comm_wait_pct`` is the time spent waiting for gradients from other GPUs. The log
+    also shows the PCIe, NVLink and InfiniBand links, and warns about a PCIe slot with
+    missing lanes, a lowered power limit, or nodes without InfiniBand or RoCE.
+
+- New ``utils.flops.TrainingFlopCounter``: FLOPs of a training step, split into model,
+  probes and recomputed work, and by precision.
+- ``benchmarks/mfu_bound.py`` compares any training script with a bare PyTorch loop on the
+  same model, batch and optimizer.
+- ``global_step`` and ``current_epoch`` in the samples now advance in data workers too;
+  they used to keep the value from the start of the workers.
+- ``LARS`` and the ``TeacherStudentWrapper`` EMA update all parameters together,
+  and ``GPURandomResizedCrop`` crops a whole batch at once instead of looping over
+  the images. ``GPUGaussianBlur`` is two matrix products, and ``GPUCompose``
+  compiles the crop, the blur and the color jitter. Same results up to float rounding.
+- GPU transforms draw their random parameters on one CPU thread and send them to the
+  GPU without waiting. Drawing them could stall training for 100 ms per step when
+  the data workers kept all cores busy. A given seed therefore gives other
+  augmentations than before.
+- ``GPURandomResizedCrop`` now resizes like ``torchvision``. Kornia aligns the corners
+  and does not antialias.
+- ``GPUColorJitter`` draws one order of brightness, contrast, saturation and hue per
+  image, like ``torchvision``, instead of one per batch.
+- Two-view methods call the backbone once for all views when that cannot change the
+  result (no batch normalization, forward hook or custom layer).
+- ``DINOv2``, ``DINOv3`` and ``iBOT`` run the patch head on the masked patches only, the
+  ones that the loss uses. Same loss up to float rounding with the built-in heads.
+- ``transforms.GaussianBlur`` blurs rows then columns for kernels of 7 and more
+  (8 times faster for a 23x23 kernel; pixels differ by at most 1/255).
+- ``OnlineProbe``, ``OnlineQueue``, ``HardwareMonitor``, ``TeacherStudentCallback``,
+  the queues and the learning rate log no longer make the CPU wait for the GPU at
+  every step. ``HardwareMonitor`` now logs only on the steps that Lightning sends to
+  the loggers.
+- New GPU transform ``GPUToFloat``, to send uint8 batches to the GPU.
+- ``spt.set(default_callbacks={"hardware_monitor": False})`` works; the key used
+  to be rejected.
+- The benchmarks and the supervised example leave the data workers to spt, train in
+  ``bf16-mixed`` and log their MFU.
 
 **TPU support (experimental)**
 
@@ -449,6 +536,16 @@ Unreleased
   top-1 over 3 seeds after 1000 epochs; solo-learn reference 91.18%), which
   also runs the VICReg baseline and the IterNorm ablation.
 
+**Methods**
+
+- ``DINOv2`` now accepts an optional ``koleo_weight`` argument (default ``0.0``
+  for backward compatibility; the DINOv2 paper uses ``0.1``) that applies the
+  KoLeo spreading penalty to each global view's student CLS embeddings and sums
+  the results (matching official DINOv2), computed in ``float32`` with autocast
+  disabled so ``eps=1e-8`` does not underflow in ``float16``. When
+  ``koleo_weight > 0``, ``out["loss_koleo"]`` is returned detached; negative
+  and non-finite weights raise ``ValueError`` (#433).
+
 **Online evaluation**
 
 - ``OnlineKNN(multi_label=True, num_classes=C)`` supports multi-hot targets of
@@ -461,6 +558,12 @@ Unreleased
   fused Metal shaders via ``torch.mps.compile_shader`` on Apple Silicon for
   ``EppsPulley`` and VISReg's sorted-quantile term. The default remains
   PyTorch.
+- ``sinkhorn_knopp`` and ``SwAVLoss.sinkhorn`` now track scaling in 1-D vectors
+  via read-only GEMVs with in-place exponentiation/scaling and a DDP-safe
+  global max-shift (handling empty ranks cleanly); ``BarlowTwinsLoss`` avoids
+  the strided ``off_diagonal`` reduction; ``WMSE`` offloads the small
+  ``[D, D]`` ``torch.linalg.eigh`` to CPU on MPS so it runs without
+  ``PYTORCH_ENABLE_MPS_FALLBACK=1``.
 - ``VICReg(fused_vicreg=True)`` and ``VICRegLoss(fused=True)`` optionally use
   Triton to reduce covariance memory for wide projections on CUDA.
   PyTorch remains the default.
@@ -612,11 +715,32 @@ Unreleased
 
 **Bug fixes**
 
+- ``OnlineImageDecoder`` docstring converted to Google style, resolving the
+  Sphinx/docutils indentation error and warnings.
+- In batched ``LeWM`` planning, ``get_cost`` now scores each task's action
+  candidates against that task's own goal (#559).
+- ``LeHami`` keeps its leapfrog step in fp32 under mixed precision on Apple GPUs
+  (MPS) too. Autocast was only turned off on CUDA and CPU.
+- ``spt run`` and ``instantiate_from_config``: the config ``seed`` was set only after
+  the model was built, so initial weights differed between runs. They now follow the seed.
+- ``VISReg`` docstring examples now pass separate 224px global and 96px local
+  views (instead of passing ``all_images`` as local views); ``VISReg`` and
+  ``MAE`` Lightning examples now fit the preset modules directly instead of
+  nesting them inside another ``pl.LightningModule`` (follow-up to #523
+  review).
+- ``DINOv1Loss``: the teacher center was not saved in checkpoints, so a resumed
+  DINO, iBOT or MIM-Refiner run restarted with no center. It is now saved, and
+  restored except under ``strategy="fsdp2"``.
 - Benchmarks and examples: ``RandomSolarize`` ran with ``threshold=0.5`` on
   PIL images, whose pixels range over 0-255, so it inverted almost every pixel
   instead of those above half brightness. The call sites that run before
   ``ToImage`` now use ``threshold=128``; earlier benchmark numbers used the
   stronger augmentation (#491).
+- RoPE tables are now computed in float32. Under bf16 or fp16 they were computed in
+  half precision, which gave wrong angles, above all for 1D RoPE on long sequences.
+  They also follow a change of dtype, device or loaded weights. Models trained with
+  RoPE in mixed precision give slightly different outputs after this fix, and clearly
+  different ones for 1D RoPE on long sequences (#449).
 - 2D and 3D RoPE applied only half of their frequencies, each one twice, for the
   usual head dimensions (``head_dim // 4`` even in 2D, ``head_dim // 6`` even in
   3D). Every frequency is now used once, as in 1D. This affects ``Attention`` and
@@ -626,9 +750,14 @@ Unreleased
   outputs: retrain them, or keep the version they were trained with (#526).
 - Importing ``stable_pretraining`` no longer fails when the application has
   already registered an OmegaConf ``eval`` resolver; that resolver is kept.
+- Gradient clipping works with fused optimizers, which ``make_it_fast()`` and the
+  automatic speedups choose on CUDA. Training stopped with an error in mixed precision.
 - ``Module`` with ``precision="16-mixed"``: gradients were clipped while still
   loss-scaled, so the effective limit was divided by the loss scale. The limit now
   applies to the true gradients, and value clipping no longer hides an overflow.
+- ``OnlineProbe``: with ``metrics``, ``validate()``, ``test()`` or ``predict()`` after
+  ``fit()`` raised an ``AssertionError``. With a ``loss`` but no ``metrics``, ``fit()``
+  raised a ``KeyError``. Both now run.
 - ``Manager`` and ``EnvironmentDumpCallback`` Windows and ``uv`` compatibility
   (#503, #506): guard POSIX-only ``SIGUSR1``, ``SIGUSR2``, ``SIGCONT``,
   unsupported integer SLURM preemption signals, and missing ``os.getpgid`` on
@@ -642,6 +771,9 @@ Unreleased
   ``sidecar.json``), rebase ``checkpoint_path`` when it lives under the
   original ``run_dir``, and re-upsert on incremental scans when a run directory
   has moved, so relocated caches are no longer marked ``orphaned``.
+- ``IJEPA`` and ``IWM``: ``pretrained=True`` loaded the encoder and then applied the
+  random-init rescaling to it, shrinking weights in every block (4.9x in the 12th).
+  It now leaves the encoder unscaled, also for an already trained module you pass in.
 - ``spt web``: a nearly constant metric no longer stops the page from drawing its
   charts, and an error in one chart no longer prevents the others from updating.
 - ``LinearWarmupThreeStepsAnnealing`` kept the learning rate constant after
@@ -655,9 +787,29 @@ Unreleased
   are now treated as views.
 - ``RankMe`` used an epsilon of 1e-5 instead of the paper's 1e-7 and read too high (2345 for
   2048 equally used dimensions, now 2051). New values are not comparable with older runs.
+- ``ImageRetrieval`` ignored correct matches with a cosine similarity of 0 or less in
+  metrics such as mAP and recall. They now count like any other match.
+- ``NNCLR`` added the current batch to its queue before the nearest-neighbor search, so
+  each first view was its own neighbor. The search now comes first, as in the paper.
+- ``ImageRetrieval`` with ``bf16-true`` or ``16-true`` precision crashed if ``features_dim``
+  was set, and otherwise compared rounded similarities, so its metrics were wrong. It now
+  stores float32 features. This also fixes a crash with ``bf16-mixed`` on CPU.
+- ``MoCov2`` and ``PIRL`` added the current batch to their queue before computing the loss,
+  so each sample's own key was also one of its negatives. The negatives now come from
+  earlier batches only, as in the papers, and the queue starts full of random keys.
+  With several GPUs, the queue now gets the keys of all GPUs instead of only the first.
+- With stable-pretraining installed, Lightning checkpoints saved to a URL such as
+  ``s3://`` or ``memory://`` went to a local folder named after the URL. Only
+  local paths use the atomic save now; other URLs use Lightning's own save.
+- ``Manager.save_checkpoint`` expands a leading ``~``, so the checkpoint uploaded to
+  W&B is the one it just saved.
 - ``spt run <config> -m`` (SLURM multirun) failed with ``No such option: -m``.
   The docs now use ``spt run`` and the current ``OnlineProbe`` / ``OnlineKNN``
   arguments.
+- ``TiCO``: the covariance matrix was mean-centered, so a constant output had zero loss
+  and training could collapse. It is now non-centered, as in the paper.
+- ``MSN`` and ``PMSN``: with several GPUs, the mean-entropy and prior terms used each GPU's
+  own mean prediction. They now use the mean over all GPUs, as in the MSN reference code.
 - ``EnvironmentDumpCallback``: when ``python -m pip freeze`` is unavailable
   (e.g. ``uv venv`` without pip), fall back to ``importlib.metadata`` instead
   of recording 0 packages.
@@ -671,8 +823,12 @@ Unreleased
   output redirected to a file or pipe no longer contains raw ANSI escape codes.
 - ``vit_hf``: state dicts saved with transformers < 5.9 load again with
   ``load_state_dict`` under newer versions (#527). This restores model weights only.
-  Transformers 5.9 changed the parameter order. When upgrading across 5.9,
-  reinitialize the optimizer unless you remap its state by parameter name.
+  Transformers 5.9 changed the parameter order. To resume with a single
+  AdamW group built from ``model.parameters()`` (excluding separate
+  ``spt.Module`` callback parameters), use
+  ``stable_pretraining.backbone.remap_vit_adamw_state`` before loading the
+  main optimizer. It needs the original optimizer parameter names in order.
+  If that order is unknown, start with a fresh optimizer.
 
 **Dependencies**
 

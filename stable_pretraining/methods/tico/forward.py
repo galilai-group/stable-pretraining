@@ -15,8 +15,8 @@ def tico(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tensor]:
 
     TiCO maximizes the cosine similarity between two views' unit-norm
     projections and penalizes their alignment with the principal directions of
-    an exponential moving average of the projection covariance, which acts as
-    a soft memory bank.
+    an exponential moving average of the non-centered projection covariance
+    ``z z^T``, which acts as a soft memory bank.
 
     Args:
         self: Module instance (automatically bound) with required attributes:
@@ -82,9 +82,8 @@ def tico(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tensor]:
             # Update EMA covariance from both unit-norm views.
             with torch.no_grad():
                 z_cat = torch.cat([z1n, z2n], dim=0).float()
-                z_cat = z_cat - z_cat.mean(dim=0, keepdim=True)
                 B = z_cat.shape[0]
-                C_batch = (z_cat.T @ z_cat) / max(B - 1, 1)
+                C_batch = (z_cat.T @ z_cat) / B
                 self.C.mul_(self.beta).add_(C_batch, alpha=1 - self.beta)
 
             # Invariance: 2 - 2·cos(z1, z2) ≥ 0

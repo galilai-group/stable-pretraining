@@ -4,7 +4,7 @@ from typing import Any
 
 import torch
 
-from stable_pretraining.methods._common import _get_views_list
+from stable_pretraining.methods._common import _embed_views, _get_views_list
 
 __all__ = ["byol"]
 
@@ -72,7 +72,7 @@ def byol(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tensor]:
             out["label"] = torch.cat([view["label"] for view in views], dim=0)
 
         # Get online embeddings for both views
-        online_features = [self.backbone.forward_student(img) for img in images]
+        online_features = _embed_views(self.backbone.forward_student, images)
 
         # Return early if not training
         if not self.training:
@@ -87,7 +87,7 @@ def byol(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tensor]:
 
         # Process target network
         with torch.no_grad():
-            target_features = [self.backbone.forward_teacher(img) for img in images]
+            target_features = _embed_views(self.backbone.forward_teacher, images)
             target_proj = [
                 self.projector.forward_teacher(feat) for feat in target_features
             ]

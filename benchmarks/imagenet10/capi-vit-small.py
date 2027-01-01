@@ -200,7 +200,6 @@ def _data(batch):
             batch_size=batch,
             shuffle=shuffle,
             drop_last=shuffle,
-            num_workers=6,
             pin_memory=True,
             persistent_workers=True,
         )
@@ -289,9 +288,7 @@ def _run(method, seed, epochs, batch, name, timing=False, max_batches=None):
 
 @torch.inference_mode()
 def _extract(model, dataset, method):
-    loader = torch.utils.data.DataLoader(
-        dataset, batch_size=128, num_workers=6, pin_memory=True
-    )
+    loader = torch.utils.data.DataLoader(dataset, batch_size=128, pin_memory=True)
     rows, labels = [], []
     model.requires_grad_(False).eval().cuda()
     for images, target in loader:

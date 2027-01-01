@@ -6,6 +6,7 @@ import torch
 import torch.nn.functional as F
 
 from stable_pretraining.methods._common import _get_views_list
+from stable_pretraining.utils import all_gather
 
 __all__ = ["pirl"]
 
@@ -77,9 +78,10 @@ def pirl(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tensor]:
 
     Note:
         Introduced in the PIRL paper :cite:`misra2020self`. The memory bank is
-        a FIFO queue of image projections that includes the current batch, so
-        each image also meets its own key among the negatives. It is kept
-        per GPU (not gathered across DDP ranks).
+        a FIFO queue of image projections from earlier batches, gathered from
+        all ranks under DDP. With an empty queue the loss is 0, as there are no
+        negatives; :class:`~stable_pretraining.methods.PIRL` fills it with
+        random keys.
 
     Example:
         ::
@@ -120,7 +122,10 @@ def pirl(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tensor]:
     z_jig = F.normalize(self.proj_jigsaw(h_jig), dim=-1)
 
     with torch.no_grad():
-        queue_keys = self.queue.append(z_img.detach().to(torch.float32)).to(z_img.dtype)
+        # Snapshot the queue so this batch's keys cannot act as their own negatives.
+        queue_keys = self.queue.get().clone().to(z_img.dtype)
+        keys = torch.cat(all_gather(z_img.detach()), dim=0)
+        self.queue.append(keys.to(torch.float32))
 
     # NCE 1: jigsaw vs (positive=image, negatives=queue)
     pos1 = (z_jig * z_img.detach()).sum(dim=-1, keepdim=True)
@@ -129,7 +134,7 @@ def pirl(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tensor]:
     tgt = torch.zeros(z_jig.shape[0], dtype=torch.long, device=z_jig.device)
     loss1 = F.cross_entropy(logits1, tgt)
 
-    # NCE 2: image vs (positive=image-itself in queue, negatives=other queue)
+    # NCE 2: image vs (positive=image itself, negatives=queue)
     pos2 = (z_img * z_img.detach()).sum(dim=-1, keepdim=True)
     neg2 = z_img @ queue_keys.T
     logits2 = torch.cat([pos2, neg2], dim=1) / self.temperature

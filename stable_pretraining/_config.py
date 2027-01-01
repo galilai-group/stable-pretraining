@@ -92,6 +92,19 @@ class _GlobalConfig:
         # step saves limit this beyond the first-step and epoch-end defaults.
         self._requeue_checkpoint_every_n_steps: int = 0
         self._exclude_bias_norm: bool = False
+        self._auto_speedup: bool = os.environ.get("SPT_AUTO_SPEEDUP", "1") != "0"
+
+    # -- auto_speedup ----------------------------------------------------------
+
+    @property
+    def auto_speedup(self) -> bool:
+        return self._auto_speedup
+
+    @auto_speedup.setter
+    def auto_speedup(self, value: bool) -> None:
+        if not isinstance(value, bool):
+            raise TypeError(f"auto_speedup must be bool, got {type(value).__name__}")
+        self._auto_speedup = value
 
     # -- verbose ---------------------------------------------------------------
 
@@ -199,6 +212,7 @@ class _GlobalConfig:
             "slurm_info",
             "unused_params",
             "hf_checkpoint",
+            "hardware_monitor",
         )
         if not isinstance(value, dict):
             raise TypeError(
@@ -356,6 +370,7 @@ def set(
     requeue_checkpoint: Optional[bool] = None,
     requeue_checkpoint_every_n_steps: Optional[int] = None,
     exclude_bias_norm: Optional[bool] = None,
+    auto_speedup: Optional[bool] = None,
 ) -> None:
     """Configure library-wide settings for stable_pretraining.
 
@@ -387,7 +402,7 @@ def set(
             ``"sklearn_checkpoint"``, ``"wandb_checkpoint"``,
             ``"trackio_checkpoint"``, ``"swanlab_checkpoint"``,
             ``"module_summary"``, ``"slurm_info"``, ``"unused_params"``,
-            ``"hf_checkpoint"``.
+            ``"hf_checkpoint"``, ``"hardware_monitor"``.
         default_loggers: Dict toggling individual default loggers
             on/off.  Keys: ``"registry"`` (SQLite run registry +
             per-step CSV logger — both are added together as a
@@ -434,6 +449,13 @@ def set(
             — unless the per-optimizer config explicitly sets its own
             ``exclude_bias_norm``.  Default ``False`` for backward
             compatibility.
+
+        auto_speedup: Choose the speed settings you left out (default
+            ``True``): data workers and pinned memory for loaders given to
+            ``DataModule``, and on CUDA ``torch.compile`` of the model and TF32
+            for float32 matrix products.
+            Each falls back to the plain behavior if it does not work.
+            Set to ``False`` (or export ``SPT_AUTO_SPEEDUP=0``) to debug.
 
     Example::
 
@@ -486,6 +508,9 @@ def set(
 
     if exclude_bias_norm is not None:
         cfg.exclude_bias_norm = exclude_bias_norm
+
+    if auto_speedup is not None:
+        cfg.auto_speedup = auto_speedup
 
 
 def _apply_verbose(level: str) -> None:

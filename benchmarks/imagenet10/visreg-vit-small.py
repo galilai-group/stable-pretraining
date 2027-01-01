@@ -122,7 +122,6 @@ def main():
 
     num_gpus = 1
     batch_size = 128
-    num_workers = 16
     max_epochs = int(__import__("os").environ.get("MAX_EPOCHS", 200))
     global_views = 2
     all_views = 8
@@ -152,9 +151,7 @@ def main():
                 transform=train_transform,
             ),
             batch_size=batch_size,
-            num_workers=num_workers,
             drop_last=True,
-            persistent_workers=num_workers > 0,
             shuffle=True,
         ),
         val=torch.utils.data.DataLoader(
@@ -163,8 +160,6 @@ def main():
                 transform=val_transform,
             ),
             batch_size=batch_size,
-            num_workers=num_workers,
-            persistent_workers=num_workers > 0,
         ),
     )
 
@@ -222,12 +217,13 @@ def main():
                 k=20,
             ),
             pl.pytorch.callbacks.LearningRateMonitor(logging_interval="step"),
+            spt.callbacks.MFUMonitor(),
         ],
         logger=pl.pytorch.loggers.CSVLogger(
             save_dir=str(Path(__file__).parent / "logs"),
             name="visreg-vits-inet10",
         ),
-        precision="16-mixed",
+        precision="bf16-mixed",
         devices=num_gpus,
         accelerator="gpu",
         strategy="ddp_find_unused_parameters_true" if num_gpus > 1 else "auto",

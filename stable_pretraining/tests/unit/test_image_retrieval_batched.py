@@ -21,7 +21,10 @@ import torch
 import torch.nn as nn
 import torchmetrics
 
-from stable_pretraining.callbacks.image_retrieval import ImageRetrieval
+from stable_pretraining.callbacks.image_retrieval import (
+    ImageRetrieval,
+    wrap_validation_step,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -189,6 +192,53 @@ class TestImageRetrievalCorrectness:
             assert torch.isfinite(val), f"{k}: got {val}"
             # All Retrieval{MAP,Recall} metrics yield values in [0, 1].
             assert 0.0 <= float(val) <= 1.0, f"{k}: out of range, got {val}"
+
+    def test_matches_with_negative_similarity_count(self):
+        """One query, matches ranked 1st and 4th of 4 with cosines 0.8 and -0.6."""
+        embeds = torch.tensor([[1, 0], [0.8, 0.6], [0.6, 0.8], [0, 1], [-0.6, 0.8]])
+        val_dataset = FakeHFDataset(
+            n_rows=5,
+            is_query=[True, False, False, False, False],
+            retrieval_data={"easy": [[0, 3], [], [], [], []]},
+        )
+        metrics = {
+            "mAP": torchmetrics.retrieval.RetrievalMAP(),
+            "R@4": torchmetrics.retrieval.RetrievalRecall(top_k=4),
+        }
+        pl_module = _make_pl_module(val_dataset, "img_ret", metrics)
+        cb = _make_callback("img_ret", "easy", features_dim=2, embeds=embeds)
+        cb.on_validation_epoch_end(trainer=None, pl_module=pl_module)
+        assert metrics["mAP"].compute() == pytest.approx((1 / 1 + 2 / 4) / 2)
+        assert metrics["R@4"].compute() == pytest.approx(1)
+
+    @pytest.mark.parametrize("features_dim", [None, 4])
+    @pytest.mark.parametrize("default_dtype", [torch.float32, torch.bfloat16])
+    def test_half_precision_features_are_stored_in_float32(
+        self, features_dim, default_dtype
+    ):
+        """bf16-mixed gives bf16 features; bf16-true also changes the default dtype."""
+        cb = _make_callback("img_ret", "easy", features_dim=features_dim)
+        pl_module = _make_pl_module(None, "img_ret", {})
+        pl_module.trainer.datamodule.val.dataset = range(6)
+        pl_module.callbacks_modules = {"img_ret": {"normalizer": nn.Identity()}}
+        pl_module.all_gather = lambda x: x
+        step = wrap_validation_step(
+            lambda batch, batch_idx: batch, "embedding", "img_ret", cb
+        )
+        features = torch.randn(3, 4, dtype=torch.bfloat16)
+        batch = {"embedding": features, "sample_idx": torch.tensor([4, 0, 2])}
+
+        cb.on_validation_epoch_start(None, pl_module)
+        previous = torch.get_default_dtype()
+        torch.set_default_dtype(default_dtype)
+        try:
+            step(pl_module, batch, 0)
+        finally:
+            torch.set_default_dtype(previous)
+
+        assert cb.embeds.dtype == torch.float32
+        expected = nn.functional.normalize(features.float(), dim=1)
+        torch.testing.assert_close(cb.embeds[[4, 0, 2]], expected)
 
 
 @pytest.mark.unit

@@ -11,8 +11,7 @@ Run from the repository root, for example:
         --output-dir runs/sce_cifar10_50ep
 
 Note: This evaluates the repository's existing MoCov2 implementation as-is.
-MoCov2 inserts current-batch keys *before* computing InfoNCE, whereas SCE
-uses past keys for its loss and enqueues current keys afterward.
+Both methods use past keys for their loss and enqueue current keys afterward.
 
 Checkpoints are written per epoch and reused automatically on restart.
 Both methods receive two independently sampled augmented views from the SAME
@@ -377,8 +376,7 @@ def train_method(method, args, datasets, device, output_dir):
         "augmentation_protocol": AUGMENTATION_PROTOCOL,
         "timestamp_utc": datetime.now(timezone.utc).isoformat(),
         "methodological_note": (
-            "The existing MoCov2 code inserts current keys before InfoNCE; "
-            "SCE reads old queue before updating."
+            "MoCov2 and SCE both read the old queue before updating it."
         ),
     }
     (run_dir / "result.json").write_text(json.dumps(result, indent=2), encoding="utf8")

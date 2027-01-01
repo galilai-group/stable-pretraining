@@ -4,6 +4,8 @@ from typing import Any
 
 import torch
 
+from stable_pretraining.methods._common import _embed_views
+
 __all__ = ["spectral"]
 
 
@@ -48,7 +50,7 @@ def spectral(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tensor]
     if not views:
         raise ValueError("SpectralCL evaluation needs at least one image view")
 
-    embeddings = [self.backbone(view["image"]) for view in views]
+    embeddings = _embed_views(self.backbone, [view["image"] for view in views])
     out = {"embedding": torch.cat(embeddings, dim=0)}
     if "label" in views[0]:
         out["label"] = torch.cat([view["label"] for view in views], dim=0)

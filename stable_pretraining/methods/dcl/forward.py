@@ -4,7 +4,7 @@ from typing import Any
 
 import torch
 
-from stable_pretraining.methods._common import _get_views_list
+from stable_pretraining.methods._common import _embed_views, _get_views_list
 
 __all__ = ["dcl"]
 
@@ -74,7 +74,7 @@ def dcl(self, batch: dict[str, Any], stage: str) -> dict[str, torch.Tensor]:
     if len(views) != 2:
         raise ValueError(f"DCL requires exactly 2 views, got {len(views)}")
 
-    embeddings = [self.backbone(view["image"]) for view in views]
+    embeddings = _embed_views(self.backbone, [view["image"] for view in views])
     out["embedding"] = torch.cat(embeddings, dim=0)
     if "label" in views[0]:
         out["label"] = torch.cat([view["label"] for view in views], dim=0)

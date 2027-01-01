@@ -186,8 +186,7 @@ class SeparableHamiltonianFlow(nn.Module):
         dt = self.dt
         # At least fp32: the gradients of H must not run in reduced precision.
         dtype = torch.promote_types(q.dtype, torch.float32)
-        device_type = "cuda" if q.is_cuda else "cpu"
-        with torch.autocast(device_type=device_type, enabled=False):
+        with torch.autocast(device_type=q.device.type, enabled=False):
             with torch.enable_grad():
                 q0 = _requiring_grad(q.to(dtype))
                 p0 = _requiring_grad(p.to(dtype))
